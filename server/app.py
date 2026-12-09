@@ -3848,8 +3848,11 @@ class Job:
             # [pp-lookup] feed the corpus for STREAMING replies too: the block above leaves keep_out None when the
             # reply was cut (a token limit or a stop), which is the normal case for every agent request, so the corpus
             # stayed empty in production. The detokenizer's ids are the reply's tokens either way.
-            if keep_out is None and getattr(self, "det", None) is not None and not getattr(self.ids, "mm", None):
-                keep_out = list(self.det.ids)
+            if keep_out is None and not getattr(self.ids, "mm", None):
+                try:
+                    keep_out = list(self.gen.tok.encode(ans or "").ids) or None
+                except Exception:
+                    keep_out = None
             if keep_out is not None:
                 self.gen.engine.add_corpus(keep_out)
         return True
