@@ -3849,8 +3849,10 @@ class Job:
             # reply was cut (a token limit or a stop), which is the normal case for every agent request, so the corpus
             # stayed empty in production. The detokenizer's ids are the reply's tokens either way.
             if keep_out is None and not getattr(self.ids, "mm", None):
+                # [pp-lookup] streaming: neither det.ids nor ans carry the reply; text_all does
+                _txt = (ans or "") + (getattr(self, "text_all", "") or "")
                 try:
-                    keep_out = list(self.gen.tok.encode(ans or "").ids) or None
+                    keep_out = list(self.gen.tok.encode(_txt).ids) or None
                 except Exception:
                     keep_out = None
             if keep_out is not None:
