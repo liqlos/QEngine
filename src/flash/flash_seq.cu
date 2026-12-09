@@ -304,7 +304,8 @@ void Worker::alloc_slots() {
     CUDA_CHECK(cudaHostAlloc((void**)&bem_h_, (size_t)MAXM * (MAXM + 2) * 4, cudaHostAllocMapped | cudaHostAllocPortable));
     memset(bem_h_, 0, (size_t)MAXM * (MAXM + 2) * 4);
     CUDA_CHECK(cudaHostGetDevicePointer((void**)&bem_, bem_h_, 0));
-    blk_ = env_int("FLASH_BATCH_LOOKUP", 1) && !p_.pp();  // (pipeline stages: lookup drafts not wired yet)
+    // FLASH_PP_LOOKUP=1: batched lookup drafts on pipeline stages too (per-segment rows)
+    blk_ = env_int("FLASH_BATCH_LOOKUP", 1) && (!p_.pp() || env_int("FLASH_PP_LOOKUP", 0));
     blk_min_ = env_int("FLASH_BATCH_LK_MIN", blk_min_);
     // [q35-lookup] a match of >= FLASH_BLK_HI tokens gives the segment up to FLASH_BLK_LMAX lookup drafts (more rows than
     // the others) in its next batched step; 0: off (every segment k + 1 rows, as before)

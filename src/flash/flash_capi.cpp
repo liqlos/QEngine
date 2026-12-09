@@ -5089,7 +5089,7 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
             pp_set_no_p2p();  // (QE_P2P=0: the stages' hop through pinned host memory too)
         if (par == flash_pp::Par::PP)  // (the micro-batch planner's host link)
             pp_set_h2d_probe(in.h2d / 1e9);
-        if (par == flash_pp::Par::PP && env_int("FLASH_LOOKUP", 1) && !g_lookup_off.load()) {
+        if (par == flash_pp::Par::PP && !env_int("FLASH_PP_LOOKUP", 0) && env_int("FLASH_LOOKUP", 1) && !g_lookup_off.load()) {
             g_lookup_off.store(true);  // (device lookup drafts: not on the stages)
             fprintf(stderr, "[qflash] FLASH_PAR=pp: lookup drafts off (not supported by the pipeline stages)\n");
         }
