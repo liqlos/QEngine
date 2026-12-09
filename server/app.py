@@ -3873,7 +3873,8 @@ class Job:
                 pass
             except Exception as _e:
                 print("[corpus-file] load failed: %r" % (_e,), flush=True)
-        if _cp and getattr(self, "_corpus_fed", False) and getattr(self, "text_all", ""):
+        if _cp and not getattr(self, "_corpus_saved", False) and getattr(self, "text_all", ""):
+            self._corpus_saved = True
             try:
                 _ids = list(self.gen.tok.encode(self.text_all).ids)
                 if _ids:
