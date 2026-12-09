@@ -3759,7 +3759,6 @@ class Job:
 
     def check_done(self):
         """Release the slot and wake the caller once finished (or cancelled)."""
-        import sys as _s; _s.stderr.write("[cd] entered done=%s fed=%s\n" % (self.done.is_set(), getattr(self,"_corpus_fed", None))); _s.stderr.flush()
         if not self.finished and (self.cancelled() or self.gen.stopping):
             self.shut = self.gen.stopping and not self.cancelled()  # shutdown: run() raises (error event)
             self.finished = True

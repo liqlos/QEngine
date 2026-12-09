@@ -7633,7 +7633,11 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             if (lkrows) {
                 g_lkst.lookup_steps++;
                 g_lkst.drafts_offered += (unsigned long long)(rows[j] - 1);
-                g_lkst.drafts_accepted += (unsigned long long)(toks[j].size() - 1);
+                {
+                    const unsigned long long off = (unsigned long long)(rows[j] - 1);
+                    const unsigned long long em  = (unsigned long long)(toks[j].size() - 1);
+                    g_lkst.drafts_accepted += em < off ? em : off;
+                }
             }
         }
         for (size_t t = 0; t < toks[j].size(); t++) out[i * 64 + t] = toks[j][t];
