@@ -3857,6 +3857,30 @@ class Job:
                     keep_out = None
             if keep_out is not None:
                 self.gen.engine.add_corpus(keep_out)
+        # [pp-lookup] corpus persistence: QE_CORPUS_FILE keeps replies on disk so the ring survives a restart
+        _cp = os.environ.get("QE_CORPUS_FILE")
+        if _cp and not getattr(type(self), "_corpus_loaded", False):
+            type(self)._corpus_loaded = True
+            try:
+                with open(_cp, "r") as _fh:
+                    _lines = _fh.readlines()[-4096:]
+                for _ln in _lines:
+                    _ids = [int(x) for x in _ln.strip().split(",") if x]
+                    if _ids:
+                        self.gen.engine.add_corpus(_ids)
+                print("[corpus-file] loaded %d answers" % len(_lines), flush=True)
+            except FileNotFoundError:
+                pass
+            except Exception as _e:
+                print("[corpus-file] load failed: %r" % (_e,), flush=True)
+        if _cp and getattr(self, "_corpus_fed", False) and getattr(self, "text_all", ""):
+            try:
+                _ids = list(self.gen.tok.encode(self.text_all).ids)
+                if _ids:
+                    with open(_cp, "a") as _fh:
+                        _fh.write(",".join(str(t) for t in _ids) + chr(10))
+            except Exception:
+                pass
         # [pp-lookup] the block above is skipped whenever done was already set (the streaming path sets it earlier),
         # so the corpus is fed here as well, once per reply, from the accumulated text
         if not getattr(self, "_corpus_fed", False):
