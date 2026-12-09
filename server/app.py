@@ -3845,6 +3845,11 @@ class Job:
             self.gen.engine.release(self.slot)
             if getattr(self, "client_gone", False):
                 self.gen.cancel_note(self, f"it generated ({getattr(self, 'n', 0)} tokens out)")
+            # [pp-lookup] feed the corpus for STREAMING replies too: the block above leaves keep_out None when the
+            # reply was cut (a token limit or a stop), which is the normal case for every agent request, so the corpus
+            # stayed empty in production. The detokenizer's ids are the reply's tokens either way.
+            if keep_out is None and getattr(self, "det", None) is not None and not getattr(self.ids, "mm", None):
+                keep_out = list(self.det.ids)
             if keep_out is not None:
                 self.gen.engine.add_corpus(keep_out)
         return True
