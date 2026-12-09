@@ -82,3 +82,18 @@
 `lookup_share`, `accept_rate`, `rows/step`, `match_mean/max`, `uploads` (=1 на беседу!), `step_ms p50/p90`,
 `cold_bytes` (эксперты в host), `history_uploads`, `divergence_rate`. Инструменты: `FLASH_LK_STATS`,
 `ncu --metrics dram__bytes_read.sum,lts__t_sector_hit_rate.pct`, счётчики throttling не трогаем (лимит питания — данность).
+## 8. Что осталось в коде (без GPU)
+
+| # | Задача | Где и в чём суть |
+|---|---|---|
+| B-4 | бронь региона под неравные строки | ppb_step считает need из kb+1, а строк теперь rows[j]; возможен выход за ctx |
+| B-6 | история только на последнюю стадию | lookup-ядра идут лишь там; сейчас e->job шлёт на все (1-4 МБ на слот по x4) |
+| B-7 | FLASH_PP_LK_CTX не режет глубину поиска | ограничить окно и в ядре, не только пересылаемый хвост |
+| — | тесты | uploads=1 на беседу; сумма rows <= 32; эквивалентность при FLASH_PP_LOOKUP=0 |
+| — | флаги | FLASH_CORPUS_FILE занят (flash_main.cpp:1501) — переименовать |
+| — | privacy | TTL, режим только ответов, исключения по путям |
+| — | kill-switch | отключение без рестарта (сейчас откат = потеря KV и сессий) |
+
+## 9. Сборка
+
+Образ qengine:pplookup: 0 ошибок (CUDA_ARCHS=86, VISION=0), включает гейты, per-slot строки, историю, lkm, счётчики, фиксы ревью.
