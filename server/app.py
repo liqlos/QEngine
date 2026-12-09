@@ -3857,6 +3857,16 @@ class Job:
                     keep_out = None
             if keep_out is not None:
                 self.gen.engine.add_corpus(keep_out)
+        # [pp-lookup] the block above is skipped whenever done was already set (the streaming path sets it earlier),
+        # so the corpus is fed here as well, once per reply, from the accumulated text
+        if not getattr(self, "_corpus_fed", False):
+            self._corpus_fed = True
+            _txt = getattr(self, "text_all", "") or ""
+            if _txt and not getattr(self.ids, "mm", None):
+                try:
+                    self.gen.engine.add_corpus(list(self.gen.tok.encode(_txt).ids))
+                except Exception:
+                    pass
         return True
 
     def fail(self, ex):
