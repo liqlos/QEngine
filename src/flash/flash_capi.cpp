@@ -7440,8 +7440,7 @@ void lkstats_maybe_log() {
     const double rows_per_step = (double)g_lkst.rows / g_lkst.steps;
     const double match_mean = g_lkst.lookup_steps ? (double)g_lkst.match_sum / g_lkst.lookup_steps : 0.0;
     fprintf(stderr, "[lkstats] steps=%llu lookup_share=%.3f offered=%llu accepted=%llu accept_rate=%.3f "
-                    "rows/step=%.2f match_mean=%.1f match_max=%llu uploads=%llu upload_mb=%.1f
-",
+                    "rows/step=%.2f match_mean=%.1f match_max=%llu uploads=%llu upload_mb=%.1f\n",
             g_lkst.steps, share, g_lkst.drafts_offered, g_lkst.drafts_accepted, acc,
             rows_per_step, match_mean, g_lkst.match_max, g_lkst.uploads, g_lkst.upload_bytes / 1048576.0);
 }
