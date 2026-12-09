@@ -7422,6 +7422,30 @@ static int spec_step_impl(void* p, int* out) {
 // [pp-lookup] defined below (the TP batched path uses them); declared here for the pipeline's batched step
 static int brows(FE* e, const Slot& q, int kb, int& lim);
 static void brows_fit(std::vector<int>& rows, std::vector<int>& lims, int kb);
+
+// [pp-lookup] counters for the lookup path: what the policy and the A/B will be judged by. Cheap increments only;
+// printed every FLASH_LK_STATS_EVERY steps when FLASH_LK_STATS=1.
+namespace {
+struct LkStats {
+    unsigned long long steps = 0, lookup_steps = 0, drafts_offered = 0, drafts_accepted = 0;
+    unsigned long long rows = 0, match_sum = 0, match_max = 0, uploads = 0, upload_bytes = 0;
+};
+LkStats g_lkst;
+void lkstats_maybe_log() {
+    static const int every = env_int("FLASH_LK_STATS_EVERY", 256);
+    static const bool on = env_int("FLASH_LK_STATS", 0) != 0;
+    if (!on || every <= 0 || g_lkst.steps == 0 || g_lkst.steps % (unsigned)every) return;
+    const double share = (double)g_lkst.lookup_steps / g_lkst.steps;
+    const double acc = g_lkst.drafts_offered ? (double)g_lkst.drafts_accepted / g_lkst.drafts_offered : 0.0;
+    const double rows_per_step = (double)g_lkst.rows / g_lkst.steps;
+    const double match_mean = g_lkst.lookup_steps ? (double)g_lkst.match_sum / g_lkst.lookup_steps : 0.0;
+    fprintf(stderr, "[lkstats] steps=%llu lookup_share=%.3f offered=%llu accepted=%llu accept_rate=%.3f "
+                    "rows/step=%.2f match_mean=%.1f match_max=%llu uploads=%llu upload_mb=%.1f
+",
+            g_lkst.steps, share, g_lkst.drafts_offered, g_lkst.drafts_accepted, acc,
+            rows_per_step, match_mean, g_lkst.match_max, g_lkst.uploads, g_lkst.upload_bytes / 1048576.0);
+}
+}  // namespace
 static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, const std::vector<int>& idx, int kb, const int* slots, int n,
                      int* out, int* cnt) {
     const int nr = run.size();
@@ -7549,6 +7573,8 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             e->job = [&](int r) { e->W[r]->set_bhist(s, h.data(), (int)h.size()); };
             e->run("ppb_step");
             q.bhist = want;
+            g_lkst.uploads++;
+            g_lkst.upload_bytes += (unsigned long long)h.size() * sizeof(int) * (unsigned long long)e->ng;
             static const bool lklog = env_int("FLASH_PP_LK_LOG", 0) != 0;
             if (lklog) fprintf(stderr, "[pp-lookup] slot %d: history uploaded, %zu tokens\n", s, h.size());
         }
@@ -7558,6 +7584,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
     e->ppb->srv_decode(run, bases, lims, kb, R, cont, nullptr, &bad, pplk ? &rows : nullptr, pplk ? &lkm : nullptr);
     for (int j = 0; j < nr; j++)  // non-finite rows: only their slots fail
         if (bad[j]) e->fault(run[j], "batch step (pipeline)", (int)e->sl[run[j]].hist.size());
+    if (pplk) lkstats_maybe_log();
     for (int j = 0; j < nr; j++) {
         Slot& q = e->sl[run[j]];
         const int i = idx[j];
@@ -7583,6 +7610,17 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         q.bhist = (pplk && kb > 0 && e->W[0]->batch_lookup() && q.bhist >= 0) ? q.bhist + (int)toks[j].size() : -1;
         q.blk = pplk ? lkm[j] : 0;
         q.remain = rem[j];
+        if (pplk) {  // [pp-lookup] the numbers the policy and the A/B are judged by
+            g_lkst.steps++;
+            g_lkst.rows += (unsigned long long)rows[j];
+            g_lkst.match_sum += (unsigned long long)lkm[j];
+            if ((unsigned long long)lkm[j] > g_lkst.match_max) g_lkst.match_max = (unsigned long long)lkm[j];
+            if (lkrows) {
+                g_lkst.lookup_steps++;
+                g_lkst.drafts_offered += (unsigned long long)(rows[j] - 1);
+                g_lkst.drafts_accepted += (unsigned long long)(toks[j].size() - 1);
+            }
+        }
         for (size_t t = 0; t < toks[j].size(); t++) out[i * 64 + t] = toks[j][t];
         cnt[i] = (int)toks[j].size();
     }
