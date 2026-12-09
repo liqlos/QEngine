@@ -7425,6 +7425,9 @@ static void brows_fit(std::vector<int>& rows, std::vector<int>& lims, int kb);
 static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, const std::vector<int>& idx, int kb, const int* slots, int n,
                      int* out, int* cnt) {
     const int nr = run.size();
+    // [pp-lookup] on for this call: lookup drafts are picked per step from the slot's history, so the call runs one round
+    // (see the R rule below)
+    static const bool pplk = env_int("FLASH_PP_LOOKUP", 0) != 0;
     if (kb == 0) {  // no drafts (k = 0): host-driven forwards through the stages, one slot at a time
         for (int j = 0; j < nr; j++) {
             Slot& q = e->sl[run[j]];
@@ -7505,7 +7508,9 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         return;
     }
     static const int R0 = std::max(1, env_int("FLASH_PPB_ROUNDS", 4)), R1 = std::max(1, env_int("FLASH_PPB_ROUNDS1", 2));
-    const int R = e->pfs.empty() ? (nr == 1 ? R1 : R0) : 1;
+    // [pp-lookup] review B-3/B-5: lookup rows are picked for one step. Riding several rounds would pay the long rows in
+    // later rounds (whose lim is back to kb) and would report the match of round 0 - so the call does one step.
+    const int R = pplk ? 1 : (e->pfs.empty() ? (nr == 1 ? R1 : R0) : 1);
     std::vector<int> rmax(nr, 1);
     const std::vector<int> prot(slots, slots + n);
     for (int j = 0; j < nr && R > 1; j++) {
@@ -7531,10 +7536,8 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
     // [pp-lookup] batched lookup on the stages: every slot's token history goes to all stages, each stage finds the same
     // drafts, so the stages agree on the row count without any extra exchange
     std::vector<int> rows(nr, kb + 1), lkm(nr, 0);
-    // [pp-lookup] how many trailing tokens of a slot's history the stages keep (0: all of them). The lookup only needs
-    // the window it may search, so a smaller window is cheaper to upload and costs nothing in reach.
+    // [pp-lookup] how many trailing tokens of a slot's history the stages keep (0: all of them)
     static const int lkctx = env_int("FLASH_PP_LK_CTX", 0);
-    static const bool pplk = env_int("FLASH_PP_LOOKUP", 0) != 0;
     if (pplk && kb > 0 && e->W[0]->batch_lookup()) {
         for (int s : run) {
             Slot& q = e->sl[s];
