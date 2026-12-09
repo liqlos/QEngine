@@ -3851,7 +3851,14 @@ class Job:
             if keep_out is None and getattr(self, "det", None) is not None and not getattr(self.ids, "mm", None):
                 keep_out = list(self.det.ids)
             if keep_out is not None:
+                import sys as _sys
+                _sys.stderr.write("[corpus-feed] %d tokens
+" % len(keep_out)); _sys.stderr.flush()
                 self.gen.engine.add_corpus(keep_out)
+            else:
+                import sys as _sys
+                _sys.stderr.write("[corpus-feed] skip (keep_out None, det=%s mm=%s cut=%s)
+" % (getattr(self, "det", None) is not None, getattr(self.ids, "mm", None) is not None, getattr(self, "cut", None))); _sys.stderr.flush()
         return True
 
     def fail(self, ex):
