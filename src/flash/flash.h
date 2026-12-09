@@ -1536,7 +1536,8 @@ private:
     unsigned take_nf() { const unsigned m = nf_pending_; nf_pending_ = 0; return m; }
     void put_nf(unsigned m) { nf_pending_ |= m; }  // (flags taken out by take_nf back; pipeline prefill flow)
     int batch_rps() const { return brps_; }
-    int corpus_head();  // [pp-lookup] tokens in the corpus ring now (0: ring off)
+    int corpus_head();   // [pp-lookup] tokens in the corpus ring now (0: ring off)
+    int corpus_scan_ = 1 << 21;  // [pp-lookup] newest corpus tokens the scan looks at (FLASH_CORPUS_SCAN, 0 = whole ring)
     int batch_row0(int i) const { return bsrow_h_[i]; }  // [q35-lookup] first row of segment i of the last batched step
     int batch_lk(int i) const { return blk_got_[i]; }    // long lookup drafts the last step found for segment i (0: none)
     unsigned long long batch_corpus_picks();  // [pp-lookup] corpus-sourced lookup drafts in batched steps so far (all ranks)

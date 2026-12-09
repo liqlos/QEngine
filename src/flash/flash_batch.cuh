@@ -402,11 +402,11 @@ __global__ void k_lk_scan_b(const int* __restrict__ hdb, const int* __restrict__
 static constexpr int kCorpusScan = 1 << 21;  // [pp-lookup] newest tokens the corpus scan looks at (2M)
 __global__ void k_lk_scan_c_b(const int* __restrict__ cd, const int* __restrict__ cn, const int* __restrict__ hdb,
                               const int* __restrict__ hnb, size_t hstride, const int* __restrict__ segs,
-                              unsigned long long* __restrict__ lkc) { QE_IDLE_PROBE_SITE;
+                              unsigned long long* __restrict__ lkc, int scan_cap) { QE_IDLE_PROBE_SITE;
     const int sg = blockIdx.y;
     // [pp-lookup] scan only the newest FLASH_CORPUS_SCAN tokens: the ring may hold far more (it accumulates over
     // days) while the per-step cost has to stay bounded. Older entries keep only their storage value.
-    const int scan_cap = kCorpusScan;   // host-side env read is not possible in a kernel (see Worker)
+    // [pp-lookup] scan_cap comes from the host (FLASH_CORPUS_SCAN); 0 = the whole ring
     const int nc_all = *cn;
     if (nc_all < 2) return;
     const int base = (scan_cap > 0 && nc_all > scan_cap) ? nc_all - scan_cap : 0;
@@ -806,9 +806,10 @@ void Worker::batch_body(int nseg, int k, int m) {
         static const int cmin = env_int("FLASH_CORPUS_MIN", 12);  // shortest corpus match used (as the single-sequence path)
         const bool cuse = cd_ && lkc_ && ccap_ > 0 && cfill_ > 1;
         if (cuse) {
-            const unsigned gx = (unsigned)std::max(1, std::min(1024, (cfill_ + 255) / 256));
+            const int cwin = (corpus_scan_ > 0 && cfill_ > corpus_scan_) ? corpus_scan_ : cfill_;  // scanned window
+            const unsigned gx = (unsigned)std::max(1, std::min(1024, (cwin + 255) / 256));
             CUDA_CHECK(cudaMemsetAsync(lkc_, 0, (size_t)MAXM * 8, st_));
-            k_lk_scan_c_b<<<dim3(gx, nseg), 256, 0, st_>>>(cd_, cn_d_, hdb_, hnb_, hs, bseg_d_, lkc_);
+            k_lk_scan_c_b<<<dim3(gx, nseg), 256, 0, st_>>>(cd_, cn_d_, hdb_, hnb_, hs, bseg_d_, lkc_, corpus_scan_);
         }
         k_lk_pick_b<<<1, 32, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, nseg, k, blk_min_, lkbb_, svt_, blkcnt_, nolk_d_, blk_hi_, blk_lmax_, bem_,
                                        cuse ? cd_ : nullptr, cuse ? lkc_ : nullptr, cmin, cuse ? blkccnt_ : nullptr);

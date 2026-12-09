@@ -3441,6 +3441,7 @@ void Worker::alloc_state() {
             CUDA_CHECK(cudaMemset(cd_, 0xff, (size_t)(ccap_ + 64) * 4));  // -1: separator / empty
             cn_d_ = (int*)dalloc(4);
             CUDA_CHECK(cudaMemset(cn_d_, 0, 4));
+            corpus_scan_ = env_int("FLASH_CORPUS_SCAN", 1 << 21);  // [pp-lookup] 0 = the whole ring
             fprintf(stderr, "[flash] lookup corpus: %d tokens (%.1f MB VRAM), accumulates the finished replies%s\n",
                     ccap_, (double)(ccap_ + 64) * 4 / 1048576.0, lk_avail_ ? "" : " (drafts off: pp stages)");
             lkbestc_ = (unsigned long long*)dalloc(8);
