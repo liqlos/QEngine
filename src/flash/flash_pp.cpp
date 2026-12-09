@@ -839,7 +839,7 @@ bool PpEngine::relay_row(int slot, std::vector<int>& row) const {
 }
 void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>& bases, std::vector<int> lims, int k, int rounds,
                           const std::function<bool(int, const int*, int, int*)>& cont, const SrvCon* con, std::vector<char>* bad,
-                          const std::vector<int>* rs) {
+                          const std::vector<int>* rs, std::vector<int>* lkm) {
     CHECK(!con || (slots.size() == 1 && rounds == 1), "flash pipeline: a constrained step is one slot, one round");
     touch();
     const int N = nstage(), c = (int)slots.size();
@@ -916,7 +916,10 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
                 std::vector<int> o1((size_t)n * 64), c1(n);
                 x->batch_launch(sl.data(), bases.data(), lm.data(), n, k, rr.data());
                 x->batch_finish(r ? o1.data() : g.out.data(), r ? c1.data() : g.cnt.data());
-                if (s + 1 == N) nfa.fetch_or(x->take_nf());
+                if (s + 1 == N) {
+                    nfa.fetch_or(x->take_nf());
+                    if (lkm) for (int i = 0; i < n; i++) (*lkm)[g.idx[i]] = x->batch_lk(i);
+                }
             });
             if (s + 1 < N) { run(s + 1, gi); return; }
             if (const unsigned nf = nfa.load(); nf && bad)  // rows with non-finite values -> their slots

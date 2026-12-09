@@ -192,7 +192,8 @@ class PpEngine {
     void srv_decode(const std::vector<int>& slots, const std::vector<int>& bases, std::vector<int> lims, int k, int rounds,
                     const std::function<bool(int, const int*, int, int*)>& cont, const SrvCon* con = nullptr,
                     std::vector<char>* bad = nullptr,
-                    const std::vector<int>* rs = nullptr);  // rs[i]: verify rows of segment i (nullptr: k + 1)
+                    const std::vector<int>* rs = nullptr,  // rs[i]: verify rows of segment i (nullptr: k + 1)
+                    std::vector<int>* lkm = nullptr);      // out: the lookup match of segment i's last step (0: none)
     void relay_drop(int slot);
     // the last stage's speculative row of slot after its last step (relay cache; false: none since a host-side init)
     bool relay_row(int slot, std::vector<int>& row) const;

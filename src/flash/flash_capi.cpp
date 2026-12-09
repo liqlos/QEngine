@@ -7419,6 +7419,9 @@ static int spec_step_impl(void* p, int* out) {
 // FLASH_PPB_ROUNDS1, default 2) steps per call while no prompt is being prefilled, so the pipeline fills and drains once
 // per call instead of once per step. A slot stops early at an end token, its limit (qe_set_limit), a stop risk
 // (qe_set_no_ahead: one step, the last is undoable as in TP), 64 tokens, or when its region has no room for more rows.
+// [pp-lookup] defined below (the TP batched path uses them); declared here for the pipeline's batched step
+static int brows(FE* e, const Slot& q, int kb, int& lim);
+static void brows_fit(std::vector<int>& rows, std::vector<int>& lims, int kb);
 static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, const std::vector<int>& idx, int kb, const int* slots, int n,
                      int* out, int* cnt) {
     const int nr = run.size();
@@ -7520,7 +7523,25 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         return !eos && rem[j] != 0 && (int)steps[j].size() < rmax[j] && (int)toks[j].size() + kb + 1 <= 64;
     };
     std::vector<char> bad(nr, 0);
-    e->ppb->srv_decode(run, bases, lims, kb, R, cont, nullptr, &bad);
+    // [pp-lookup] batched lookup on the stages: every slot's token history goes to all stages, each stage finds the same
+    // drafts, so the stages agree on the row count without any extra exchange
+    std::vector<int> rows(nr, kb + 1), lkm(nr, 0);
+    static const bool pplk = env_int("FLASH_PP_LOOKUP", 0) != 0;
+    if (pplk && kb > 0 && e->W[0]->batch_lookup()) {
+        for (int s : run) {
+            Slot& q = e->sl[s];
+            const int want = (int)q.hist.size() + 1;
+            if (q.bhist == want) continue;
+            std::vector<int> h = q.hist;
+            h.push_back(q.pending);
+            e->job = [&](int r) { e->W[r]->set_bhist(s, h.data(), (int)h.size()); };
+            e->run("ppb_step");
+            q.bhist = want;
+        }
+        for (int j = 0; j < nr; j++) rows[j] = brows(e, e->sl[run[j]], kb, lims[j]);
+        brows_fit(rows, lims, kb);
+    }
+    e->ppb->srv_decode(run, bases, lims, kb, R, cont, nullptr, &bad, pplk ? &rows : nullptr, pplk ? &lkm : nullptr);
     for (int j = 0; j < nr; j++)  // non-finite rows: only their slots fail
         if (bad[j]) e->fault(run[j], "batch step (pipeline)", (int)e->sl[run[j]].hist.size());
     for (int j = 0; j < nr; j++) {
@@ -7539,7 +7560,9 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         }
         q.synced = false;
         q.lk_stale = true; q.ck = -1;
-        q.bhist = -1;
+        // [pp-lookup] the stages appended this step's tokens to their history, as on the TP batched path
+        q.bhist = (pplk && kb > 0 && e->W[0]->batch_lookup() && q.bhist >= 0) ? q.bhist + (int)steps[j].back() : -1;
+        q.blk = pplk ? lkm[j] : 0;
         q.remain = rem[j];
         for (size_t t = 0; t < toks[j].size(); t++) out[i * 64 + t] = toks[j][t];
         cnt[i] = (int)toks[j].size();
