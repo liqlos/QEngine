@@ -139,3 +139,24 @@
 
 ### Мёртвое в pp
 FLASH_DEC_INV, FLASH_AROV*, FLASH_MTP_1ROW, FLASH_GRAPH_PRIO (декод -20%).
+## 12. Накопление корпуса ПОДТВЕРЖДЕНО (раунд 18)
+
+Лог двух стадий (образ qengine:corpus-test, FLASH_CORPUS=8388608):
+
+```
+[flash] lookup corpus: 8388608 tokens (32.0 MB VRAM), accumulates the finished replies (drafts off: pp stages)
+[flash] lookup corpus: 8388608 tokens (32.0 MB VRAM), accumulates the finished replies (drafts off: pp stages)
+```
+
+То есть режим «копится, но не используется» существует и работает при выключенных драфтах.
+До патча e9e4d46 кольцо не выделялось вовсе (блок стоял под if (lk_avail_), а в pp он false).
+
+### Сборка
+Отключение dsv4 и gptoss в Dockerfile (c0f4f57): 15-40 мин с зависаниями -> **~4 мин**, размер 2.5 ГБ -> 812 МБ.
+Причина зависаний была в src/dsv4/build.sh (встаёт на ~25 с), а не в диске и не в буферизации вывода.
+
+### Что осталось, чтобы накопление приносило пользу
+1. Чтение корпуса в батчевом пути: k_lk_pick_b (flash_batch.cuh:400, вызов 746) сейчас смотрит только в hdb_ слота.
+   Нужны cd/cn/ccap и выбор длиннейшего совпадения из двух источников (~60-80 строк).
+2. Счётчик corpus_head в [lkstats] — видеть заполнение за сутки.
+3. Сетка --mtp-k 4..5 (не измерена).
