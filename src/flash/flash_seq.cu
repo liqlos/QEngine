@@ -30,6 +30,24 @@ int Worker::corpus_head() {
     return v < 0 ? 0 : (v > ccap_ ? ccap_ : v);
 }
 
+// [pp-lookup] corpus-sourced lookup drafts in batched steps so far (0: no counter, the ring is off)
+unsigned long long Worker::batch_corpus_picks() {
+    if (!blkccnt_) return 0ull;
+    unsigned long long v = 0ull;
+    CUDA_CHECK(cudaMemcpyAsync(&v, blkccnt_, sizeof v, cudaMemcpyDeviceToHost, st_));
+    if (cudaStreamSynchronize(st_) != cudaSuccess) { cudaGetLastError(); return 0ull; }
+    return v;
+}
+
+// [pp-lookup] batched steps that got lookup drafts so far, from the history or the corpus ring
+int Worker::batch_picks() {
+    if (!blkcnt_) return 0;
+    int v = 0;
+    CUDA_CHECK(cudaMemcpyAsync(&v, blkcnt_, sizeof v, cudaMemcpyDeviceToHost, st_));
+    if (cudaStreamSynchronize(st_) != cudaSuccess) { cudaGetLastError(); return 0; }
+    return v;
+}
+
 int Worker::kv_rows(int ntok) const {
     if (ntok <= 0) return 0;
     const int full = ntok / p_.period, rem = ntok % p_.period - p_.own0;

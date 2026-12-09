@@ -3445,6 +3445,11 @@ void Worker::alloc_state() {
                     ccap_, (double)(ccap_ + 64) * 4 / 1048576.0, lk_avail_ ? "" : " (drafts off: pp stages)");
             lkbestc_ = (unsigned long long*)dalloc(8);
             CUDA_CHECK(cudaMemset(lkbestc_, 0, 8));
+            // [pp-lookup] the batched path's per-segment corpus scan result and a counter of corpus-sourced picks
+            lkc_ = (unsigned long long*)dalloc((size_t)MAXM * 8);
+            CUDA_CHECK(cudaMemset(lkc_, 0, (size_t)MAXM * 8));
+            blkccnt_ = (unsigned long long*)dalloc(8);
+            CUDA_CHECK(cudaMemset(blkccnt_, 0, 8));
         }
     }
     CUDA_CHECK(cudaHostGetDevicePointer((void**)&em_, em_h_, 0));

@@ -395,25 +395,76 @@ __global__ void k_lk_scan_b(const int* __restrict__ hdb, const int* __restrict__
         if (b) atomicMax(best + sg, b);
     }
 }
+// [pp-lookup] the batched corpus scan: the longest suffix match (<= 32 tokens) of each segment's history inside the
+// corpus ring (int32 tokens, -1 separators, the filled part is *cn) -> lkc[s] = (len << 32 | j). Grid-stride over the
+// filled part, so the cost follows the corpus size; cd[j + 1] >= 0: the match must have a continuation (and the walk
+// back stops at a separator, which never equals a history token)
+__global__ void k_lk_scan_c_b(const int* __restrict__ cd, const int* __restrict__ cn, const int* __restrict__ hdb,
+                              const int* __restrict__ hnb, size_t hstride, const int* __restrict__ segs,
+                              unsigned long long* __restrict__ lkc) { QE_IDLE_PROBE_SITE;
+    const int sg = blockIdx.y, nc = *cn;
+    if (nc < 2) return;
+    const int slot = segs[sg], n = hnb[slot];
+    if (n < 1) return;
+    const int* hd = hdb + (size_t)slot * hstride;
+    const int last = hd[n - 1];
+    unsigned long long key = 0ull;
+    for (int j = blockIdx.x * blockDim.x + threadIdx.x; j < nc - 1; j += gridDim.x * blockDim.x)
+        if (cd[j] == last && cd[j + 1] >= 0) {
+            int s = 1;
+            while (s < 32 && j - s >= 0 && n - 1 - s >= 0 && cd[j - s] == hd[n - 1 - s]) s++;
+            const unsigned long long k2 = ((unsigned long long)s << 32) | (unsigned)j;
+            key = k2 > key ? k2 : key;
+        }
+    for (int o = 16; o > 0; o >>= 1) { const unsigned long long t = __shfl_xor_sync(0xffffffffu, key, o); key = t > key ? t : key; }
+    __shared__ unsigned long long wmax[8];
+    if ((threadIdx.x & 31) == 0) wmax[threadIdx.x >> 5] = key;
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        unsigned long long b = 0ull;
+        for (int w = 0; w < (int)(blockDim.x >> 5); w++) b = wmax[w] > b ? wmax[w] : b;
+        if (b) atomicMax(lkc + sg, b);
+    }
+}
 // [q35-lookup] a match of >= hi tokens (hi > 0): up to lmax drafts (> k: the segment's next step gets more rows; the
 // count goes to em[s][MAXM + 1] for the host, 0 otherwise)
+// [pp-lookup] cd/lkc: the corpus ring and its scan result (k_lk_scan_c_b, lkc reset to 0 before every scan). A corpus
+// match strictly longer than the slot's own and >= cmin tokens wins: the drafts come from cd, their count from the run
+// of tokens before the answer's separator. cd == nullptr or lkc == nullptr: the path is exactly the ring-less one
 __global__ void k_lk_pick_b(const int* __restrict__ hdb, const int* __restrict__ hnb, size_t hstride, const int* __restrict__ segs,
                             int nseg, int k, int mmin, unsigned long long* __restrict__ best, int* __restrict__ svt,
-                            int* __restrict__ cnt, const int* __restrict__ nolk, int hi, int lmax, int* __restrict__ em) { QE_IDLE_PROBE_SITE;
+                            int* __restrict__ cnt, const int* __restrict__ nolk, int hi, int lmax, int* __restrict__ em,
+                            const int* __restrict__ cd = nullptr, const unsigned long long* __restrict__ lkc = nullptr,
+                            int cmin = 12, unsigned long long* __restrict__ ccnt = nullptr) { QE_IDLE_PROBE_SITE;
     const int s = threadIdx.x;
     if (s >= nseg) return;
     const unsigned long long b = best[s];
     best[s] = 0ull;
-    const int len = (int)(b >> 32), j = (int)(b & 0xffffffffu), slot = segs[s];
+    int len = (int)(b >> 32), j = (int)(b & 0xffffffffu), slot = segs[s];
     const int n = hnb[slot];
     em[s * (MAXM + 2) + MAXM + 1] = 0;
+    const int* csrc = nullptr;  // non-null: the corpus won, the drafts are csrc[0 .. cavail - 1]
+    int cavail = 0;
+    if (cd && lkc) {
+        const unsigned long long bc = lkc[s];
+        const int lc = (int)(bc >> 32);
+        if (lc > len && lc >= cmin) {
+            const int jc = (int)(bc & 0xffffffffu);
+            int run = 0;
+            while (run < 32 && cd[jc + 1 + run] >= 0) run++;
+            csrc = cd + jc + 1;
+            cavail = run;
+            len = lc;
+        }
+    }
     if (len < mmin || (nolk && nolk[slot])) return;  // nolk: the slot's lookup drafts are off (loop guard)
+    if (csrc && ccnt) atomicAdd(ccnt, 1ull);  // (counted only when the drafts are used, not when the guard drops them)
     const int* hd = hdb + (size_t)slot * hstride;
     const bool lng = hi > 0 && len >= hi && lmax > k;
-    const int L = min(lng ? lmax : k, n - 1 - j);
+    const int L = min(lng ? lmax : k, csrc ? cavail : n - 1 - j);
     if (lng && L > k) em[s * (MAXM + 2) + MAXM + 1] = L;
     int* v = svt + slot * (MAXM + 1);
-    for (int i = 0; i < L; i++) v[1 + i] = hd[j + 1 + i];
+    for (int i = 0; i < L; i++) v[1 + i] = csrc ? csrc[i] : hd[j + 1 + i];
     if (cnt) atomicAdd(cnt, 1);
 }
 
@@ -743,7 +794,17 @@ void Worker::batch_body(int nseg, int k, int m) {
         const size_t hs = (size_t)max_ctx_ + 64;
         k_hist_add_b<<<1, 32, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, nseg, bem_);
         k_lk_scan_b<<<dim3((unsigned)((hs + 255) / 256), nseg), 256, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, lkbb_);
-        k_lk_pick_b<<<1, 32, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, nseg, k, blk_min_, lkbb_, svt_, blkcnt_, nolk_d_, blk_hi_, blk_lmax_, bem_);
+        // [pp-lookup] the corpus ring (FLASH_CORPUS): the same scan over it, a longer match there wins in the pick. No
+        // ring (cd_ / lkc_ null, ccap_ 0): the pick runs with the ring-less path, exactly as before
+        static const int cmin = env_int("FLASH_CORPUS_MIN", 12);  // shortest corpus match used (as the single-sequence path)
+        const bool cuse = cd_ && lkc_ && ccap_ > 0 && cfill_ > 1;
+        if (cuse) {
+            const unsigned gx = (unsigned)std::max(1, std::min(1024, (cfill_ + 255) / 256));
+            CUDA_CHECK(cudaMemsetAsync(lkc_, 0, (size_t)MAXM * 8, st_));
+            k_lk_scan_c_b<<<dim3(gx, nseg), 256, 0, st_>>>(cd_, cn_d_, hdb_, hnb_, hs, bseg_d_, lkc_);
+        }
+        k_lk_pick_b<<<1, 32, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, nseg, k, blk_min_, lkbb_, svt_, blkcnt_, nolk_d_, blk_hi_, blk_lmax_, bem_,
+                                       cuse ? cd_ : nullptr, cuse ? lkc_ : nullptr, cmin, cuse ? blkccnt_ : nullptr);
         KCHK("batch lookup");
     }
     KCHK("batch step");

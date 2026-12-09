@@ -7453,9 +7453,22 @@ void lkstats_maybe_log(FE* e) {
     const double rows_per_step = w.steps ? (double)w.rows / w.steps : 0.0;
     const double match_mean = w.lookup_steps ? (double)w.match_sum / w.lookup_steps : 0.0;
     const int ch = e ? e->W[0]->corpus_head() : 0;
-    fprintf(stderr, "[lkstats] corpus=%d steps=%llu lookup_share=%.3f offered=%llu accepted=%llu accept_rate=%.3f "
+    // [pp-lookup] how many lookup drafts came out of the corpus ring (batched steps: every rank counts its own picks)
+    unsigned long long cpk = 0;
+    long long pk = 0;
+    int chh = 0;
+    if (e)
+        for (int r = 0; r < e->ng; r++) {
+            cpk += e->W[r]->batch_corpus_picks();
+            pk += e->W[r]->batch_picks();
+            if (r + 1 == e->ng) chh = e->W[r]->corpus_head();
+        }
+    static unsigned long long last_cpk = 0;
+    const unsigned long long wcpk = cpk - last_cpk;
+    last_cpk = cpk;
+    fprintf(stderr, "[lkstats] corpus=%d corpusf=%d picks=%lld corpus_picks=%llu steps=%llu lookup_share=%.3f offered=%llu accepted=%llu accept_rate=%.3f "
                     "rows/step=%.2f match_mean=%.1f match_max=%llu uploads=%llu upload_mb=%.1f\n",
-            ch, w.steps, share, w.drafts_offered, w.drafts_accepted, acc,
+            ch, chh, pk, wcpk, w.steps, share, w.drafts_offered, w.drafts_accepted, acc,
             rows_per_step, match_mean, g_lkst.match_max, w.uploads, w.upload_bytes / 1048576.0);
 }
 }  // namespace

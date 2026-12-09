@@ -1407,6 +1407,8 @@ private:
     int blk_min_ = 8;                // shortest match used (FLASH_BATCH_LK_MIN)
     int *hdb_ = nullptr, *hnb_ = nullptr, *blkcnt_ = nullptr;  // per-slot histories [slots][max_ctx + 64], lengths
     unsigned long long* lkbb_ = nullptr;  // [MAXM] best match per segment
+    unsigned long long* lkc_ = nullptr;   // [pp-lookup] [MAXM] best match per segment in the corpus ring (null: no ring)
+    unsigned long long* blkccnt_ = nullptr;  // [pp-lookup] corpus-sourced lookup picks in batched steps (device counter)
     int bnseg_ = 0;
     std::vector<int> bslots_;
     float* const* tab(int kind, int li) const;
@@ -1537,6 +1539,8 @@ private:
     int corpus_head();  // [pp-lookup] tokens in the corpus ring now (0: ring off)
     int batch_row0(int i) const { return bsrow_h_[i]; }  // [q35-lookup] first row of segment i of the last batched step
     int batch_lk(int i) const { return blk_got_[i]; }    // long lookup drafts the last step found for segment i (0: none)
+    unsigned long long batch_corpus_picks();  // [pp-lookup] corpus-sourced lookup drafts in batched steps so far (all ranks)
+    int batch_picks();                        // [pp-lookup] lookup drafts handed to a slot by batched steps so far (any source)
     int blk_hi() const { return blk_hi_; }
     int blk_lmax() const { return blk_lmax_; }
     void dump_ikb(const char* path, int nb);
