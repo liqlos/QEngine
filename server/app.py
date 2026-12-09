@@ -3864,10 +3864,17 @@ class Job:
             try:
                 with open(_cp, "r") as _fh:
                     _lines = _fh.readlines()[-4096:]
+                _bad = 0
                 for _ln in _lines:
-                    _ids = [int(x) for x in _ln.strip().split(",") if x]
+                    try:
+                        _ids = [int(x) for x in _ln.strip().split(",") if x]
+                    except Exception:
+                        _bad += 1
+                        continue
                     if _ids:
                         self.gen.engine.add_corpus(_ids)
+                if _bad:
+                    print("[corpus-file] skipped %d unreadable lines" % _bad, flush=True)
                 print("[corpus-file] loaded %d answers" % len(_lines), flush=True)
             except FileNotFoundError:
                 pass
@@ -3880,6 +3887,16 @@ class Job:
                 if _ids:
                     with open(_cp, "a") as _fh:
                         _fh.write(",".join(str(t) for t in _ids) + chr(10))
+                        _fh.flush(); os.fsync(_fh.fileno())
+                    try:
+                        if os.path.getsize(_cp) > (256 << 20):
+                            with open(_cp, "r") as _r:
+                                _tail = _r.readlines()[-8192:]
+                            with open(_cp + ".tmp", "w") as _w:
+                                _w.writelines(_tail); _w.flush(); os.fsync(_w.fileno())
+                            os.replace(_cp + ".tmp", _cp)
+                    except Exception:
+                        pass
             except Exception:
                 pass
         # [pp-lookup] the block above is skipped whenever done was already set (the streaming path sets it earlier),
