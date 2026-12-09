@@ -61,14 +61,14 @@ RUN --mount=type=cache,id=qe-ccache,target=/root/.ccache \
 # DeepSeek-V4.1-Flash engine (libqdsv4.so; src/dsv4/build.sh, distro GCC 13, sm_86 code): built when the source tree
 # has it; the library lands in /src/dsv4out (empty otherwise) so the runtime stage can copy the directory either way
 RUN --mount=type=cache,id=qe-ccache,target=/root/.ccache mkdir -p /src/dsv4out \
-    && if [ -f src/dsv4/build.sh ]; then \
+    && if false; then \
          PATH=/opt/ccache/bin:$PATH CU=/usr/local/cuda CXX=g++ OUT=/src/build_dsv4 bash src/dsv4/build.sh \
          && cp /src/build_dsv4/libqdsv4.so /src/dsv4out/; \
        fi
 # gpt-oss-120B engine (libqgptoss.so; src/gptoss/build.sh with the distro GCC 13, sm_86 code only): built when the
 # source tree has it; the library lands in /src/gptossout (empty otherwise)
 RUN --mount=type=cache,id=qe-ccache,target=/root/.ccache mkdir -p /src/gptossout \
-    && if [ -f src/gptoss/build.sh ]; then \
+    && if false; then \
          PATH=/opt/ccache/bin:$PATH CU=/usr/local/cuda CXX=g++ OUT=/src/build_gptoss bash src/gptoss/build.sh \
          && cp /src/build_gptoss/libqgptoss.so /src/gptossout/; \
        fi
