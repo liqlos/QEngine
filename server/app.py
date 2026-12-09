@@ -3857,58 +3857,47 @@ class Job:
                     keep_out = None
             if keep_out is not None:
                 self.gen.engine.add_corpus(keep_out)
-        # [pp-lookup] corpus persistence: QE_CORPUS_FILE keeps replies on disk so the ring survives a restart
-        _cp = os.environ.get("QE_CORPUS_FILE")
-        if _cp and not getattr(type(self), "_corpus_loaded", False):
-            type(self)._corpus_loaded = True
-            try:
-                with open(_cp, "r") as _fh:
-                    _lines = _fh.readlines()[-4096:]
-                _bad = 0
-                for _ln in _lines:
-                    try:
-                        _ids = [int(x) for x in _ln.strip().split(",") if x]
-                    except Exception:
-                        _bad += 1
-                        continue
-                    if _ids:
-                        self.gen.engine.add_corpus(_ids)
-                if _bad:
-                    print("[corpus-file] skipped %d unreadable lines" % _bad, flush=True)
-                print("[corpus-file] loaded %d answers" % len(_lines), flush=True)
-            except FileNotFoundError:
-                pass
-            except Exception as _e:
-                print("[corpus-file] load failed: %r" % (_e,), flush=True)
-        if _cp and not getattr(self, "_corpus_saved", False) and getattr(self, "text_all", ""):
-            self._corpus_saved = True
-            try:
-                _ids = list(self.gen.tok.encode(self.text_all).ids)
-                if _ids:
-                    with open(_cp, "a") as _fh:
-                        _fh.write(",".join(str(t) for t in _ids) + chr(10))
-                        _fh.flush(); os.fsync(_fh.fileno())
-                    try:
+        # [pp-lookup] the block above is skipped whenever done was already set (the streaming path sets it earlier),
+        # so the corpus is fed here as well, once per reply, from the accumulated text
+        if not getattr(self, "_corpus_fed", False):
+            self._corpus_fed = True
+            _cp = os.environ.get("QE_CORPUS_FILE")
+            if _cp and not getattr(type(self), "_corpus_loaded", False):
+                type(self)._corpus_loaded = True
+                try:
+                    with open(_cp, "r") as _fh:
+                        _lines = _fh.readlines()[-4096:]
+                    _bad = 0
+                    for _ln in _lines:
+                        try:
+                            _ids = [int(x) for x in _ln.strip().split(",") if x]
+                        except Exception:
+                            _bad += 1
+                            continue
+                        if _ids:
+                            self.gen.engine.add_corpus(_ids)
+                    print("[corpus-file] loaded %d answers (%d bad lines)" % (len(_lines) - _bad, _bad), flush=True)
+                except FileNotFoundError:
+                    print("[corpus-file] %s not there yet" % _cp, flush=True)
+                except Exception as _e:
+                    print("[corpus-file] load failed: %r" % (_e,), flush=True)
+            _txt = getattr(self, "text_all", "") or ""
+            if _txt and not getattr(self.ids, "mm", None):
+                try:
+                    _ids = list(self.gen.tok.encode(_txt).ids)
+                    self.gen.engine.add_corpus(_ids)
+                    if _cp and _ids:
+                        with open(_cp, "a") as _fh:
+                            _fh.write(",".join(str(t) for t in _ids) + chr(10))
+                            _fh.flush(); os.fsync(_fh.fileno())
                         if os.path.getsize(_cp) > (256 << 20):
                             with open(_cp, "r") as _r:
                                 _tail = _r.readlines()[-8192:]
                             with open(_cp + ".tmp", "w") as _w:
                                 _w.writelines(_tail); _w.flush(); os.fsync(_w.fileno())
                             os.replace(_cp + ".tmp", _cp)
-                    except Exception:
-                        pass
-            except Exception:
-                pass
-        # [pp-lookup] the block above is skipped whenever done was already set (the streaming path sets it earlier),
-        # so the corpus is fed here as well, once per reply, from the accumulated text
-        if not getattr(self, "_corpus_fed", False):
-            self._corpus_fed = True
-            _txt = getattr(self, "text_all", "") or ""
-            if _txt and not getattr(self.ids, "mm", None):
-                try:
-                    self.gen.engine.add_corpus(list(self.gen.tok.encode(_txt).ids))
-                except Exception:
-                    pass
+                except Exception as _e:
+                    print("[corpus-feed] failed: %r" % (_e,), flush=True)
         return True
 
     def fail(self, ex):
