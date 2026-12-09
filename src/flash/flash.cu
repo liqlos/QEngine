@@ -3415,7 +3415,9 @@ void Worker::alloc_state() {
 #endif
     lk_lmax_ = env_set("FLASH_LK_LMAX") ? std::min(MAXP - 1, env_int("FLASH_LK_LMAX", 16)) : 16;
     lk_llo_ = std::min(lk_llo_, lk_lmax_);
-    if (lk_avail_) {
+    // [pp-lookup] the corpus ring is independent of the draft path: FLASH_CORPUS>0 allocates it even on pipeline
+    // stages (g_lookup_off), where lookup drafts are off but answers may still be accumulated
+    if (lk_avail_ || env_int("FLASH_CORPUS", 0) > 0) {
         hd_ = (int*)dalloc((size_t)(max_ctx_ + 64) * 4);
         hn_d_ = (int*)dalloc(4);
         lkbest_ = (unsigned long long*)dalloc(8);
@@ -3439,6 +3441,8 @@ void Worker::alloc_state() {
             CUDA_CHECK(cudaMemset(cd_, 0xff, (size_t)(ccap_ + 64) * 4));  // -1: separator / empty
             cn_d_ = (int*)dalloc(4);
             CUDA_CHECK(cudaMemset(cn_d_, 0, 4));
+            fprintf(stderr, "[flash] lookup corpus: %d tokens (%.1f MB VRAM), accumulates the finished replies%s\n",
+                    ccap_, (double)(ccap_ + 64) * 4 / 1048576.0, lk_avail_ ? "" : " (drafts off: pp stages)");
             lkbestc_ = (unsigned long long*)dalloc(8);
             CUDA_CHECK(cudaMemset(lkbestc_, 0, 8));
         }
