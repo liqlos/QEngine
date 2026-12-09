@@ -22,6 +22,14 @@ namespace flash {
 
 constexpr size_t DREC_BYTES = (2 * 128 + 2) * 4;  // a recurrence input row (k, v, beta, decay): DREC floats, flash_kernels.cuh
 
+// [pp-lookup] how full the corpus ring is: read on demand by the stats line, never inside a step
+int Worker::corpus_head() {
+    if (!cn_d_ || ccap_ <= 0) return 0;
+    int v = 0;
+    if (cudaMemcpy(&v, cn_d_, sizeof v, cudaMemcpyDeviceToHost) != cudaSuccess) { cudaGetLastError(); return 0; }
+    return v < 0 ? 0 : (v > ccap_ ? ccap_ : v);
+}
+
 int Worker::kv_rows(int ntok) const {
     if (ntok <= 0) return 0;
     const int full = ntok / p_.period, rem = ntok % p_.period - p_.own0;
