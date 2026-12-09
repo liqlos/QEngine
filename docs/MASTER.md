@@ -199,3 +199,27 @@ _sys.stderr.flush()
 
 ### Вторая незакрытая вещь
 `accept_rate` в `[lkstats]` завышен: `accepted` считает все принятые токены шага, а `offered` — только lookup-строки. Чинить: `accepted += min(rows[j]-1, toks[j].size()-1)`.
+## 15. Готовый рецепт врезки корпуса (по коду, раунд 30-31)
+
+Устройство батчевого lookup сейчас:
+```
+k_lk_scan_b  -> lkbb_[s] = (len << 32 | j)   // лучший матч по истории слота
+k_lk_pick_b  -> читает lkbb_[s], при len >= mmin пишет продолжение в svt_[slot]+1
+```
+
+Добавить:
+1. Буфер `lkc_` (unsigned long long на слот) рядом с `lkbb_`.
+2. Ядро `k_lk_scan_c_b(cd, cn, query_tokens_per_seg, lkc)` — тот же алгоритм, но по кольцу корпуса
+   длиной *cn, с пропуском через разделители -1 (совпадение не должно переходить через них).
+3. В `k_lk_pick_b` два параметра: `const int* cd, const unsigned long long* lkc`; после чтения b:
+   ```cpp
+   unsigned long long bc = lkc ? lkc[s] : 0ull;
+   if ((int)(bc >> 32) > len) { len = (int)(bc >> 32); src = cd + (bc & 0xffffffffu) + 1; }
+   ```
+   продолжение брать из src, если корпус выиграл; иначе как сейчас из hd.
+4. Инвариант: `cd == nullptr` -> путь не меняется.
+
+Проверка после реализации:
+- greedy md5 при `FLASH_PP_LOOKUP=0` обязан совпасть с текущим (корпус не влияет);
+- две сессии на одном репозитории: во второй lookup_share должен вырасти, corpus > 0;
+- `[lkstats]`: corpus, offered, accepted, accept_rate (все честные с раунда 28).
