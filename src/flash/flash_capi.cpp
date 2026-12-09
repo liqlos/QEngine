@@ -7447,9 +7447,12 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         return;
     }
     // persistent pipeline (no prompt in flight; FLASH_PPB_PERSIST=0: rounds per call as before)
-    // [pp-lookup] the persistent decode (PpEngine::bg_task) has no per-slot lookup rows yet: with FLASH_PP_LOOKUP=1 the
-    // server decodes through srv_decode, where the rows are wired (FLASH_PPB_PERSIST=1 forces the old path, MTP only)
-    static const bool persist = env_int("FLASH_PPB_PERSIST", 1) != 0 && !env_int("FLASH_PP_LOOKUP", 0);
+    // [pp-lookup] the persistent decode (PpEngine::bg_task) has no per-slot lookup rows, so while lookup is on the
+    // server decodes through srv_decode, where the rows are wired. Forcing FLASH_PPB_PERSIST=1 together with
+    // FLASH_PP_LOOKUP=1 does NOT give the persistent path with lookup: lookup drafts would be picked for history that
+    // bg_task never seeds. The start-up refuses that combination instead of running it silently.
+    static const bool persist_env = env_int("FLASH_PPB_PERSIST", 1) != 0;
+    static const bool persist = persist_env && !env_int("FLASH_PP_LOOKUP", 0);
     if (persist && e->pfs.empty()) {
         // the slots' region room first (a move settles the pipeline: its steps go to ppb_out, returned below)
         static const int AH = std::max(1, env_int("FLASH_PPB_AHEAD", 4));
@@ -7556,10 +7559,6 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         Slot& q = e->sl[run[j]];
         const int i = idx[j];
         if (q.fault) { cnt[i] = 0; continue; }
-        if (pplk && q.nolk) {  // the server's loop guard: no lookup drafts for this reply (as the TP path)
-            q.nolk = false;
-            e->each([&](Worker* w) { w->set_no_lookup(run[j], false); }, "ppb_step");
-        }
         const bool lkrows = pplk && kb > 0 && lkm[j] > kb;  // verified more rows than k + 1: a lookup step
         size_t at = 0;
         for (int m : steps[j]) {
