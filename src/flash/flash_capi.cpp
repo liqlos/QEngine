@@ -7710,6 +7710,14 @@ static int brows(FE* e, const Slot& q, int kb, int& lim) {
     // to what the match found): a copy that breaks off early costs few rows (every row pulls experts for the batch)
     static const int l0 = env_int("FLASH_BLK_L0", 0);
     int L = q.blk;
+    // [pp-lookup] the row budget is hard: one launch carries one decode group and MAXM rows in all, and a segment that
+    // walks past it trips a CHECK in PpEngine::srv_decode instead of degrading gracefully. Cap the drafts of this
+    // segment by what is left after every other slot's k + 1 rows.
+    {
+        const int nseg = std::max(1, (int)e->sl.size());
+        const int cap = std::max(kb, MAXM / nseg - 1);
+        if (L > cap) L = cap;
+    }
     if (l0 > 0) L = std::min(L, q.blk_full ? std::max(l0, 2 * q.blk_last) : l0);
     if (q.remain > 0) L = std::min(L, q.remain - 1);
     L = std::min(L, e->ctx - (int)q.hist.size() - 2);  // (near the context end: fewer drafts, never an early end)
