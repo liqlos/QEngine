@@ -3882,9 +3882,10 @@ class Job:
                 except Exception as _e:
                     print("[corpus-file] load failed: %r" % (_e,), flush=True)
             _txt = getattr(self, "text_all", "") or ""
+            print("[corpus-feed] text=%d tok=%r fed=%s" % (len(_txt), type(getattr(self.gen, "tok", None)).__name__, getattr(self, "_corpus_fed", None)), flush=True)
             if _txt and not getattr(self.ids, "mm", None):
                 try:
-                    _ids = list(self.gen.tok.encode(_txt).ids)
+                    _ids = list(self.gen.tok.encode(_txt, add_special_tokens=False).ids)
                     self.gen.engine.add_corpus(_ids)
                     if _cp and _ids:
                         with open(_cp, "a") as _fh:
