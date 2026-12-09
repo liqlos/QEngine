@@ -838,7 +838,8 @@ bool PpEngine::relay_row(int slot, std::vector<int>& row) const {
     return true;
 }
 void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>& bases, std::vector<int> lims, int k, int rounds,
-                          const std::function<bool(int, const int*, int, int*)>& cont, const SrvCon* con, std::vector<char>* bad) {
+                          const std::function<bool(int, const int*, int, int*)>& cont, const SrvCon* con, std::vector<char>* bad,
+                          const std::vector<int>* rs) {
     CHECK(!con || (slots.size() == 1 && rounds == 1), "flash pipeline: a constrained step is one slot, one round");
     touch();
     const int N = nstage(), c = (int)slots.size();
@@ -893,6 +894,8 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
             const int n = (int)g.idx.size();
             std::vector<int> sl(n), lm(n);
             for (int i = 0; i < n; i++) { sl[i] = slots[g.idx[i]]; lm[i] = lims[g.idx[i]]; }
+            std::vector<int> rr(n);  // [pp-lookup] verify rows per segment (k + 1 unless the caller asked for more)
+            for (int i = 0; i < n; i++) rr[i] = (rs && (*rs)[g.idx[i]] > 0) ? (*rs)[g.idx[i]] : k + 1;
             std::vector<int> ss, rows;
             if (s + 1 < N)  // the state rows the last stage left (none after a host-side spec_init: every stage has it)
                 for (int x : sl)
@@ -911,15 +914,16 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
                 }
                 io(s, r, x, false, gi);
                 std::vector<int> o1((size_t)n * 64), c1(n);
-                x->batch_launch(sl.data(), bases.data(), lm.data(), n, k);
+                x->batch_launch(sl.data(), bases.data(), lm.data(), n, k, rr.data());
                 x->batch_finish(r ? o1.data() : g.out.data(), r ? c1.data() : g.cnt.data());
                 if (s + 1 == N) nfa.fetch_or(x->take_nf());
             });
             if (s + 1 < N) { run(s + 1, gi); return; }
             if (const unsigned nf = nfa.load(); nf && bad)  // rows with non-finite values -> their slots
-                for (int i = 0; i < n && i * (k + 1) < 32; i++) {
+                for (int i = 0, off = 0; i < n && off < 32; i++) {
                     const unsigned rm = lm[i] + 1 >= 32 ? ~0u : ((1u << (lm[i] + 1)) - 1);
-                    if (nf & (rm << (i * (k + 1)))) (*bad)[g.idx[i]] = 1;
+                    if (nf & (rm << off)) (*bad)[g.idx[i]] = 1;
+                    off += rr[i];
                 }
             {
                 std::vector<int> rows((size_t)n * Worker::SPEC_ROW);

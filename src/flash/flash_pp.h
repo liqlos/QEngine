@@ -191,7 +191,8 @@ class PpEngine {
     struct SrvCon { const int* drafts = nullptr; int nd = 0; const unsigned* mask = nullptr; int mrows = 1; };
     void srv_decode(const std::vector<int>& slots, const std::vector<int>& bases, std::vector<int> lims, int k, int rounds,
                     const std::function<bool(int, const int*, int, int*)>& cont, const SrvCon* con = nullptr,
-                    std::vector<char>* bad = nullptr);  // bad[i]: slot i's rows had non-finite values
+                    std::vector<char>* bad = nullptr,
+                    const std::vector<int>* rs = nullptr);  // rs[i]: verify rows of segment i (nullptr: k + 1)
     void relay_drop(int slot);
     // the last stage's speculative row of slot after its last step (relay cache; false: none since a host-side init)
     bool relay_row(int slot, std::vector<int>& row) const;
