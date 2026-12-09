@@ -399,13 +399,14 @@ __global__ void k_lk_scan_b(const int* __restrict__ hdb, const int* __restrict__
 // corpus ring (int32 tokens, -1 separators, the filled part is *cn) -> lkc[s] = (len << 32 | j). Grid-stride over the
 // filled part, so the cost follows the corpus size; cd[j + 1] >= 0: the match must have a continuation (and the walk
 // back stops at a separator, which never equals a history token)
+static constexpr int kCorpusScan = 1 << 21;  // [pp-lookup] newest tokens the corpus scan looks at (2M)
 __global__ void k_lk_scan_c_b(const int* __restrict__ cd, const int* __restrict__ cn, const int* __restrict__ hdb,
                               const int* __restrict__ hnb, size_t hstride, const int* __restrict__ segs,
                               unsigned long long* __restrict__ lkc) { QE_IDLE_PROBE_SITE;
     const int sg = blockIdx.y;
     // [pp-lookup] scan only the newest FLASH_CORPUS_SCAN tokens: the ring may hold far more (it accumulates over
     // days) while the per-step cost has to stay bounded. Older entries keep only their storage value.
-    static const int scan_cap = env_int("FLASH_CORPUS_SCAN", 2097152);
+    const int scan_cap = kCorpusScan;   // host-side env read is not possible in a kernel (see Worker)
     const int nc_all = *cn;
     if (nc_all < 2) return;
     const int base = (scan_cap > 0 && nc_all > scan_cap) ? nc_all - scan_cap : 0;
