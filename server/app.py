@@ -433,6 +433,11 @@ _corpus_ready = False
 
 
 def _corpus_flush(final=False):
+    """Append the RAM buffer to <file>.cur; at a clean shutdown rotate generations.
+
+    Crash safety: <file> (the last complete run) is only ever replaced by an atomic rename of a
+    verified copy, so a kill during a flush, a torn append or a full disk never damages it.
+    """
     cp = os.environ.get("QE_CORPUS_FILE")
     if not cp:
         return
@@ -447,17 +452,47 @@ def _corpus_flush(final=False):
         except Exception as e:
             print("[corpus-file] flush failed: %r" % (e,), flush=True)
             return
-    if final and os.path.exists(cp + ".cur"):
-        try:
-            os.replace(cp + ".cur", cp)
-            print("[corpus-file] wrote %s" % cp, flush=True)
-        except Exception as e:
-            print("[corpus-file] rotate failed: %r" % (e,), flush=True)
+    if not final or not os.path.exists(cp + ".cur"):
+        return
+    # verify the current generation: keep only whole, parseable lines (a kill mid-append or a short write)
+    good, dropped = [], 0
+    try:
+        with open(cp + ".cur", "r") as fh:
+            for ln in fh:
+                if not ln.endswith(chr(10)):
+                    dropped += 1            # a torn tail line
+                    continue
+                try:
+                    [int(x) for x in ln.strip().split(",") if x]
+                except Exception:
+                    dropped += 1
+                    continue
+                good.append(ln)
+    except FileNotFoundError:
+        return
+    except Exception as e:
+        print("[corpus-file] verify failed: %r" % (e,), flush=True)
+        return
+    tmp = cp + ".new"
+    try:
+        with open(tmp, "w") as fh:
+            fh.writelines(good)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if os.path.exists(cp):              # the previous complete run survives as .bak
+            try:
+                os.replace(cp, cp + ".bak")
+            except Exception:
+                pass
+        os.replace(tmp, cp)                 # atomic: <file> is whole or untouched
+        print("[corpus-file] wrote %d answers to %s (dropped %d bad lines)" % (len(good), cp, dropped), flush=True)
+    except Exception as e:
+        print("[corpus-file] rotate failed: %r" % (e,), flush=True)
 
 
 def _corpus_writer():
     import time as _t
-    period = max(5, int(os.environ.get("QE_CORPUS_FLUSH_S", "60")))
+    period = max(5, int(os.environ.get("QE_CORPUS_FLUSH_S", "900")))
     while True:
         _t.sleep(period)
         _corpus_flush(False)
@@ -470,7 +505,7 @@ def _corpus_feed_once(job, gen):
         _corpus_ready = True
         if cp:
             total = bad = 0
-            for path in (cp, cp + ".cur"):
+            for path in (cp, cp + ".cur", cp + ".bak"):
                 try:
                     with open(path, "r") as fh:
                         lines = fh.readlines()
