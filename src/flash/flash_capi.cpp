@@ -7572,6 +7572,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             e->job = [&](int r) { e->W[r]->set_bhist(s, h.data(), (int)h.size()); };
             e->run("ppb_step");
             q.bhist = want;
+            q.blk = 0;  // [pp-lookup] a fresh history invalidates the match the next step would size its rows from
             g_lkst.uploads++;
             g_lkst.upload_bytes += (unsigned long long)h.size() * sizeof(int) * (unsigned long long)e->ng;
             static const bool lklog = env_int("FLASH_PP_LK_LOG", 0) != 0;
