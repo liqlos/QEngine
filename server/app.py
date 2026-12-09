@@ -7,6 +7,7 @@ One engine, one request at a time (requests queue up); prompt caching is automat
 request is a full prompt and the engine reuses the longest cached prefix.
 """
 import os
+import atexit
 
 # First, before anything imports numpy: its OpenBLAS pool (one thread per CPU, the server does no BLAS work) would be alive
 # at every later environment write: parse_args below and libqflash's constructor (issue #11). A value set by the user stays.
@@ -422,6 +423,85 @@ def logprob_params(body):
         if top and not lp:
             return "top_logprobs requires logprobs to be true"
     return (top or 0) if lp else None
+
+
+# [pp-lookup] corpus persistence. The reply path only appends to RAM; a daemon thread writes the disk every
+# QE_CORPUS_FLUSH_S seconds (default 60) and once more at a clean shutdown. Two files give a last-stable and a
+# current generation: <file> holds the previous finished run, <file>.cur the one in progress.
+_corpus_buf = []
+_corpus_ready = False
+
+
+def _corpus_flush(final=False):
+    cp = os.environ.get("QE_CORPUS_FILE")
+    if not cp:
+        return
+    if _corpus_buf:
+        lines = "".join(",".join(str(t) for t in ids) + chr(10) for ids in _corpus_buf)
+        del _corpus_buf[:]
+        try:
+            with open(cp + ".cur", "a") as fh:
+                fh.write(lines)
+                fh.flush()
+                os.fsync(fh.fileno())
+        except Exception as e:
+            print("[corpus-file] flush failed: %r" % (e,), flush=True)
+            return
+    if final and os.path.exists(cp + ".cur"):
+        try:
+            os.replace(cp + ".cur", cp)
+            print("[corpus-file] wrote %s" % cp, flush=True)
+        except Exception as e:
+            print("[corpus-file] rotate failed: %r" % (e,), flush=True)
+
+
+def _corpus_writer():
+    import time as _t
+    period = max(5, int(os.environ.get("QE_CORPUS_FLUSH_S", "60")))
+    while True:
+        _t.sleep(period)
+        _corpus_flush(False)
+
+
+def _corpus_feed_once(job, gen):
+    global _corpus_ready
+    cp = os.environ.get("QE_CORPUS_FILE")
+    if not _corpus_ready:
+        _corpus_ready = True
+        if cp:
+            total = bad = 0
+            for path in (cp, cp + ".cur"):
+                try:
+                    with open(path, "r") as fh:
+                        lines = fh.readlines()
+                except FileNotFoundError:
+                    continue
+                except Exception as e:
+                    print("[corpus-file] read failed %s: %r" % (path, e), flush=True)
+                    continue
+                for ln in lines[-8192:]:
+                    try:
+                        ids = [int(x) for x in ln.strip().split(",") if x]
+                    except Exception:
+                        bad += 1
+                        continue
+                    if ids:
+                        gen.engine.add_corpus(ids)
+                        total += 1
+            print("[corpus-file] loaded %d answers (%d bad lines)" % (total, bad), flush=True)
+            threading.Thread(target=_corpus_writer, daemon=True).start()
+            atexit.register(lambda: _corpus_flush(True))
+    txt = getattr(job, "text_all", "") or ""
+    if not txt or getattr(job.ids, "mm", None):
+        return
+    try:
+        ids = list(gen.tok.encode(txt, add_special_tokens=False).ids)
+        if ids:
+            gen.engine.add_corpus(ids)
+            if cp:
+                _corpus_buf.append(ids)   # RAM only
+    except Exception as e:
+        print("[corpus-feed] failed: %r" % (e,), flush=True)
 
 
 class Detok:
@@ -3861,43 +3941,7 @@ class Job:
         # so the corpus is fed here as well, once per reply, from the accumulated text
         if not getattr(self, "_corpus_fed", False):
             self._corpus_fed = True
-            _cp = os.environ.get("QE_CORPUS_FILE")
-            if _cp and not getattr(type(self), "_corpus_loaded", False):
-                type(self)._corpus_loaded = True
-                try:
-                    with open(_cp, "r") as _fh:
-                        _lines = _fh.readlines()[-4096:]
-                    _bad = 0
-                    for _ln in _lines:
-                        try:
-                            _ids = [int(x) for x in _ln.strip().split(",") if x]
-                        except Exception:
-                            _bad += 1
-                            continue
-                        if _ids:
-                            self.gen.engine.add_corpus(_ids)
-                    print("[corpus-file] loaded %d answers (%d bad lines)" % (len(_lines) - _bad, _bad), flush=True)
-                except FileNotFoundError:
-                    print("[corpus-file] %s not there yet" % _cp, flush=True)
-                except Exception as _e:
-                    print("[corpus-file] load failed: %r" % (_e,), flush=True)
-            _txt = getattr(self, "text_all", "") or ""
-            if _txt and not getattr(self.ids, "mm", None):
-                try:
-                    _ids = list(self.gen.tok.encode(_txt, add_special_tokens=False).ids)
-                    self.gen.engine.add_corpus(_ids)
-                    if _cp and _ids:
-                        with open(_cp, "a") as _fh:
-                            _fh.write(",".join(str(t) for t in _ids) + chr(10))
-                            _fh.flush(); os.fsync(_fh.fileno())
-                        if os.path.getsize(_cp) > (256 << 20):
-                            with open(_cp, "r") as _r:
-                                _tail = _r.readlines()[-8192:]
-                            with open(_cp + ".tmp", "w") as _w:
-                                _w.writelines(_tail); _w.flush(); os.fsync(_w.fileno())
-                            os.replace(_cp + ".tmp", _cp)
-                except Exception as _e:
-                    print("[corpus-feed] failed: %r" % (_e,), flush=True)
+            _corpus_feed_once(self, self.gen)
         return True
 
     def fail(self, ex):
@@ -5751,6 +5795,10 @@ def main():
         def handle_exit(self, sig, frame):
             if not gen.stopping:
                 gen.stop_requests()
+            try:
+                _corpus_flush(True)   # [pp-lookup] the corpus is written here: os._exit skips atexit
+            except Exception:
+                pass
             super().handle_exit(sig, frame)
 
     # uvicorn (>= 0.29) re-raises the SIGTERM / SIGINT it caught once its run() ends, against the handlers that were
