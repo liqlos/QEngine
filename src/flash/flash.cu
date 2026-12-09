@@ -11623,7 +11623,9 @@ void Worker::set_rope_chunk(int s, int i0, int m, const int* r3) {
 }
 
 void Worker::set_history(const int* ids, int n, int kfull) {
-    CHECK(!p_.pp(), "flash: pipeline stages (FLASH_PAR=pp / pp_prefill) do not support %s yet", "device lookup drafts (FLASH_LOOKUP)");
+    // [pp-lookup] the pipeline stages draft through the batched path (Worker::set_bhist); the single-sequence lookup
+    // this seeds is a TP-only path, so on a stage it is a no-op instead of a fatal check.
+    if (p_.pp()) return;
     CUDA_CHECK(cudaSetDevice(dev_));
     if (!lk_on_) return;
     CHECK(lk_kfull_ < 0 || lk_kfull_ == kfull, "flash lookup: MTP k changed (%d -> %d)", lk_kfull_, kfull);
