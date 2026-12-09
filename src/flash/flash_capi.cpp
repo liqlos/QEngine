@@ -7431,7 +7431,7 @@ struct LkStats {
     unsigned long long rows = 0, match_sum = 0, match_max = 0, uploads = 0, upload_bytes = 0;
 };
 LkStats g_lkst;
-void lkstats_maybe_log() {
+void lkstats_maybe_log(FE* e) {
     static const int every = env_int("FLASH_LK_STATS_EVERY", 256);
     static const bool on = env_int("FLASH_LK_STATS", 0) != 0;
     static unsigned long long last_print = 0;
@@ -7452,9 +7452,10 @@ void lkstats_maybe_log() {
     const double acc = w.drafts_offered ? (double)w.drafts_accepted / w.drafts_offered : 0.0;
     const double rows_per_step = w.steps ? (double)w.rows / w.steps : 0.0;
     const double match_mean = w.lookup_steps ? (double)w.match_sum / w.lookup_steps : 0.0;
-    fprintf(stderr, "[lkstats] steps=%llu lookup_share=%.3f offered=%llu accepted=%llu accept_rate=%.3f "
+    const int ch = e ? e->W[0]->corpus_head() : 0;
+    fprintf(stderr, "[lkstats] corpus=%d steps=%llu lookup_share=%.3f offered=%llu accepted=%llu accept_rate=%.3f "
                     "rows/step=%.2f match_mean=%.1f match_max=%llu uploads=%llu upload_mb=%.1f\n",
-            w.steps, share, w.drafts_offered, w.drafts_accepted, acc,
+            ch, w.steps, share, w.drafts_offered, w.drafts_accepted, acc,
             rows_per_step, match_mean, g_lkst.match_max, w.uploads, w.upload_bytes / 1048576.0);
 }
 }  // namespace
@@ -7598,7 +7599,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
     e->ppb->srv_decode(run, bases, lims, kb, R, cont, nullptr, &bad, pplk ? &rows : nullptr, pplk ? &lkm : nullptr);
     for (int j = 0; j < nr; j++)  // non-finite rows: only their slots fail
         if (bad[j]) e->fault(run[j], "batch step (pipeline)", (int)e->sl[run[j]].hist.size());
-    if (pplk) lkstats_maybe_log();
+    if (pplk) lkstats_maybe_log(e);
     for (int j = 0; j < nr; j++) {
         Slot& q = e->sl[run[j]];
         const int i = idx[j];
