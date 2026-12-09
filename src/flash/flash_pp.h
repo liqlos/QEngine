@@ -206,8 +206,10 @@ class PpEngine {
     // longer steps leaves after its step in flight. Every other use of the stages (all(), forward, srv_decode,
     // srv_submit, mtp_chain) stops the groups first through on_touch (the server's settle: buffered steps into the
     // slots' histories).
-    struct BgReq { int slot = 0, lim = 0, rem = -1, ahead = 1, room = 0, pos = 0; };
-    struct BgTake { std::vector<int> toks, steps, lims; bool bad = false, stopped = false; };
+    // [pp-lookup] rows: the segment's rows in its next step (1 + its long lookup drafts; 0: k + 1, as before)
+    struct BgReq { int slot = 0, lim = 0, rows = 0, rem = -1, ahead = 1, room = 0, pos = 0; };
+    // blks[i]: the long lookup drafts the i-th step found for the slot's next step (0: none)
+    struct BgTake { std::vector<int> toks, steps, lims, blks; bool bad = false, stopped = false; };
     // start / update the members (the caller's slots of this call), launch idle groups; k: drafts per step (a change of k
     // or of a member's base needs bg_stop first); false: refused (k or bases differ while members exist)
     bool bg_run(const std::vector<BgReq>& req, int k, const std::vector<int>& bases);
@@ -215,6 +217,9 @@ class PpEngine {
     // waits for the next bg_run (a stop string may be near: the caller checks first), else it goes on at once
     BgTake bg_take(int slot, bool hold);
     int bg_pos(int slot) const;      // the slot's position on the devices (-1: not a member)
+    // [pp-lookup] the group holds no step of the slot in flight and none buffered: the slot's batched-lookup history on
+    // the devices is exactly the caller's, so set_bhist may seed it without racing a step
+    bool bg_at_host(int slot) const;
     bool bg_active() const;          // members exist
     // stop every group (steps in flight finish) and hand every member's buffer to fn; members cleared
     void bg_stop(const std::function<void(int, BgTake&)>& fn);
@@ -236,9 +241,12 @@ class PpEngine {
     struct BgSlot {
         bool member = false, park = false, leave = false, stop = false, inflight = false, bad = false, room_stop = false;
         int lim = 0, rem = -1, ahead = 1, room = 0, pos = 0, group = -1;
-        std::vector<int> toks, steps, lims;
+        int rows = 0;  // [pp-lookup] rows of its next step (0: k + 1)
+        std::vector<int> toks, steps, lims, blks;
     };
-    struct BgGroup { std::vector<int> mem, cur, curlim; bool running = false; std::vector<int> out, cnt; };
+    // currows: the rows of every member of the step in flight, written once at the stage-0 entry; every stage passes
+    // the same list (a stage that sized its own rows would disagree with the hop on the row count)
+    struct BgGroup { std::vector<int> mem, cur, curlim, currows; bool running = false; std::vector<int> out, cnt; };
     mutable std::mutex bmu_;
     std::condition_variable bcv_;
     std::vector<BgSlot> bs_;

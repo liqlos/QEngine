@@ -1007,6 +1007,7 @@ bool PpEngine::bg_run(const std::vector<BgReq>& req, int k, const std::vector<in
             b.group = best;
         }
         b.ahead = std::max(1, r.ahead);
+        b.rows = std::max(0, r.rows);  // [pp-lookup] (0: k + 1, the plain step)
         b.room = std::max(b.room, r.room);
         if (!b.inflight && b.toks.empty()) {  // nothing ahead of the caller: its view of the slot is current
             b.rem = r.rem;
@@ -1016,7 +1017,7 @@ bool PpEngine::bg_run(const std::vector<BgReq>& req, int k, const std::vector<in
             b.stop = b.bad = false;
         }
         if (b.stop && !b.bad && b.room_stop && b.pos + k + 3 <= b.room) b.stop = b.room_stop = false;  // more room now
-        b.park = (int)b.steps.size() >= b.ahead || (int)b.toks.size() + k + 1 > 64;
+        b.park = (int)b.steps.size() >= b.ahead || (int)b.toks.size() + std::max(k, b.rows) + 1 > 64;  // [pp-lookup] (a long step emits more)
     }
     for (int gi = 0; gi <= N; gi++) {
         BgGroup& g = bg_[gi];
@@ -1039,6 +1040,7 @@ PpEngine::BgTake PpEngine::bg_take(int slot, bool hold) {
     t.toks.swap(b.toks);
     t.steps.swap(b.steps);
     t.lims.swap(b.lims);
+    t.blks.swap(b.blks);
     t.bad = b.bad;
     t.stopped = b.stop;
     if (!b.member) return t;
@@ -1053,6 +1055,17 @@ PpEngine::BgTake PpEngine::bg_take(int slot, bool hold) {
 int PpEngine::bg_pos(int slot) const {
     std::lock_guard<std::mutex> lk(bmu_);
     return slot >= 0 && slot < (int)bs_.size() && bs_[slot].member ? bs_[slot].pos : -1;
+}
+// [pp-lookup] the devices' batched history of the slot is exactly the caller's: nothing of it is in flight and none of
+// its steps wait in the buffer, and its group holds no step at all (a seed copies into the slot's rows of hdb_, which
+// no other member's step touches, but a quiet group keeps the copy off the stages' streams entirely)
+bool PpEngine::bg_at_host(int slot) const {
+    std::lock_guard<std::mutex> lk(bmu_);
+    if (slot < 0 || slot >= (int)bs_.size()) return true;
+    const BgSlot& b = bs_[slot];
+    if (!b.member) return true;
+    if (b.inflight || !b.steps.empty() || !b.toks.empty()) return false;
+    return b.group < 0 || !bg_[b.group].running;
 }
 bool PpEngine::bg_active() const {
     std::lock_guard<std::mutex> lk(bmu_);
@@ -1096,6 +1109,7 @@ void PpEngine::bg_stop(const std::function<void(int, BgTake&)>& fn) {
             t.toks.swap(b.toks);
             t.steps.swap(b.steps);
             t.lims.swap(b.lims);
+            t.blks.swap(b.blks);
             t.bad = b.bad;
             t.stopped = b.stop;
             out.emplace_back(x, std::move(t));
@@ -1117,14 +1131,31 @@ void PpEngine::bg_task(int s, int gi) {
         }
         g.cur.clear();
         g.curlim.clear();
+        g.currows.clear();
         if (!bstop_)
             for (int x : g.mem) {
                 BgSlot& b = bs_[x];
                 if (b.park || b.stop) continue;
                 g.cur.push_back(x);
                 g.curlim.push_back(b.lim);
+                // [pp-lookup] the segment's rows: the caller's (1 + its long lookup drafts), never more than its limit
+                // lets it accept, never fewer than k + 1
+                const int r0 = b.rows > 0 ? b.rows : bk_ + 1;
+                g.currows.push_back(std::max(std::min(r0, std::min(MAXP, b.lim + 1)), bk_ + 1));
                 b.inflight = true;
             }
+        {  // one launch carries one group and at most MAXM rows: the longest segments shrink first (as brows_fit)
+            int m = 0;
+            for (int r : g.currows) m += r;
+            while (m > MAXM) {
+                const size_t j = (size_t)(std::max_element(g.currows.begin(), g.currows.end()) - g.currows.begin());
+                if (g.currows[j] <= bk_ + 1) break;
+                const int cut = std::min(g.currows[j] - (bk_ + 1), m - MAXM);
+                g.currows[j] -= cut;
+                g.curlim[j] = std::min(g.curlim[j], g.currows[j] - 1);
+                m -= cut;
+            }
+        }
         if (g.cur.empty()) {
             g.running = false;
             bcv_.notify_all();
@@ -1146,13 +1177,18 @@ void PpEngine::bg_task(int s, int gi) {
     g.out.assign((size_t)n * 64, 0);
     g.cnt.assign(n, 0);
     std::atomic<unsigned> nfa{0};
+    std::vector<int> blks(n, 0);  // [pp-lookup] the long lookup drafts this step found, per segment
     each(s, [&](int r, Worker* x) {
         if (!ss.empty()) x->spec_state_set(ss.data(), (int)ss.size(), srows.data());
         io(s, r, x, false, gi);
         std::vector<int> o1((size_t)n * 64), c1(n);
-        x->batch_launch(sl.data(), bbases_.data(), g.curlim.data(), n, bk_);
+        x->batch_launch(sl.data(), bbases_.data(), g.curlim.data(), n, bk_, g.currows.data());  // [pp-lookup] rows
         x->batch_finish(r ? o1.data() : g.out.data(), r ? c1.data() : g.cnt.data());
-        if (s + 1 == N) nfa.fetch_or(x->take_nf());
+        if (s + 1 == N) {
+            nfa.fetch_or(x->take_nf());
+            if (r == 0)  // [pp-lookup] (the ranks of the last stage agree: no racy write)
+                for (int i = 0; i < n; i++) blks[i] = x->batch_lk(i);
+        }
     });
     if (prof) {
         std::lock_guard<std::mutex> lk(bmu_);
@@ -1180,17 +1216,21 @@ void PpEngine::bg_task(int s, int gi) {
     {
         std::lock_guard<std::mutex> lk(bmu_);
         bst_.steps++;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0, off = 0; i < n; i++) {  // [pp-lookup] off: the segment's first row (rows are ragged now)
             BgSlot& b = bs_[sl[i]];
             const int c = g.cnt[i];
             const int* t = g.out.data() + (size_t)i * 64;
             b.toks.insert(b.toks.end(), t, t + c);
             b.steps.push_back(c);
             b.lims.push_back(g.curlim[i]);
+            b.blks.push_back(blks[i]);
             b.pos += c;
             b.inflight = false;
             const unsigned rmask = (g.curlim[i] + 1 >= 32 ? ~0u : ((1u << (g.curlim[i] + 1)) - 1));
-            const bool bad = i * rps < 32 && (nf & (rmask << (i * rps)));
+            const bool bad = off < 32 && (nf & (rmask << off));
+            off += g.currows[i];
+            // the next step's rows: at most what the caller asked for (its lookup drafts), at least k + 1
+            const int nr = std::max(rps, std::min(b.rows > 0 ? b.rows : rps, MAXP));
             bool eos = false;
             for (int j = 0; j < c; j++) eos |= t[j] == EOS || t[j] == EOS + 2;
             if (b.rem >= 0) b.rem = std::max(0, b.rem - c);
@@ -1199,11 +1239,11 @@ void PpEngine::bg_task(int s, int gi) {
                 b.stop = true;
                 b.bad |= bad;
                 bst_.stops++;
-            } else if (b.pos + rps + 2 > b.room) {
+            } else if (b.pos + nr + 2 > b.room) {
                 b.stop = b.room_stop = true;
                 bst_.stops++;
             }
-            if ((int)b.steps.size() >= b.ahead || (int)b.toks.size() + rps > 64) {
+            if ((int)b.steps.size() >= b.ahead || (int)b.toks.size() + nr > 64) {
                 b.park = true;
                 bst_.parks++;
             }

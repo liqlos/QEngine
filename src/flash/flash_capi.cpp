@@ -803,7 +803,10 @@ struct FE {
         if (!t.steps.empty()) {
             q.synced = false;
             q.lk_stale = true; q.ck = -1;
-            q.bhist = -1;
+            // [pp-lookup] the devices appended these steps' tokens to the slot's batched history (k_hist_add_b), so the
+            // host's count stays in step with it and set_bhist is needed only after the history itself changes
+            q.bhist = q.bhist >= 0 ? q.bhist + (int)t.toks.size() : -1;
+            q.blk = t.blks.empty() ? 0 : t.blks.back();  // the long lookup drafts its last step found for the next one
         }
         if (out) {
             for (size_t i = 0; i < t.toks.size(); i++) out[i] = t.toks[i];
@@ -7500,12 +7503,12 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         return;
     }
     // persistent pipeline (no prompt in flight; FLASH_PPB_PERSIST=0: rounds per call as before)
-    // [pp-lookup] the persistent decode (PpEngine::bg_task) has no per-slot lookup rows, so while lookup is on the
-    // server decodes through srv_decode, where the rows are wired. Forcing FLASH_PPB_PERSIST=1 together with
-    // FLASH_PP_LOOKUP=1 does NOT give the persistent path with lookup: lookup drafts would be picked for history that
-    // bg_task never seeds. The start-up refuses that combination instead of running it silently.
+    // [pp-lookup] lookup no longer costs the pipeline: the rows of every member ride the persistent step
+    // (BgGroup::currows, sized here from the slot's long lookup drafts) and the path seeds the devices' batched history
+    // once per slot (set_bhist below), after which the steps themselves keep it in step (ppb_apply). So
+    // FLASH_PP_LOOKUP=1 keeps the persistent decode and does not fall back to srv_decode.
     static const bool persist_env = env_int("FLASH_PPB_PERSIST", 1) != 0;
-    static const bool persist = persist_env && !env_int("FLASH_PP_LOOKUP", 0);
+    static const bool persist = persist_env;
     if (persist && e->pfs.empty()) {
         // the slots' region room first (a move settles the pipeline: its steps go to ppb_out, returned below)
         static const int AH = std::max(1, env_int("FLASH_PPB_AHEAD", 4));
@@ -7523,12 +7526,37 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         }
         std::vector<int> bases(e->sl.size());
         for (size_t s = 0; s < e->sl.size(); s++) bases[s] = e->sl[s].base;
+        // [pp-lookup] the slots' batched history on the devices, then the rows of this call. A slot whose history the
+        // pipeline has not seen (new prompt, trim, settle) is seeded here, and only while its group holds nothing of it
+        // in flight, so the copy never races a step; every step the caller applies adds its tokens to the same count
+        // (ppb_apply), so in the steady state nothing is copied and the rows come from the match the last step found.
+        std::vector<int> rows(nr, kb + 1);
+        if (pplk && kb > 0 && e->W[0]->batch_lookup()) {
+            static const int lkctx0 = env_int("FLASH_PP_LK_CTX", 0);
+            for (int j = 0; j < nr; j++) {
+                const int s = run[j];
+                Slot& q = e->sl[s];
+                if (q.bhist == (int)q.hist.size() + 1 || !e->ppb->bg_at_host(s)) continue;
+                std::vector<int> h = q.hist;
+                h.push_back(q.pending);
+                if (lkctx0 > 0 && (int)h.size() > lkctx0) h.erase(h.begin(), h.end() - lkctx0);
+                e->job = [&](int r) { e->W[r]->set_bhist(s, h.data(), (int)h.size()); };
+                e->run("ppb_step");
+                q.bhist = (int)q.hist.size() + 1;
+                q.blk = 0;  // a fresh history invalidates the match the rows are sized from
+                g_lkst.uploads++;
+                g_lkst.upload_bytes += (unsigned long long)h.size() * sizeof(int) * (unsigned long long)e->ng;
+            }
+            for (int j = 0; j < nr; j++) rows[j] = brows(e, e->sl[run[j]], kb, lims[j]);
+            brows_fit(rows, lims, kb);  // (rows <= MAXM in all, the limits cut with them)
+        }
         for (int j = 0; j < nr; j++) {
             Slot& q = e->sl[run[j]];
             PpEngine::BgReq& r = req[j];
             r.slot = run[j];
             r.rem = q.remain;
             r.lim = lims[j];
+            r.rows = rows[j];
             r.ahead = hold[j] ? 1 : ahmax;
             r.pos = (int)q.hist.size();
             r.room = std::min(e->ctx, q.cap * e->period - e->reserve);
@@ -7538,6 +7566,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             for (int j = 0; j < nr; j++) req[j].pos = (int)e->sl[run[j]].hist.size(), req[j].rem = e->sl[run[j]].remain;
             CHECK(e->ppb->bg_run(req, kb, bases), "flash pipeline: persistent decode refused after a settle");
         }
+        std::vector<int> em(nr, 0);  // [pp-lookup] the tokens each slot returned (a lookup step's accepted drafts)
         for (int j = 0; j < nr; j++) {
             Slot& q = e->sl[run[j]];
             const int i = idx[j];
@@ -7554,6 +7583,24 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             }
             e->ppb_apply(run[j], t, out + i * 64, &cnt[i]);
             if (q.fault) cnt[i] = 0;
+            em[j] = cnt[i];
+        }
+        if (pplk) {  // [pp-lookup] what lkstats prints, counted on the persistent path too
+            for (int j = 0; j < nr; j++) {
+                const Slot& q = e->sl[run[j]];
+                if (q.fault) continue;
+                const int l = std::max(0, q.blk);
+                g_lkst.steps++;
+                g_lkst.rows += (unsigned long long)rows[j];
+                g_lkst.match_sum += (unsigned long long)l;
+                if ((unsigned long long)l > g_lkst.match_max) g_lkst.match_max = (unsigned long long)l;
+                if (rows[j] > kb + 1) {  // a lookup step: the drafts it verified, and how many it accepted
+                    g_lkst.lookup_steps++;
+                    g_lkst.drafts_offered += (unsigned long long)(rows[j] - 1);
+                    g_lkst.drafts_accepted += (unsigned long long)std::max(0, std::min(rows[j] - 1, em[j] - 1));
+                }
+            }
+            lkstats_maybe_log(e);
         }
         return;
     }
