@@ -313,7 +313,9 @@ void Worker::alloc_slots() {
     // Qwen4-35B, 1 card, 4 x 64K edit-shaped follow-ups: off 507.8 tok/s, hi 12 / lmax 8 660.6, hi 12 / lmax 16 614.4,
     // hi 24 / lmax 16 568.9, hi 8 520.7; c4 agent 563.7 -> 606.7; explain-shaped 4 x 64K 480.0 -> 472.6 (round noise)
     blk_hi_ = env_int("FLASH_BLK_HI", 12);
-    blk_lmax_ = std::clamp(env_int("FLASH_BLK_LMAX", 8), 0, MAXP - 1);
+    // [pp-lookup] the non-finite mask is 32 bits wide: with a batch of n segments at most 32/n rows each, so the draft
+    // cap is clamped by the slots (FLASH_BLK_LMAX still decides below that)
+    blk_lmax_ = std::clamp(env_int("FLASH_BLK_LMAX", 8), 0, std::max(1, std::min(MAXP - 1, 32 / std::max(1, ns))));
 #else
     blk_hi_ = env_int("FLASH_BLK_HI", 0);
     blk_lmax_ = std::clamp(env_int("FLASH_BLK_LMAX", 16), 0, MAXP - 1);

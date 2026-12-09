@@ -7528,6 +7528,9 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
     // [pp-lookup] batched lookup on the stages: every slot's token history goes to all stages, each stage finds the same
     // drafts, so the stages agree on the row count without any extra exchange
     std::vector<int> rows(nr, kb + 1), lkm(nr, 0);
+    // [pp-lookup] how many trailing tokens of a slot's history the stages keep (0: all of them). The lookup only needs
+    // the window it may search, so a smaller window is cheaper to upload and costs nothing in reach.
+    static const int lkctx = env_int("FLASH_PP_LK_CTX", 0);
     static const bool pplk = env_int("FLASH_PP_LOOKUP", 0) != 0;
     if (pplk && kb > 0 && e->W[0]->batch_lookup()) {
         for (int s : run) {
@@ -7536,9 +7539,12 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             if (q.bhist == want) continue;
             std::vector<int> h = q.hist;
             h.push_back(q.pending);
+            if (lkctx > 0 && (int)h.size() > lkctx) h.erase(h.begin(), h.end() - lkctx);
             e->job = [&](int r) { e->W[r]->set_bhist(s, h.data(), (int)h.size()); };
             e->run("ppb_step");
             q.bhist = want;
+            static const bool lklog = env_int("FLASH_PP_LK_LOG", 0) != 0;
+            if (lklog) fprintf(stderr, "[pp-lookup] slot %d: history uploaded, %zu tokens\n", s, h.size());
         }
         for (int j = 0; j < nr; j++) rows[j] = brows(e, e->sl[run[j]], kb, lims[j]);
         brows_fit(rows, lims, kb);
@@ -7550,6 +7556,10 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         Slot& q = e->sl[run[j]];
         const int i = idx[j];
         if (q.fault) { cnt[i] = 0; continue; }
+        if (pplk && q.nolk) {  // the server's loop guard: no lookup drafts for this reply (as the TP path)
+            q.nolk = false;
+            e->each([&](Worker* w) { w->set_no_lookup(run[j], false); }, "ppb_step");
+        }
         const bool lkrows = pplk && kb > 0 && lkm[j] > kb;  // verified more rows than k + 1: a lookup step
         size_t at = 0;
         for (int m : steps[j]) {
