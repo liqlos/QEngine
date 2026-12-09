@@ -7447,7 +7447,9 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         return;
     }
     // persistent pipeline (no prompt in flight; FLASH_PPB_PERSIST=0: rounds per call as before)
-    static const bool persist = env_int("FLASH_PPB_PERSIST", 1) != 0;
+    // [pp-lookup] the persistent decode (PpEngine::bg_task) has no per-slot lookup rows yet: with FLASH_PP_LOOKUP=1 the
+    // server decodes through srv_decode, where the rows are wired (FLASH_PPB_PERSIST=1 forces the old path, MTP only)
+    static const bool persist = env_int("FLASH_PPB_PERSIST", 1) != 0 && !env_int("FLASH_PP_LOOKUP", 0);
     if (persist && e->pfs.empty()) {
         // the slots' region room first (a move settles the pipeline: its steps go to ppb_out, returned below)
         static const int AH = std::max(1, env_int("FLASH_PPB_AHEAD", 4));
@@ -7548,6 +7550,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         Slot& q = e->sl[run[j]];
         const int i = idx[j];
         if (q.fault) { cnt[i] = 0; continue; }
+        const bool lkrows = pplk && kb > 0 && lkm[j] > kb;  // verified more rows than k + 1: a lookup step
         size_t at = 0;
         for (int m : steps[j]) {
             q.rb_pos = (int)q.hist.size();
@@ -7555,7 +7558,11 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             q.hist.push_back(q.pending);
             for (int t = 0; t + 1 < m; t++) q.hist.push_back(toks[j][at + t]);
             q.pending = toks[j][at + m - 1];
-            q.count_step(false, lims[j], m);
+            q.count_step(lkrows, lims[j], m);
+            if (lkrows) {  // (as the TP batched path: FLASH_BLK_L0 grows the next step's rows from these)
+                q.blk_last = lims[j];
+                q.blk_full = m - 1 >= lims[j];
+            }
             at += m;
         }
         q.synced = false;

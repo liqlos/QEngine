@@ -918,7 +918,7 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
                 x->batch_finish(r ? o1.data() : g.out.data(), r ? c1.data() : g.cnt.data());
                 if (s + 1 == N) {
                     nfa.fetch_or(x->take_nf());
-                    if (lkm) for (int i = 0; i < n; i++) (*lkm)[g.idx[i]] = x->batch_lk(i);
+                    if (lkm && r == 0) for (int i = 0; i < n; i++) (*lkm)[g.idx[i]] = x->batch_lk(i);  // (r 0: the ranks agree, no racy write)
                 }
             });
             if (s + 1 < N) { run(s + 1, gi); return; }

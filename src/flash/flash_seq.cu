@@ -318,7 +318,8 @@ void Worker::alloc_slots() {
     blk_hi_ = env_int("FLASH_BLK_HI", 0);
     blk_lmax_ = std::clamp(env_int("FLASH_BLK_LMAX", 16), 0, MAXP - 1);
 #endif
-    if (blk_ && ns > 1) {
+    // (pipeline stages decode through the batched step even with one slot: keep the buffers there too)
+    if (blk_ && (ns > 1 || p_.pp())) {
         hdb_ = (int*)dalloc((size_t)ns * ((size_t)max_ctx_ + 64) * 4);
         hnb_ = (int*)dalloc((size_t)ns * 4);
         CUDA_CHECK(cudaMemset(hnb_, 0, (size_t)ns * 4));
