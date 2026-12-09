@@ -402,15 +402,21 @@ __global__ void k_lk_scan_b(const int* __restrict__ hdb, const int* __restrict__
 __global__ void k_lk_scan_c_b(const int* __restrict__ cd, const int* __restrict__ cn, const int* __restrict__ hdb,
                               const int* __restrict__ hnb, size_t hstride, const int* __restrict__ segs,
                               unsigned long long* __restrict__ lkc) { QE_IDLE_PROBE_SITE;
-    const int sg = blockIdx.y, nc = *cn;
-    if (nc < 2) return;
+    const int sg = blockIdx.y;
+    // [pp-lookup] scan only the newest FLASH_CORPUS_SCAN tokens: the ring may hold far more (it accumulates over
+    // days) while the per-step cost has to stay bounded. Older entries keep only their storage value.
+    static const int scan_cap = env_int("FLASH_CORPUS_SCAN", 2097152);
+    const int nc_all = *cn;
+    if (nc_all < 2) return;
+    const int base = (scan_cap > 0 && nc_all > scan_cap) ? nc_all - scan_cap : 0;
+    const int nc = nc_all - base;
     const int slot = segs[sg], n = hnb[slot];
     if (n < 1) return;
     const int* hd = hdb + (size_t)slot * hstride;
     const int last = hd[n - 1];
     unsigned long long key = 0ull;
-    for (int j = blockIdx.x * blockDim.x + threadIdx.x; j < nc - 1; j += gridDim.x * blockDim.x)
-        if (cd[j] == last && cd[j + 1] >= 0) {
+    for (int jj = blockIdx.x * blockDim.x + threadIdx.x; jj < nc - 1; jj += gridDim.x * blockDim.x)
+        if (const int j = base + jj; cd[j] == last && cd[j + 1] >= 0) {
             int s = 1;
             while (s < 32 && j - s >= 0 && n - 1 - s >= 0 && cd[j - s] == hd[n - 1 - s]) s++;
             const unsigned long long k2 = ((unsigned long long)s << 32) | (unsigned)j;
