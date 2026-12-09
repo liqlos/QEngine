@@ -55,3 +55,52 @@ struct CorpusFile {
 ## Оценка
 ~180 строк кода + тесты. Проверяется без GPU на маленьком `ccap_` (запись/чтение/валидация),
 на GPU — что после рестарта `corpus: N loaded from` и lookup срабатывает с первого запроса.
+---
+
+# Аналитика и метрики (часть плана)
+
+Цель: по накопленным числам за неделю отвечать на вопросы «работает ли lookup», «где узкое место», «какой рычаг крутить» — без повторных экспериментов.
+
+## 1. Пошаговые метрики (hot path)
+
+Счётчики на слот, без аллокаций:
+
+| Метрика | Смысл | Куда копать, если плохо |
+|---|---|---|
+| `steps` | шагов декода | базовая линия |
+| `lookup_steps` | шагов с lookup-черновиком | < 3 % → порог `FLASH_BLK_HI` высок или история не доезжает |
+| `drafts_offered` | сколько строк просили | — |
+| `drafts_accepted` | сколько принято | accepted/offered < 0.3 → ложные совпадения, поднять `k` |
+| `match_len` (sum/max) | длина совпадения | медиана < 8 → стор мал |
+| `history_uploads`, `history_bytes` | загрузок истории | > 1 на беседу → история не дописывается на стадиях |
+| `step_ms` p50/p90 | время шага | растёт с rows → проверить `FLASH_BLK_LMAX` |
+| `rows_sum` | суммарные строки верификации | rows/tokens > 3 → слишком широкая спекуляция |
+
+Производные: `AL = tokens/steps`, `lookup_share = lookup_steps/steps`, `accept_rate = accepted/offered`, `gain_est = AL / MTP_AL`.
+
+## 2. По запросу
+- `tokens_out`, `tokens_from_lookup`, `tokens_from_mtp`;
+- `ttft_ms`, `prefill_tok_s`, `decode_tok_s`, `prefix_reused_tokens`;
+- `finish_reason`, `fault`.
+
+## 3. По серверу (раз в N секунд)
+- `corpus_tokens`, `corpus_saved_at`, `corpus_file_bytes`;
+- `slots_active`, `kv_pool_tokens`, `expert_cache_hits`, `host_backed_experts_mb`;
+- `history_upload_rate` — ранний признак регресса (в установившемся режиме ~0).
+
+## 4. Куда отдавать
+1. `qetop` / веб-панель: строка `lookup:` уже есть, добавить `accept_rate` и `gain_est`.
+2. `/metrics` (порт 9393): Prometheus-экспозиция с префиксом `qe_lookup_`.
+3. `FLASH_LK_LOG=1`: пошаговый stderr (уже есть).
+4. Долгая история: JSONL `<state_dir>/qengine/lookup_stats.jsonl` — строка на запрос + агрегат раз в 5 минут.
+
+## 5. Пороги для решения
+| Метрика | Порог | Если не достигнут |
+|---|---|---|
+| `lookup_share` | >= 5 % шагов | снизить `FLASH_BLK_HI`, увеличить стор |
+| `accept_rate` | >= 0.45 | поднять `k` (`FLASH_BATCH_LK_MIN`) |
+| `gain_est` | >= 1.05 | выключить lookup, вернуться к MTP |
+| `history_uploads` на беседу | = 1 | баг инкремента истории |
+
+## 6. Оценка
+~120 строк (счётчики + экспорт) + 40 строк JSONL. Проверяется без GPU на синтетическом прогоне.
