@@ -914,7 +914,7 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
                 }
                 io(s, r, x, false, gi);
                 std::vector<int> o1((size_t)n * 64), c1(n);
-                x->batch_launch(sl.data(), bases.data(), lm.data(), n, k, rr.data());
+                x->batch_launch(sl.data(), bases.data(), lm.data(), n, k, rs ? rr.data() : nullptr);
                 x->batch_finish(r ? o1.data() : g.out.data(), r ? c1.data() : g.cnt.data());
                 if (s + 1 == N) {
                     nfa.fetch_or(x->take_nf());
