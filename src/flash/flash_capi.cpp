@@ -7561,7 +7561,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         q.synced = false;
         q.lk_stale = true; q.ck = -1;
         // [pp-lookup] the stages appended this step's tokens to their history, as on the TP batched path
-        q.bhist = (pplk && kb > 0 && e->W[0]->batch_lookup() && q.bhist >= 0) ? q.bhist + (int)steps[j].back() : -1;
+        q.bhist = (pplk && kb > 0 && e->W[0]->batch_lookup() && q.bhist >= 0) ? q.bhist + (int)toks[j].size() : -1;
         q.blk = pplk ? lkm[j] : 0;
         q.remain = rem[j];
         for (size_t t = 0; t < toks[j].size(); t++) out[i * 64 + t] = toks[j][t];
