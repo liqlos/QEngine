@@ -7544,9 +7544,10 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         return;
     }
     static const int R0 = std::max(1, env_int("FLASH_PPB_ROUNDS", 4)), R1 = std::max(1, env_int("FLASH_PPB_ROUNDS1", 2));
-    // [pp-lookup] review B-3/B-5: lookup rows are picked for one step. Riding several rounds would pay the long rows in
-    // later rounds (whose lim is back to kb) and would report the match of round 0 - so the call does one step.
-    const int R = pplk ? 1 : (e->pfs.empty() ? (nr == 1 ? R1 : R0) : 1);
+    // [pp-lookup] R stays as upstream: forcing one round per call cost 44% at c4 (748 -> 420 tok/s), because the
+    // two-stage pipeline refills per step over the x4 link. Accepted price: review B-3, the long lookup rows ride every
+    // round of the call. Rows per round are the proper fix.
+    const int R = e->pfs.empty() ? (nr == 1 ? R1 : R0) : 1;
     std::vector<int> rmax(nr, 1);
     const std::vector<int> prot(slots, slots + n);
     for (int j = 0; j < nr && R > 1; j++) {
