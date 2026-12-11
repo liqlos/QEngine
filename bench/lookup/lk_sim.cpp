@@ -52,7 +52,7 @@ static void collect(const vector<int>& a, const Chain& ch, const int* q, long n,
     while(j!=0xffffffffu && vis<cap){ if((long)j<lo) break; if((long)j<hiEx){ vis++; int s=0; while(s<32 && (long)j-s>=0 && n-1-s>=0 && a[j-s]==q[n-1-s]) s++; if(s>=minlen) out.push_back({(long)j,s,corp}); } j=ch.prev[j]; }
 }
 int main(int argc,char**argv){
-    map<string,double> P={{"mmin",8},{"cmin",8},{"k",2},{"hi",12},{"lmax",8},{"corpus",1},{"hist",1},{"scan",8388608},{"cost",0.016},{"p1",0.25},{"p2",0.55},{"test",6000},{"step",2},{"cap",20000},{"maxlen",32},{"ctxcap",120000},{"grow",1},{"hmin_hi",0},{"dump",0},{"oracle",0},{"ctxfeed",0},{"cons",0},{"thr",0.5},{"gate",1.0},{"dmax",16},{"wpow",1},{"ncand",3000},{"nrun",1},{"q",1},{"adapt",0},{"chain",0},{"dir",0}};
+    map<string,double> P={{"mmin",8},{"cmin",8},{"k",2},{"hi",12},{"lmax",8},{"corpus",1},{"hist",1},{"scan",8388608},{"cost",0.016},{"p1",0.25},{"p2",0.55},{"test",6000},{"step",2},{"cap",20000},{"maxlen",32},{"ctxcap",120000},{"grow",1},{"hmin_hi",0},{"dump",0},{"oracle",0},{"ctxfeed",0},{"cons",0},{"thr",0.5},{"gate",1.0},{"dmax",16},{"wpow",1},{"ncand",3000},{"nrun",1},{"q",1},{"adapt",0},{"chain",0},{"dir",0},{"p3",0.5}};
     for(int i=1;i<argc;i++){ string s=argv[i]; auto e=s.find('='); P[s.substr(0,e)]=atof(s.substr(e+1).c_str()); }
     string D=getenv("LK_DIR")?getenv("LK_DIR"):"."; ifstream f(D+"/recs.tsv"); int ns; f>>ns; vector<long> soff(ns); for(auto&x:soff) f>>x;
     struct R{long tm; int s; long cl; long rl; long ro;}; vector<R> rs; { long tm,cl,rl,ro; int s; while(f>>tm>>s>>cl>>rl>>ro) rs.push_back({tm,s,cl,rl,ro}); }
@@ -122,8 +122,8 @@ int main(int argc,char**argv){
                     for(long i=0;i<adv;i++){ H.push_back(y[t+i]); hch.addOne(H,H.size()-1);} t+=adv;
                 } else {
                     u64 z=(u64)r*0x9E3779B97F4A7C15ull+t*0xBF58476D1CE4E5B9ull; z^=z>>31; z*=0x94D049BB133111EBull; z^=z>>29; double u=(z>>11)*(1.0/9007199254740992.0);
-                    int x=0; if(u<P["p1"]){ x=1; double u2=fmod(u*977.0,1.0)*P["p1"]; (void)u2; z=z*0xD6E8FEB86659FD93ull; z^=z>>32; double v=(z>>11)*(1.0/9007199254740992.0); if(v<P["p2"]) x=2; }
-                    rtime+=1; long adv=1+x; if(t+adv>q.rl) adv=q.rl-t; rtok+=adv; prevFull=false;prevL=0;
+                    int x=0; if(u<P["p1"]){ x=1; double u2=fmod(u*977.0,1.0)*P["p1"]; (void)u2; z=z*0xD6E8FEB86659FD93ull; z^=z>>32; double v=(z>>11)*(1.0/9007199254740992.0); if(v<P["p2"]){ x=2; if(K>=3){ z=z*0xD6E8FEB86659FD93ull; z^=z>>32; double w3=(z>>11)*(1.0/9007199254740992.0); if(w3<P["p3"]) x=3; } } }
+                    rtime+=1+(K>2?P["cost"]*(K-2):0); long adv=1+x; if(t+adv>q.rl) adv=q.rl-t; rtok+=adv; prevFull=false;prevL=0;
                     for(long i=0;i<adv;i++){ H.push_back(y[t+i]); hch.addOne(H,H.size()-1);} t+=adv;
                     if(P["chain"]&&x==2&&t<q.rl){
                         long n2=H.size(); Match m2h=find(H,hch,H.data(),n2,0,n2-1,(int)P["cap"],maxlen); Match m2c; if(P["corpus"]) m2c=find(corp,cch,H.data(),n2,lo,clen,(int)P["cap"],maxlen);

@@ -108,6 +108,29 @@ int main() {
         EXPECT(lks::key_of(p) == lks::key_of(g.set[3]));
         remove(path.c_str());
     }
+    {
+        const std::string path = "/tmp/lk_shadow_unit_async.txt";
+        remove(path.c_str());
+        lks::Cfg cfg;
+        cfg.wins = {1000, 0};
+        cfg.idx_bits = 16;
+        {
+            lks::AsyncShadow as(cfg, path, 5, 0.04, lks::Mtp());
+            std::vector<int> a = seq(100, 60);
+            as.add_corpus(a.data(), (int)a.size());
+            std::vector<int> prompt = seq(9000, 30);
+            as.observe(prompt.data(), (int)prompt.size(), a.data(), (int)a.size());
+            as.observe(prompt.data(), (int)prompt.size(), a.data(), 3);
+        }
+        lks::Grid g;
+        EXPECT(lks::grid_read(path, g));
+        EXPECT(g.base.tok == 59);
+        bool lookup_won = false;
+        for (size_t i = 0; i < g.set.size(); i++)
+            if (g.cnt[i].lk > 0) lookup_won = true;
+        EXPECT(lookup_won);
+        remove(path.c_str());
+    }
     if (fails) return 1;
     printf("lk_shadow_unit: ok\n");
     return 0;

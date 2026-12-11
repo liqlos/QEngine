@@ -105,8 +105,8 @@ inline void walk(const std::vector<int>& a, const Index& ix, const int* q, long 
 }
 
 struct Cfg {
-    size_t cap = (size_t)8 << 20;
-    std::vector<long> wins = {(long)1 << 21, 0};
+    size_t cap = (size_t)10 << 20;
+    std::vector<long> wins = {(long)1 << 21, (long)1 << 23};
     int visit_cap = 20000;
     int idx_bits = 24;
     int hist_cap = 120000;

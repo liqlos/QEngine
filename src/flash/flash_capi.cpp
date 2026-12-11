@@ -8538,8 +8538,9 @@ static lks::AsyncShadow* lk_shadow() {
     if (!on) return nullptr;
     static lks::AsyncShadow* sh = [] {
         lks::Cfg c;
-        c.cap = (size_t)std::max(1 << 20, env_int("FLASH_LK_SHADOW_CAP", 8 << 20));
-        c.wins = {(long)env_int("FLASH_CORPUS_SCAN", 1 << 21), 0};
+        const int scan = env_int("FLASH_CORPUS_SCAN", 1 << 21);
+        c.wins = scan > 0 ? std::vector<long>{(long)scan / 4, (long)scan} : std::vector<long>{(long)1 << 21, 0};
+        c.cap = (size_t)std::max(1 << 20, env_int("FLASH_LK_SHADOW_CAP", scan > 0 ? scan + scan / 4 : 8 << 20));
         const char* f = env_str("FLASH_LK_SHADOW_FILE");
         lks::Mtp m;
         m.p1 = env_double("FLASH_LK_SHADOW_P1", m.p1);

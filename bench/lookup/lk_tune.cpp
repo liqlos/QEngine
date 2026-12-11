@@ -68,8 +68,8 @@ static int cmd_replay(const std::map<std::string, std::string>& o) {
     for (R r; f >> r.tm >> r.s >> r.cl >> r.rl >> r.ro;) rs.push_back(r);
     const std::vector<int> ctx = read_ints(dir + "/ctx.bin"), rep = read_ints(dir + "/rep.bin");
     lks::Cfg cfg;
-    cfg.wins = parse_list(str(o, "wins", "2097152,0"));
-    cfg.cap = (size_t)num(o, "cap", 8388608);
+    cfg.wins = parse_list(str(o, "wins", "2097152,8388608"));
+    cfg.cap = (size_t)num(o, "cap", 10485760);
     lks::Shadow sh(cfg);
     lks::Mtp mtp;
     mtp.p1 = num(o, "p1", 0.78);
