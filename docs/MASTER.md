@@ -6,16 +6,19 @@
 
 ## 1. Прод
 
-Брокер `ai/broker` поднимает Qwen4-35B-A3B на двух 3090: образ `qengine:2.1.0-vision-lk1` (с 2026-12-10,
-до этого `2.0.0-vision-lk4`), контейнер `gpu-broker-qengine` (порт 18090), конфиг
-`config/local/models/qwen4-35b-a3b-qengine.toml` (строка `image` там же, она перекрывает
-`config/engines/qengine.toml`).
+Брокер `ai/broker` поднимает Qwen4-35B-A3B на двух 3090: образ `qengine:2.1.0-vision-lk6` (на 2026-12-11;
+сборка из форка liqlos/QEngine, ветка `homelab`, коммит 50aa531, ветка работы `feat/evict-floor-wait`;
+до этого lk1-lk5 с 2026-12-10, раньше `2.0.0-vision-lk4`), контейнер `gpu-broker-qengine` (порт 18090), конфиг
+`ai/broker-local/models/qwen4-35b-a3b-qengine.toml` (строка `image` там же, она перекрывает
+`config/engines/qengine.toml`). Замеры ниже (§13-§14) сделаны на lk1-lk5 и 8 местах — это история.
 
     --max-ctx 1M --vision 1 --mtp-k 2
     QE_MODEL=/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207
-    FLASH_PAR=pp FLASH_PP_LAYERS=22,18 FLASH_MAX_SEQS=8 FLASH_BATCH_K1_N=0 FLASH_MTP_K=5
+    FLASH_PAR=pp FLASH_PP_LAYERS=22,18 FLASH_MAX_SEQS=5 FLASH_BATCH_K1_N=0 FLASH_MTP_K=2
     FLASH_PP_LOOKUP=1 FLASH_CORPUS=33554432 FLASH_CORPUS_MIN=8 FLASH_CORPUS_SCAN=8388608
-    FLASH_KV_ARCHIVE_GB=1 FLASH_PREFIX_GB=0.5 FLASH_EC_MARGIN_MB=256,1280
+    FLASH_KV_ARCHIVE_GB=12 FLASH_PREFIX_GB=0.5
+    FLASH_EC_RECLAIM_S=900 FLASH_EVICT_MIN_IDLE_S=900 FLASH_RETURN_ORDER=0 FLASH_EC_RECLAIM_AWAY_S=0 FLASH_LK_SHADOW=1
+    FLASH_EC_MARGIN_MB=256,1280
     QE_CORPUS_FILE=/corpus/replies.txt        # host: ~/qe-corpus/replies.txt
 
 Lookup в проде включён; корпус копится в файл и подхватывается при старте.
@@ -25,7 +28,7 @@ Lookup в проде включён; корпус копится в файл и 
 | Карты | 2× RTX 3090 24 ГБ; GPU1 — PCIe 4.0 x16, GPU0 — 3.0 x4 (цена лишнего раунда, flash_capi.cpp:7074) |
 | Хост | 62 ГБ RAM (занято ~31 ГБ) |
 | Модель | Qwen4-35B-A3B INT6-DenseINT8 + MTP-голова 1207, PLE 20.8 ГБ pinned |
-| Режим | pp, 2 стадии (22+18 слоёв), до 8 слотов, контекст 996147 токенов |
+| Режим | pp, 2 стадии (22+18 слоёв), 5 мест (`FLASH_MAX_SEQS=5`), контекст 996147 токенов; окно агента 199229 (996147 / 5) |
 | Скорость | 627.9 tok/s c4, 892.8 tok/s c8 (600 ток/стрим, прод-env, §13); 818.8 (c4, lookup off) — старый замер другой методикой |
 
 ## 2. Измерено
