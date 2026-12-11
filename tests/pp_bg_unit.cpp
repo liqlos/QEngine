@@ -1,6 +1,7 @@
 #include "../src/lk_budget.h"
 #include <cstdio>
 #include <vector>
+#include <algorithm>
 
 static int fails = 0;
 #define EXPECT(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -95,6 +96,17 @@ int main() {
                         EXPECT(b.rows <= maxp);
                         if (live && b.rem > 0) EXPECT(b.lim <= b.rem - 1 || b.lim == k);
                     }
+    for (int live = 0; live <= 1; live++)
+        for (int blk = 0; blk <= 32; blk += 4)
+            for (int rem = -1; rem <= 20; rem += 3) {
+                Slot b;
+                b.rem = rem; b.room = 100000; b.toks = {1}; b.steps = {1};
+                lkb::bg_after_step(b, 2, blk, false, false, k, maxm, maxp, 3, q, live != 0, stops, parks);
+                const int currows = std::max(std::min(b.rows > 0 ? b.rows : k + 1, std::min(maxp, b.lim + 1)), k + 1);
+                if (live && b.rows > k + 1 && (rem < 0 || rem > b.rows)) EXPECT(currows == b.rows);
+                if (!live) EXPECT(currows == k + 1);
+                EXPECT(currows <= maxm);
+            }
     if (fails) return 1;
     printf("pp_bg_unit: ok\n");
     return 0;
