@@ -1180,6 +1180,10 @@ public:
     void set_slot_drafts(int slot, const int* d, int n);
   private:
     int* spec_h_ = nullptr;  // pinned scratch of spec_state_get
+    int* spec_set_h_ = nullptr;  // pinned staging of spec_state_set (FLASH_PP_SPECPIN=1)
+    size_t spec_set_cap_ = 0;
+    cudaEvent_t spec_set_ev_ = nullptr;
+    bool spec_set_ev_live_ = false;
   public:
     void sv_load();          // the bound slot's speculative state from its stash (after batched steps / a switch)
     void ws_ensure();        // the bound slot's recurrent state into the workspace (after batched steps)
