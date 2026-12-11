@@ -52,6 +52,25 @@ int main() {
         lkb::fit(rows, lims, 2, 32);
         EXPECT(rows[0] == 20 && lims[0] == 19);
     }
+    {
+        const int big = 1 << 30;
+        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 8, 2), big, 0, 4) == 8);
+        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 5, 2), big, 0, 4) == 16);
+        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 4, 2), big, 0, 4) == 16);
+        EXPECT(lkb::draft_rows(12, 2, lkb::cap(32, 8, 2), big, 0, 4) == 8);
+        EXPECT(lkb::draft_rows(3, 2, big, big, 0, 4) == 2);
+        EXPECT(lkb::draft_rows(7, 2, big, big, 0, 4) == 4);
+        EXPECT(lkb::draft_rows(16, 2, big, 9, 0, 4) == 8);
+        EXPECT(lkb::draft_rows(16, 2, big, big, 4, 4) == 4);
+        EXPECT(lkb::draft_rows(16, 2, big, -5, 0, 4) == 2);
+        EXPECT(lkb::draft_rows(16, 2, big, big, 0, 1) == 16);
+        EXPECT(lkb::long_pick(10, 30, 12, 16, 2) == 0);
+        EXPECT(lkb::long_pick(12, 30, 12, 16, 2) == 16);
+        EXPECT(lkb::long_pick(12, 9, 12, 16, 2) == 9);
+        EXPECT(lkb::long_pick(12, 2, 12, 16, 2) == 0);
+        EXPECT(lkb::long_pick(40, 30, 0, 16, 2) == 0);
+        EXPECT(lkb::long_pick(40, 30, 12, 2, 2) == 0);
+    }
     if (fails) return 1;
     printf("lk_budget_unit: ok\n");
     return 0;

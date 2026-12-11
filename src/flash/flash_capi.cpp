@@ -7871,13 +7871,12 @@ static int brows(FE* e, const Slot& q, int kb, int& lim, int nrun) {
         const int cap = lkb::cap(MAXM, nrun, kb);
         if (L > cap) L = cap;
     }
-    if (l0 > 0) L = std::min(L, q.blk_full ? std::max(l0, 2 * q.blk_last) : l0);
-    if (q.remain > 0) L = std::min(L, q.remain - 1);
-    L = std::min(L, e->ctx - (int)q.hist.size() - 2);  // (near the context end: fewer drafts, never an early end)
     // (review M1) draft counts in steps of 4: few total-row shapes, so few cached batch graphs (the copy continues
     // past the cut almost always; the next step takes the rest)
     static const int lq = std::max(1, env_int("FLASH_BLK_Q", 4));  // (1: any count)
-    L = L / lq * lq;
+    const int l0cap = l0 > 0 ? (q.blk_full ? std::max(l0, 2 * q.blk_last) : l0) : 0;
+    const int room = std::min(q.remain > 0 ? q.remain - 1 : INT_MAX, e->ctx - (int)q.hist.size() - 2);  // (near the context end: fewer drafts, never an early end)
+    L = lkb::draft_rows(L, kb, INT_MAX, room, l0cap, lq);
     if (L <= kb) return kb + 1;
     lim = L;
     return 1 + std::max(kb, L);
