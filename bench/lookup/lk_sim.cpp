@@ -52,7 +52,7 @@ static void collect(const vector<int>& a, const Chain& ch, const int* q, long n,
     while(j!=0xffffffffu && vis<cap){ if((long)j<lo) break; if((long)j<hiEx){ vis++; int s=0; while(s<32 && (long)j-s>=0 && n-1-s>=0 && a[j-s]==q[n-1-s]) s++; if(s>=minlen) out.push_back({(long)j,s,corp}); } j=ch.prev[j]; }
 }
 int main(int argc,char**argv){
-    map<string,double> P={{"mmin",8},{"cmin",8},{"k",2},{"hi",12},{"lmax",8},{"corpus",1},{"hist",1},{"scan",8388608},{"cost",0.016},{"p1",0.25},{"p2",0.55},{"test",6000},{"step",2},{"cap",20000},{"maxlen",32},{"ctxcap",120000},{"grow",1},{"hmin_hi",0},{"dump",0},{"oracle",0},{"ctxfeed",0},{"cons",0},{"thr",0.5},{"gate",1.0},{"dmax",16},{"wpow",1},{"ncand",3000},{"nrun",1},{"q",1},{"adapt",0},{"chain",0},{"dir",0},{"p3",0.5},{"gmode",0},{"alpha",0.5},{"gmin",0},{"eta",0.5},{"tau",0.9},{"delta",0},{"a0",1.0},{"lag",0},{"mask",0}};
+    map<string,double> P={{"mmin",8},{"cmin",8},{"k",2},{"hi",12},{"lmax",8},{"corpus",1},{"hist",1},{"scan",8388608},{"cost",0.016},{"p1",0.25},{"p2",0.55},{"test",6000},{"step",2},{"cap",20000},{"maxlen",32},{"ctxcap",120000},{"grow",1},{"hmin_hi",0},{"dump",0},{"oracle",0},{"ctxfeed",0},{"cons",0},{"thr",0.5},{"gate",1.0},{"dmax",16},{"wpow",1},{"ncand",3000},{"nrun",1},{"q",1},{"adapt",0},{"chain",0},{"dir",0},{"p3",0.5},{"gmode",0},{"alpha",0.5},{"gmin",0},{"eta",0.5},{"tau",0.9},{"delta",0},{"a0",1.0},{"lag",0},{"mask",0},{"notink",0},{"thinkid",248069},{"dedupe",0},{"dthr",0.7},{"dlen",12},{"dstep",8}};
     for(int i=1;i<argc;i++){ string s=argv[i]; auto e=s.find('='); P[s.substr(0,e)]=atof(s.substr(e+1).c_str()); }
     string D=getenv("LK_DIR")?getenv("LK_DIR"):"."; ifstream f(D+"/recs.tsv"); int ns; f>>ns; vector<long> soff(ns); for(auto&x:soff) f>>x;
     struct R{long tm; int s; long cl; long rl; long ro;}; vector<R> rs; { long tm,cl,rl,ro; int s; while(f>>tm>>s>>cl>>rl>>ro) rs.push_back({tm,s,cl,rl,ro}); }
@@ -64,7 +64,17 @@ int main(int argc,char**argv){
     corp.push_back(-1); cch.addOne(corp,0);
     vector<long> fed(ns,0); int cf=(int)P["ctxfeed"];
     auto feed=[&](int r){ if(cf){ const R& q=rs[r]; long base=soff[q.s]; for(long i=fed[q.s];i<q.cl;i++){ corp.push_back(ctx[base+i]); cch.addOne(corp,corp.size()-1);} if(q.cl>fed[q.s]) fed[q.s]=q.cl; corp.push_back(-1); cch.addOne(corp,corp.size()-1);} };
-    for(int r=0;r<first;r++){ feed(r); for(long i=0;i<rs[r].rl;i++){ corp.push_back(rep[rs[r].ro+i]); cch.addOne(corp,corp.size()-1);} corp.push_back(-1); cch.addOne(corp,corp.size()-1); }
+    long nskip=0,nadd=0;
+    auto addrep=[&](int r){
+        long a0=0; if(P["notink"]){ for(long i=0;i<rs[r].rl;i++) if(rep[rs[r].ro+i]==(int)P["thinkid"]){ a0=i+1; break; } }
+        if(P["dedupe"]){
+            long clen2=corp.size(); long lo2=max(0L,clen2-(long)P["scan"]); int dl=(int)P["dlen"]; long hit=0,tot=0; vector<int> q(rep.begin()+rs[r].ro+a0, rep.begin()+rs[r].ro+rs[r].rl);
+            for(long i=dl;i<(long)q.size();i+=(long)P["dstep"]){ tot++; Match m=find(corp,cch,q.data(),i+1,lo2,clen2,200,dl); if(m.len>=dl) hit++; }
+            if(tot>0 && (double)hit/tot>=P["dthr"]){ nskip++; return; }
+        }
+        nadd++; for(long i=a0;i<rs[r].rl;i++){ corp.push_back(rep[rs[r].ro+i]); cch.addOne(corp,corp.size()-1);} corp.push_back(-1); cch.addOne(corp,corp.size()-1);
+    };
+    for(int r=0;r<first;r++){ feed(r); addrep(r); }
     int mmin=P["mmin"],cmin=P["cmin"],K=P["k"],HI=P["hi"],LMAX=P["lmax"],maxlen=P["maxlen"];
     double ttok=0,ttime=0,tsteps=0,ltok=0,lsteps=0,loff=0,lacc=0,btime=0,btok=0,bsteps=0; double csteps=0,hsteps=0,cacc=0,hacc=0,coff=0,hoff=0;
     long hist_off[40]={0},hist_acc[40]={0},hist_n[40]={0}; long corp_off[40]={0},corp_acc[40]={0},corp_n[40]={0};
@@ -145,8 +155,9 @@ int main(int argc,char**argv){
             if(P["mask"]) for(long i=0;i<q.rl;i++) skTot+=mk[q.ro+i];
             rtok+=1; rtime+=1; ttok+=rtok; ttime+=rtime; cnt++;
         }
-        feed(r); for(long i=0;i<rs[r].rl;i++){ corp.push_back(rep[rs[r].ro+i]); cch.addOne(corp,corp.size()-1);} corp.push_back(-1); cch.addOne(corp,corp.size()-1);
+        feed(r); addrep(r);
     }
+    if(P["dedupe"]||P["notink"]) printf("corpus: added %ld replies, skipped %ld, corpus tokens %zu\n",nadd,nskip,corp.size());
     double basetp=1+P["p1"]+P["p1"]*P["p2"];
     printf("replies=%d tokens=%.0f steps=%.0f tok/step=%.4f cost-adj throughput=%.4f vs base %.4f (%+.2f%%)\n",cnt,ttok,tsteps,ttok/tsteps,ttok/ttime,basetp,100*(ttok/ttime/basetp-1));
     printf("lookup steps/100=%.2f accepted-share=%.2f%% offered/step=%.2f accept=%.1f%%  | hist steps %.0f acc %.1f%% | corpus steps %.0f acc %.1f%%\n",100*lsteps/tsteps,100*ltok/ttok,loff/max(1.0,lsteps),100*lacc/max(1.0,loff),hsteps,100*hacc/max(1.0,hoff),csteps,100*cacc/max(1.0,coff));
