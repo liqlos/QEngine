@@ -11698,7 +11698,7 @@ void Worker::corpus_add(const int* ids, int n) {
     if (!cd_ || n <= 0) return;
     CUDA_CHECK(cudaSetDevice(dev_));
     if (n > ccap_ - 1) ids += n - (ccap_ - 1), n = ccap_ - 1;
-    if (cpos_ + n + 1 > ccap_) cpos_ = 0;
+    if (cpos_ + n + 1 > ccap_) cpos_ = 0, cwrapped_ = true;
     // on the work stream (decode hang seen in testing): a plain cudaMemcpy ran unordered with a step graph in flight (the
     // lookahead keeps one queued), which reads the corpus in k_lk_scan_c; the ranks saw the answer at different moments
     // and took different branches of the device-side lookup conditional. Pageable sources: the async copy returns once
@@ -11708,7 +11708,7 @@ void Worker::corpus_add(const int* ids, int n) {
     CUDA_CHECK(cudaMemcpyAsync(cd_ + cpos_, v.data(), v.size() * 4, cudaMemcpyHostToDevice, st_));
     cpos_ += n + 1;
     cfill_ = std::max(cfill_, cpos_);
-    const int fill = cfill_;
+    const int fill = cwrapped_ ? cpos_ : cfill_;  // the scan window ends at the newest answer, not at the physical tail of a wrapped ring
     CUDA_CHECK(cudaMemcpyAsync(cn_d_, &fill, 4, cudaMemcpyHostToDevice, st_));
     CUDA_CHECK(cudaStreamSynchronize(st_));  // (the size word's host source is a local)
 }
