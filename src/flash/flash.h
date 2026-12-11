@@ -32,6 +32,27 @@
 #include "../kernels/head4r.cuh"
 #include "../safetensors.h"
 #include "graph_oom.h"
+#include "../staging.h"
+
+namespace lkb {
+struct CudaStagingApi {
+    cudaStream_t st;
+    using Event = cudaEvent_t;
+    Event make_event() {
+        Event e = nullptr;
+        CUDA_CHECK(cudaEventCreateWithFlags(&e, cudaEventDisableTiming));
+        return e;
+    }
+    void event_sync(Event e) { CUDA_CHECK(cudaEventSynchronize(e)); }
+    void event_record(Event e) { CUDA_CHECK(cudaEventRecord(e, st)); }
+    void* alloc_host(size_t bytes) {
+        void* p = nullptr;
+        CUDA_CHECK(cudaHostAlloc(&p, bytes, cudaHostAllocDefault));
+        return p;
+    }
+    void free_host(void* p) { CUDA_CHECK(cudaFreeHost(p)); }
+};
+}
 #include <sys/stat.h>
 
 // [q35-mtpft] tuned MTP weights over the checkpoint's (same tensor names, BF16; tools/q35_mtp_train.py): opened last
@@ -1180,10 +1201,7 @@ public:
     void set_slot_drafts(int slot, const int* d, int n);
   private:
     int* spec_h_ = nullptr;  // pinned scratch of spec_state_get
-    int* spec_set_h_ = nullptr;  // pinned staging of spec_state_set (FLASH_PP_SPECPIN=1)
-    size_t spec_set_cap_ = 0;
-    cudaEvent_t spec_set_ev_ = nullptr;
-    bool spec_set_ev_live_ = false;
+    lkb::Staging<lkb::CudaStagingApi> spec_set_;  // pinned staging of spec_state_set (FLASH_PP_SPECPIN=1)
   public:
     void sv_load();          // the bound slot's speculative state from its stash (after batched steps / a switch)
     void ws_ensure();        // the bound slot's recurrent state into the workspace (after batched steps)

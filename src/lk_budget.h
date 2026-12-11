@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <climits>
 #include <vector>
 
 namespace lkb {
@@ -37,6 +38,33 @@ struct LiveSlot {
 inline void live_step(LiveSlot& s, int blk, int c, int kb, int maxm, int nrun, int q) {
     const int rem_after = s.rem >= 0 ? std::max(0, s.rem - c) : -1;
     s.rows = live_rows(blk, kb, maxm, std::max(1, nrun), rem_after, s.room - s.pos - c - 3, q);
+}
+
+template <class S, class C>
+inline void bg_after_step(S& b, int c, int blk, bool bad, bool eos, int k, int maxm, int maxp, int nrun, int q, bool live, C& stops, C& parks) {
+    if (live) {
+        LiveSlot ls{b.rem, b.room, b.pos, b.rows};
+        live_step(ls, blk, c, k, maxm, nrun, q);
+        b.rows = ls.rows;
+    }
+    b.pos += c;
+    b.inflight = false;
+    const int nr = std::max(k + 1, std::min(b.rows > 0 ? b.rows : k + 1, maxp));
+    if (b.rem >= 0) b.rem = std::max(0, b.rem - c);
+    b.lim = b.rem > 0 ? std::min(k, b.rem - 1) : k;
+    if (live && b.rows > 0) b.lim = std::min(b.rows - 1, b.rem > 0 ? b.rem - 1 : INT_MAX);
+    if (bad || eos || b.rem == 0) {
+        b.stop = true;
+        b.bad |= bad;
+        stops++;
+    } else if (b.pos + nr + 2 > b.room) {
+        b.stop = b.room_stop = true;
+        stops++;
+    }
+    if ((int)b.steps.size() >= b.ahead || (int)b.toks.size() + nr > 64) {
+        b.park = true;
+        parks++;
+    }
 }
 
 inline void fit(std::vector<int>& rows, std::vector<int>& lims, int kb, int maxm) {
