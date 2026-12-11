@@ -75,7 +75,17 @@ static int cmd_replay(const std::map<std::string, std::string>& o) {
     mtp.p1 = num(o, "p1", 0.78);
     mtp.p2 = num(o, "p2", 0.6);
     lks::Grid g = lks::make_grid(sh.nwin(), (int)num(o, "nrun", 5));
-    const int nr = (int)rs.size(), ntest = (int)num(o, "test", 6000), first = std::max(0, nr - ntest);
+    const int nr = (int)rs.size();
+    int first = std::max(0, nr - (int)num(o, "test", 6000));
+    if (o.count("hours") && nr > 0) {
+        const long cut = rs.back().tm - (long)(num(o, "hours", 24) * 3600000.0);
+        first = nr;
+        for (int r = 0; r < nr; r++)
+            if (rs[r].tm >= cut) {
+                first = r;
+                break;
+            }
+    }
     const int rstep = std::max(1, (int)num(o, "rec-step", 2));
     const long ctxcap = (long)num(o, "ctxcap", 120000);
     std::vector<lks::Sample> dense;
