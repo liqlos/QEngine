@@ -2,6 +2,7 @@
 #include "flash_pp.h"
 #include "card_probe.h"
 #include "../env.h"
+#include "../lk_budget.h"
 #include "../kernels/watchdog.cuh"
 
 #include <atomic>
@@ -1224,6 +1225,17 @@ void PpEngine::bg_task(int s, int gi) {
             b.steps.push_back(c);
             b.lims.push_back(g.curlim[i]);
             b.blks.push_back(blks[i]);
+            static const bool rows_live = env_int("FLASH_PP_ROWSLIVE", 0) != 0;
+            if (rows_live) {
+                static const int lq = std::max(1, env_int("FLASH_BLK_Q", 4));
+                int nrun = 0;
+                for (int gj = 0; gj <= N; gj++) nrun += (int)bg_[gj].mem.size();
+                const int cap = lkb::cap(MAXM, std::max(1, nrun), bk_);
+                const int rem_after = b.rem >= 0 ? std::max(0, b.rem - c) : -1;
+                const int room = std::min(rem_after > 0 ? rem_after - 1 : INT_MAX, b.room - b.pos - c - 2);
+                const int L = blks[i] > bk_ ? lkb::draft_rows(std::min(blks[i], cap), bk_, INT_MAX, room, 0, lq) : 0;
+                b.rows = L > bk_ ? 1 + L : 0;
+            }
             b.pos += c;
             b.inflight = false;
             const unsigned rmask = (g.curlim[i] + 1 >= 32 ? ~0u : ((1u << (g.curlim[i] + 1)) - 1));
