@@ -42,6 +42,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from agents import Tracker
+from return_pred import ReturnPredictor
 from qe_env import env_float, env_int, env_str, set_env
 import loop_guard
 from content_markers import OUT_MARK, SENT, Markers, escape_out, mark, out_marks, unmark
@@ -1738,6 +1739,7 @@ class Generator:
         self.metrics = Metrics(stats, args.served_name)
         # main agent thread detection (server/agents.py) and the scheduler's counters, both in /api/stats
         self.agents = Tracker(override=getattr(args, "main_agent_re", None))
+        self.ret = ReturnPredictor(os.path.expanduser(env_str("QE_RETURN_STATS", "~/.cache/qengine/return_stats.json")))
         self.sched = {"pauses": 0, "backfills": 0}
         snap = self.metrics.snapshot
         version, build = version_info(getattr(self.engine, "lib_path", None))  # qetop / dashboard header
@@ -1747,7 +1749,7 @@ class Generator:
         graph_info = getattr(self.engine, "graph_info", None)  # cached CUDA graphs per card (FLASH_GRAPH_MB)
         def wrapped():
             base = snap()
-            extra = dict(agents=self.agents.stats(), sched=dict(self.sched), loop_guard=self.guard_stats(),
+            extra = dict(agents=self.agents.stats(), returns=self.ret.stats(), sched=dict(self.sched), loop_guard=self.guard_stats(),
                          parallel=par_info() if par_info else {"mode": "tp"},
                          host_memory=host_mem() if host_mem else {},
                          graphs=graph_info() if graph_info else {},
@@ -1912,6 +1914,8 @@ class Generator:
             aff0 = int.from_bytes(hashlib.blake2b(sys0.encode(), digest_size=8).digest(), "little")
             try:
                 info = self.agents.observe(messages, tools, meta, aff0)
+                if info is not None and info.conv is not None:
+                    self.ret.started(info.conv.id)
             except Exception as ex:  # monitoring / priority only: never fail a request for it
                 print(f"agents: {ex!r}", flush=True)
         # (before the images are rewritten: without vision they become one fixed text, not a repeated result)
@@ -3715,6 +3719,22 @@ class Job:
             self.tc.n -= min(self.tc.n, len(self.det.ids) - k)
         return True
 
+    def note_return(self, call):
+        calls = [None]
+        if call:
+            t = self.text_mk
+            if mark("</think>") in t:
+                t = t.split(mark("</think>"), 1)[1]
+            calls = [unmark(c.split(mark("</tool_call>"), 1)[0]) for c in t.split(mark("<tool_call>"))[1:]] or [None]
+        secs, kind = max(self.gen.ret.predict(c) for c in calls)
+        self.gen.engine.set_return(self.slot, secs)
+        info = getattr(self.ids, "agent", None)
+        conv = getattr(info, "conv", None)
+        if conv is not None:
+            self.gen.ret.ended(conv.id, kind)
+        self.stats["return_s"] = round(secs, 1)
+        self.stats["return_kind"] = kind
+
     def answer_call(self):
         """The reply's answer (marked text: after the real </think>, before the first real tool call) and whether the reply
         made a tool call. Qwen / GLM: a real <tool_call> token, not the text (review L3). DSV4 ([dsv4-rel8-dsml]): the
@@ -3956,6 +3976,11 @@ class Job:
                 if not promoted:  # (the next turn renders a </think> the tokens don't have: not a changed reply)
                     self.gen.remember(self.affinity, self.ids, keep_out)
                 self.gen.remember_turn(self.ids, keep_out)
+            if getattr(self, "det", None) is not None and not self.cancelled():
+                try:
+                    self.note_return(call)
+                except Exception as ex:
+                    print(f"return hint: {ex!r}", flush=True)
             self.done.set()
             self.gen.engine.release(self.slot)
             if getattr(self, "client_gone", False):
