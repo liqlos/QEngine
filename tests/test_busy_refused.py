@@ -91,7 +91,7 @@ sess = []
 gen.engine.set_session = lambda key, own_min=0: sess.append((key, own_min))
 r = c.post("/v1/chat/completions", json=oai, headers={"x-qe-session": "agent-1"})
 assert r.status_code == 200 and "Fine" in r.text, r.text[:300]
-assert gen.sessions.get("agent-1") == (0, 7), dict(gen.sessions)
+assert dict(gen.sessions.get("agent-1")) == {0: 7}, dict(gen.sessions)
 assert sess and sess[-1][0] == "agent-1" and sess[-1][1] > 0, sess
 assert engine.Engine.session_hash("agent-1") == engine.Engine.session_hash("agent-1") != engine.Engine.session_hash("agent-2")
 assert engine.Engine.session_hash(None) == 0 and engine.Engine.session_hash("agent-1") != 0
@@ -99,6 +99,7 @@ r = c.post("/v1/qe/session/finish", json={"session": "nobody"})
 assert r.status_code == 200 and r.json()["marked"] is False and not calls
 r = c.post("/v1/qe/session/finish", json={})
 assert r.status_code == 400
+gen.sessions["agent-1"][3] = 11
 r = c.post("/v1/qe/session/finish", json={"session": "agent-1"})
 assert r.status_code == 200 and r.json()["marked"] is True
 import time
@@ -106,7 +107,7 @@ for _ in range(100):
     if calls:
         break
     time.sleep(0.02)
-assert calls == [(0, 7)], calls
+assert sorted(calls) == [(0, 7), (3, 11)], calls
 assert "agent-1" not in gen.sessions
 
 r = c.post("/v1/chat/completions", json=oai)

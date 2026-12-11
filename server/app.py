@@ -2445,9 +2445,9 @@ class Generator:
         """The owner of conversation `key` (X-QE-Session of its requests) is done: the scheduler thread tells the engine."""
         with self.cv:
             x = self.sessions.pop(key, None)
-            if x is None:
+            if not x:
                 return False
-            self.finish_q.append(x)
+            self.finish_q.extend(x.items())
             self.cv.notify()
         return True
 
@@ -3803,7 +3803,11 @@ class Job:
         self.stats["return_kind"] = kind
         key = self.p.get("qe_session")
         if key:
-            self.gen.sessions[key] = (self.slot, self.gen.engine.slot_used(self.slot))
+            held = self.gen.sessions.setdefault(key, collections.OrderedDict())
+            held[self.slot] = self.gen.engine.slot_used(self.slot)
+            held.move_to_end(self.slot)
+            while len(held) > 16:
+                held.popitem(last=False)
             self.gen.sessions.move_to_end(key)
             while len(self.gen.sessions) > 4096:
                 self.gen.sessions.popitem(last=False)
@@ -4059,8 +4063,8 @@ class Job:
             key = self.p.get("qe_session")
             if key:
                 x = self.gen.sessions.get(key)
-                if x is not None and x[0] == self.slot:
-                    self.gen.sessions[key] = (self.slot, self.gen.engine.slot_used(self.slot))
+                if x is not None and self.slot in x:
+                    x[self.slot] = self.gen.engine.slot_used(self.slot)
             if getattr(self, "client_gone", False):
                 self.gen.cancel_note(self, f"it generated ({getattr(self, 'n', 0)} tokens out)")
             # [pp-lookup] feed the corpus for STREAMING replies too: the block above leaves keep_out None when the

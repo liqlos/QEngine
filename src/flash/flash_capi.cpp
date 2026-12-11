@@ -1362,7 +1362,7 @@ struct FE {
                     n_grow++;
                     break;
                 }
-                const int v = idle_victim(s, protect);
+                const int v = idle_victim(s, protect, false, !q.active);
                 if (v < 0) return false;
                 evict_slot(v, true, "a growing conversation needed its room");
             }
@@ -1373,7 +1373,7 @@ struct FE {
                 at = find_gap(need, s);
             }
             while (at < 0) {
-                const int v = idle_victim(s, protect);
+                const int v = idle_victim(s, protect, false, !q.active);
                 if (v < 0) return false;
                 evict_slot(v, true, "a growing conversation needed its room");
                 compact(s);
@@ -1447,15 +1447,23 @@ struct FE {
     mutable bool floor_hit = false;
     unsigned long long cur_session = 0;
     int cur_own_min = 0;
+    bool slot_superseded(int i) const {
+        std::vector<kve::SessUsed> all(sl.size());
+        for (int j = 0; j < (int)sl.size(); j++)
+            if (sl[j].conv) all[j] = {sl[j].conv->session, sl[j].conv->used};
+        return kve::superseded(all, i);
+    }
     bool may_evict(const Slot& q) const {
         const double tmin = evict_floor_s();
         if (tmin <= 0 || !q.conv) return true;
         const double now = now_ms() / 1e3, last = q.idle_ms > 0 ? q.idle_ms / 1e3 : q.conv->t_used;
-        const bool ok = kve::floor_allows(tmin, true, q.conv->finished, last <= 0, now - last, kve::is_own(cur_session, q.conv->session));
+        const long idx = &q - sl.data();
+        const bool old = idx >= 0 && idx < (long)sl.size() && slot_superseded((int)idx);
+        const bool ok = kve::floor_allows(tmin, true, q.conv->finished || old, last <= 0, now - last, kve::is_own(cur_session, q.conv->session));
         if (!ok && !q.active && !q.paused) floor_hit = true;
         return ok;
     }
-    int idle_victim(int s, const std::vector<int>& protect, bool any_region = false) const {
+    int idle_victim(int s, const std::vector<int>& protect, bool any_region = false, bool use_floor = true) const {
         std::vector<kve::VCand> c;
         for (int i = 0; i < (int)sl.size(); i++) {
             kve::VCand x;
@@ -1464,7 +1472,7 @@ struct FE {
             if (!x.skip && sl[i].conv) {
                 const double now = now_ms() / 1e3, last = sl[i].idle_ms > 0 ? sl[i].idle_ms / 1e3 : sl[i].conv->t_used;
                 x.has_conv = true;
-                x.finished = sl[i].conv->finished;
+                x.finished = sl[i].conv->finished || slot_superseded(i);
                 x.never_active = last <= 0;
                 x.own = kve::is_own(cur_session, sl[i].conv->session);
                 x.idle_s = now - last;
@@ -1477,7 +1485,7 @@ struct FE {
             c.push_back(x);
         }
         bool blocked = false;
-        const int v = kve::pick_victim(c, evict_floor_s(), &blocked);
+        const int v = kve::pick_victim(c, use_floor ? evict_floor_s() : 0.0, &blocked);
         if (blocked) floor_hit = true;
         return v;
     }
@@ -3203,7 +3211,7 @@ struct FE {
             x.turns = q.conv->turns;
             x.tokens = (long long)q.hist.size();
             x.used = rank_of(*q.conv).used;
-            x.back = rank_of(*q.conv).back;
+            x.back = q.conv->finished || slot_superseded(i) ? 1e299 : rank_of(*q.conv).back;
         }
         return v;
     }

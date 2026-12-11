@@ -1144,6 +1144,23 @@ static void evict_floor_cases() {
         c[0].has_conv = c[1].has_conv = true;
         EXPECT(kve::pick_victim(c, T) == -1);
     }
+    {
+        std::vector<kve::SessUsed> all = {{5, 10}, {5, 30}, {5, 20}, {6, 1}, {0, 1}, {0, 2}};
+        EXPECT(kve::superseded(all, 0) && kve::superseded(all, 2) && !kve::superseded(all, 1));
+        EXPECT(!kve::superseded(all, 3) && !kve::superseded(all, 4) && !kve::superseded(all, 5) && !kve::superseded(all, 9));
+        std::vector<kve::VCand> c = {vc(0, 30, 1, 50), vc(1, 40, 2, 60), vc(2, 50, 3, 70)};
+        c[0].finished = true;
+        c[2].finished = true;
+        c[2].rank.back = 99;
+        bool blocked = false;
+        EXPECT(kve::pick_victim(c, T, &blocked) == 0 && blocked);
+        c[0].skip = true;
+        EXPECT(kve::pick_victim(c, T) == 2);
+        c[2].skip = true;
+        EXPECT(kve::pick_victim(c, T) == -1);
+        std::vector<kve::VCand> g = {vc(0, 30, 1, 50), vc(1, 40, 2, 60)};
+        EXPECT(kve::pick_victim(g, 0) == 1 && kve::pick_victim(g, T) == -1);
+    }
     EXPECT(kve::is_own(7, 7) && !kve::is_own(7, 8) && !kve::is_own(0, 0) && !kve::is_own(7, 0));
     EXPECT(kve::floor_allows(T, true, false, false, 1, true) && !kve::floor_allows(T, true, false, false, 1, false));
     EXPECT(kve::own_by_prefix(500, 400) && !kve::own_by_prefix(400, 400) && !kve::own_by_prefix(300, 400) && !kve::own_by_prefix(5000, 0));

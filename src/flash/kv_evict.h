@@ -40,6 +40,15 @@ inline Rank floor_rank(Rank r, bool finished, double tmin) {
     if (tmin > 0 && finished) r.back = 1e299;
     return r;
 }
+struct SessUsed {
+    unsigned long long session = 0, used = 0;
+};
+inline bool superseded(const std::vector<SessUsed>& all, size_t i) {
+    if (i >= all.size() || all[i].session == 0) return false;
+    for (size_t j = 0; j < all.size(); j++)
+        if (j != i && all[j].session == all[i].session && all[j].used > all[i].used) return true;
+    return false;
+}
 inline bool is_own(unsigned long long cur, unsigned long long conv) { return cur != 0 && cur == conv; }
 inline bool own_by_prefix(int matched, int first_user_end) { return first_user_end > 0 && matched > first_user_end; }
 inline bool floor_allows(double tmin, bool has_conv, bool finished, bool never_active, double idle_s, bool own = false) {
