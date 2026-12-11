@@ -67,5 +67,8 @@ with tempfile.TemporaryDirectory() as d:
     b = ReturnPredictor(p)
     check(b.predict(xml("pytest -q"))[0] == 30, "persisted")
 
+for call in (None, "", xml("ls"), xml("sleep 5")):
+    check(r.predict(call)[0] > 0 and r.predict(call, cut=True)[0] > 0, "a return time is never the engine's finished mark (< 0)")
+
 print("all passed" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)

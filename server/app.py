@@ -1777,6 +1777,8 @@ class Generator:
         self.hb, self.hb_what, self.hb_limit = time.monotonic(), "start", HANG_S  # scheduler heartbeat (_hang_monitor)
         self.jobs_ref = ([], [])  # the scheduler's (active, prefills), for the hang monitor
         self.retry_q = []  # (time, job, retry_gen): starts refused after admission (see _loop)
+        self.sessions = collections.OrderedDict()
+        self.finish_q = []
         self.retry_gen = 0  # +1 whenever a sequence or a prefill ends: the refused starts try again
         self.starting = None  # the job inside begin_start (hang monitor)
         self.engine.set_exit_hook(self._on_engine_exit)
@@ -2403,6 +2405,28 @@ class Generator:
             j.fail(Cancelled("cancelled while queued"))
             self.cancel_note(j, "queued")
 
+    def session_ended(self, key):
+        """The owner of conversation `key` (X-QE-Session of its requests) is done: the scheduler thread tells the engine."""
+        with self.cv:
+            x = self.sessions.pop(key, None)
+            if x is None:
+                return False
+            self.finish_q.append(x)
+            self.cv.notify()
+        return True
+
+    def drain_finish(self):
+        if not self.finish_q:
+            return
+        with self.cv:
+            q, self.finish_q = self.finish_q, []
+        for slot, used in q:
+            try:
+                if self.engine.mark_finished(slot, used):
+                    print(f"session end: slot {slot} marked finished (evictable before its idle floor)", flush=True)
+            except Exception as ex:
+                print(f"session end: {ex!r}", flush=True)
+
     def stop_requests(self):
         """Shutdown (SIGTERM / SIGINT, before uvicorn waits for the open streams): queued requests fail now, prompts
         being prefilled at the scheduler's next pass, generating ones at their next step; each ends with an error
@@ -2588,6 +2612,7 @@ class Generator:
         lp = LoopProf() if LOOP_PROF else _NoProf()  # [srv-gptoss-gap]
         while True:
             lp.top(active)
+            self.drain_finish()
             self.beat("scheduler loop")
             self.jobs_ref = (active, prefills)
             self.parked_ref = parked  # (fail_open: parked replies are open requests too)
@@ -2627,6 +2652,8 @@ class Generator:
             with self.cv:
                 while not self.queue and not active and not self.ctrl and not prefills and not parked:
                     self.beat("idle")
+                    if self.finish_q:
+                        break
                     if self.retry_q:  # (released at the top of the loop when idle)
                         break
                     # idle: archive the idle conversations to host memory piece by piece (~64 MB
@@ -3736,6 +3763,12 @@ class Job:
             self.gen.ret.ended(conv.id, kind)
         self.stats["return_s"] = round(secs, 1)
         self.stats["return_kind"] = kind
+        key = self.p.get("qe_session")
+        if key:
+            self.gen.sessions[key] = (self.slot, self.gen.engine.slot_used(self.slot))
+            self.gen.sessions.move_to_end(key)
+            while len(self.gen.sessions) > 4096:
+                self.gen.sessions.popitem(last=False)
 
     def answer_call(self):
         """The reply's answer (marked text: after the real </think>, before the first real tool call) and whether the reply
@@ -4156,7 +4189,56 @@ def stream_bridge(gen, ids, params, affinity=0, req=None, keepalive=0.0):
 def bad_input(ex):
     """A final start refusal (bad input, too long for the engine): the client's request is at fault -> 400, not an
     engine error 500 that a client would retry unchanged (review server F5)."""
-    return isinstance(ex, StartRefused) and not ex.retry
+    return isinstance(ex, StartRefused) and not ex.retry and not ex.busy
+
+
+BUSY_CODE = "engine_busy_protected"
+NO_ROOM_CODE = "engine_no_room"
+BUSY_RETRY_S = env_int("QE_BUSY_RETRY_AFTER_S", 5)
+BUSY_PEEK_S = env_float("QE_BUSY_PEEK_S", 5.0)
+
+
+def engine_busy(ex):
+    """A retryable start refusal: the engine holds protected conversations (FLASH_EVICT_MIN_IDLE_S, engine_busy_protected)
+    or has no room next to the running sequences (engine_no_room). Nothing is wrong: 503 + Retry-After, never a 500."""
+    return isinstance(ex, StartRefused) and (ex.busy or ex.retry)
+
+
+def busy_code(ex):
+    return BUSY_CODE if ex.busy else NO_ROOM_CODE
+
+
+def busy_response(ex, anthropic=False):
+    code = busy_code(ex)
+    msg = f"{code}: {ex}"
+    if anthropic:
+        body = {"type": "error", "error": {"type": "overloaded_error", "code": code, "message": msg}}
+    else:
+        body = {"error": {"message": msg, "type": "server_error", "code": code}}
+    return JSONResponse(body, status_code=503, headers={"Retry-After": str(BUSY_RETRY_S)})
+
+
+async def peek_stream(it, wait_s):
+    """A stream's first item decides the status line: a start refused for protection (engine_busy) is a real 503, not an
+    error event inside a 200. Waits at most wait_s for the first item (it arrives with the first token otherwise, and the
+    stream then goes on from it); returns (the refusal or None, the iterator to stream from)."""
+    if wait_s <= 0:
+        return None, it
+    first = asyncio.ensure_future(it.__anext__())
+    await asyncio.wait({first}, timeout=wait_s)
+    if first.done() and not first.cancelled() and first.exception() is None and engine_busy(first.result()):
+        return first.result(), None
+
+    async def chained():
+        try:
+            item = await first
+        except StopAsyncIteration:
+            return
+        yield item
+        async for x in it:
+            yield x
+
+    return None, chained()
 
 
 async def fault_events(it):
@@ -4750,6 +4832,14 @@ def build_app(gen: Generator, args):
     async def health():
         return {"status": "ok"}
 
+    @app.post("/v1/qe/session/finish")
+    async def session_finish(req: Request):
+        body = await req.json()
+        key = body.get("session") if isinstance(body, dict) else None
+        if not isinstance(key, str) or not key:
+            return JSONResponse({"error": {"message": "session is required", "type": "invalid_request_error"}}, status_code=400)
+        return {"session": key, "marked": gen.session_ended(key)}
+
     def limits():
         """What a client needs to size its requests (vLLM / llama.cpp field names where they exist)."""
         e = gen.engine
@@ -4852,7 +4942,8 @@ def build_app(gen: Generator, args):
                   "think_budget_src": budget_src,
                   "presence_penalty": body.get("presence_penalty"), "frequency_penalty": body.get("frequency_penalty"),
                   "thinking": reply_thinking(gen, ids, kw),
-                  "cache_prompt": body.get("cache_prompt", True) is not False, "has_tools": bool(tools)}
+                  "cache_prompt": body.get("cache_prompt", True) is not False, "has_tools": bool(tools),
+                  "qe_session": req.headers.get("x-qe-session")}
         if logprobs is not None:
             params["logprobs"] = logprobs
         rid, created = "chatcmpl-" + uuid.uuid4().hex[:24], int(time.time())
@@ -4875,6 +4966,10 @@ def build_app(gen: Generator, args):
             return u
 
         if body.get("stream"):
+            busy, src = await peek_stream(fault_events(stream_bridge(gen, ids, params, aff, req, SSE_KEEPALIVE_S)), BUSY_PEEK_S)
+            if busy is not None:
+                return busy_response(busy)
+
             async def sse():
                 lp_buf = []  # logprobs entries that wait for a content chunk (the parser may hold text back)
 
@@ -4892,7 +4987,7 @@ def build_app(gen: Generator, args):
                 started = False
                 text_seen, t_role = [False], t_in
                 sse_s = [0.0, 0]  # QE_STEP_PROF: event-loop time of parser + chunk JSON, chunks
-                async for item in fault_events(stream_bridge(gen, ids, params, aff, req, SSE_KEEPALIVE_S)):
+                async for item in src:
                     if item is KEEPALIVE or (type(item) in (str, LpText) and keepalive_due(last_w)):
                         # (an SSE comment: clients skip it; the role chunk still comes with the first token; also while
                         # the parser holds every item back: a tool call, hidden reasoning)
@@ -4904,6 +4999,9 @@ def build_app(gen: Generator, args):
                         if bad_input(item):
                             yield "data: " + json.dumps({"error": {"message": str(item), "type": "invalid_request_error",
                                                                    "code": 400}}) + "\n\n"
+                        elif engine_busy(item):
+                            yield "data: " + json.dumps({"error": {"message": f"{busy_code(item)}: {item}", "type": "server_error",
+                                                                   "code": busy_code(item)}}) + "\n\n"
                         else:
                             yield "data: " + json.dumps({"error": {"message": f"engine error: {item}",
                                                                    "type": "server_error", "code": 500}}) + "\n\n"
@@ -4968,6 +5066,8 @@ def build_app(gen: Generator, args):
         if isinstance(r, SequenceFault):
             if bad_input(r):
                 return JSONResponse({"error": {"message": str(r), "type": "invalid_request_error"}}, status_code=400)
+            if engine_busy(r):
+                return busy_response(r)
             return JSONResponse({"error": {"message": f"engine error: {r}", "type": "server_error"}},
                                 status_code=500)
         parser, parts, st, calls = r
@@ -5070,7 +5170,8 @@ def build_app(gen: Generator, args):
                   "presence_penalty": body.get("presence_penalty"), "frequency_penalty": body.get("frequency_penalty"),
                   "thinking": reply_thinking(gen, ids, kw),
                   # [kb-server] as /v1/chat/completions (shared_server review L9; has_tools: DSV4's stop trim with tools)
-                  "cache_prompt": body.get("cache_prompt", True) is not False, "has_tools": bool(body.get("tools"))}
+                  "cache_prompt": body.get("cache_prompt", True) is not False, "has_tools": bool(body.get("tools")),
+                  "qe_session": req.headers.get("x-qe-session")}
         mid = "msg_" + uuid.uuid4().hex[:24]
         parser = PARSER(reply_thinking(gen, ids, kw))
         stop_map = {"stop": "end_turn", "length": "max_tokens"}
@@ -5081,6 +5182,10 @@ def build_app(gen: Generator, args):
                     "output_tokens": st["completion_tokens"]}
 
         if body.get("stream"):
+            busy, src = await peek_stream(fault_events(stream_bridge(gen, ids, params, aff, req, SSE_KEEPALIVE_S)), BUSY_PEEK_S)
+            if busy is not None:
+                return busy_response(busy, anthropic=True)
+
             async def sse():
                 def ev(name, data):
                     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
@@ -5112,13 +5217,17 @@ def build_app(gen: Generator, args):
                                                           "delta": delta}))
                     return out
 
-                async for item in fault_events(stream_bridge(gen, ids, params, aff, req, SSE_KEEPALIVE_S)):
+                async for item in src:
                     if item is KEEPALIVE or (type(item) in (str, LpText) and keepalive_due(last_w)):
                         if keepalive_due(last_w):  # (Anthropic's own keep-alive event; also while text is held back)
                             yield ev("ping", {"type": "ping"})
                         if item is KEEPALIVE:
                             continue
                     if isinstance(item, SequenceFault):  # the engine failed this request: an error event, then the end
+                        if engine_busy(item):
+                            yield ev("error", {"type": "error", "error": {"type": "overloaded_error", "code": busy_code(item),
+                                                                          "message": f"{busy_code(item)}: {item}"}})
+                            return
                         yield ev("error", {"type": "error", "error": {
                             "type": "invalid_request_error" if bad_input(item) else "api_error",
                             "message": str(item) if bad_input(item) else f"engine error: {item}"}})
@@ -5168,6 +5277,8 @@ def build_app(gen: Generator, args):
             if bad_input(r):
                 return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": str(r)}},
                                     status_code=400)
+            if engine_busy(r):
+                return busy_response(r, anthropic=True)
             return JSONResponse({"type": "error", "error": {"type": "api_error",
                                                             "message": f"engine error: {r}"}}, status_code=500)
         parser, parts, st, calls = r

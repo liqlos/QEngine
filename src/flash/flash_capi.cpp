@@ -446,6 +446,7 @@ struct Conv {
     bool dk_no = false;
     int turns = 0;                            // [dyn-slots-r1] starts of it (requests; a fork starts at 0): a warm idle one (slot_policy.h)
     double t_back = 0;
+    bool finished = false;
 };
 
 // A pinned prefix (FLASH_PREFIX_GB): the KV rows [0, n) and the committed state at n of a system end (the server's
@@ -1435,27 +1436,44 @@ struct FE {
     static kve::Rank rank_of(const Conv& c) {
         kve::Rank r{c.used};
         r.back = back_key(c);
-        return r;
+        return kve::floor_rank(r, c.finished, evict_floor_s());
     }
+    static double evict_floor_s() {
+        static const double v = env_double("FLASH_EVICT_MIN_IDLE_S", 0.0);
+        return v;
+    }
+    mutable bool floor_hit = false;
     bool may_evict(const Slot& q) const {
-        static const double tmin = env_double("FLASH_EVICT_MIN_IDLE_S", 0.0);
+        const double tmin = evict_floor_s();
         if (tmin <= 0 || !q.conv) return true;
-        const double now = now_ms() / 1e3, idle = q.idle_ms > 0 ? now - q.idle_ms / 1e3 : now - q.conv->t_used;
-        return idle >= tmin;
+        const double now = now_ms() / 1e3, last = q.idle_ms > 0 ? q.idle_ms / 1e3 : q.conv->t_used;
+        const bool ok = kve::floor_allows(tmin, true, q.conv->finished, last <= 0, now - last);
+        if (!ok && !q.active && !q.paused) floor_hit = true;
+        return ok;
     }
     int idle_victim(int s, const std::vector<int>& protect, bool any_region = false) const {
-        int v = -1;
-        auto rank = [&](int i) {
-            if (sl[i].conv) return rank_of(*sl[i].conv);
-            kve::Rank r{0};
-            r.back = 1e300;
-            return r;
-        };
+        std::vector<kve::VCand> c;
         for (int i = 0; i < (int)sl.size(); i++) {
-            if (i == s || (!any_region && !sl[i].cap) || sl[i].active || std::find(protect.begin(), protect.end(), i) != protect.end()) continue;
-            if (!may_evict(sl[i])) continue;
-            if (v < 0 || kve::goes_first(rank(i), rank(v))) v = i;
+            kve::VCand x;
+            x.id = i;
+            x.skip = i == s || (!any_region && !sl[i].cap) || sl[i].active || std::find(protect.begin(), protect.end(), i) != protect.end();
+            if (!x.skip && sl[i].conv) {
+                const double now = now_ms() / 1e3, last = sl[i].idle_ms > 0 ? sl[i].idle_ms / 1e3 : sl[i].conv->t_used;
+                x.has_conv = true;
+                x.finished = sl[i].conv->finished;
+                x.never_active = last <= 0;
+                x.idle_s = now - last;
+                x.rank = kve::Rank{sl[i].conv->used};
+                x.rank.back = back_key(*sl[i].conv);
+            } else if (!x.skip) {
+                x.rank = kve::Rank{0};
+                x.rank.back = 1e300;
+            }
+            c.push_back(x);
         }
+        bool blocked = false;
+        const int v = kve::pick_victim(c, evict_floor_s(), &blocked);
+        if (blocked) floor_hit = true;
         return v;
     }
     // ---- NaN guard (Worker::nf_check, FLASH_GUARD=1): a reply whose forward produced non-finite values fails alone
@@ -5991,7 +6009,7 @@ void qe_set_no_lookup(void* p, int slot, int off) {
 }
 
 // qe_start_begin refusals (the server requeues NO_ROOM / BUSY while sequences run, fails the others at once)
-enum { QE_START_NO_ROOM = -1, QE_START_BAD_INPUT = -2, QE_START_TOO_LONG = -3, QE_START_BUSY = -4, QE_START_DISK = -5 };
+enum { QE_START_NO_ROOM = -1, QE_START_BAD_INPUT = -2, QE_START_TOO_LONG = -3, QE_START_BUSY = -4, QE_START_DISK = -5, QE_START_PROTECTED = -6 };
 // the first id that would read past the embedding table (outside [0, VOCAB); image rows >= kImgToken allowed when
 // img), else -1
 static int check_ids(const int* ids, int n, bool img = true) {
@@ -6185,7 +6203,9 @@ static int start_begin(void* p, const int* ids, int n, int k, unsigned long long
 int qe_start_begin(void* p, const int* ids, int n, int k, unsigned long long affinity, int hint, const void* img,
                    int img_rows, const int* rope3, int delta) {
     FE* e = (FE*)p;
+    e->floor_hit = false;
     const int y = start_begin(p, ids, n, k, affinity, hint, img, img_rows, rope3, delta);
+    if (slotp::start_refusal(y, QE_START_NO_ROOM, QE_START_PROTECTED, e->floor_hit) != y) return QE_START_PROTECTED;
     // [dyn-slots-r2fix] (review L3) distinct prompts (same tokens, length and affinity count once: two clients sending one
     // prompt at once are one entry); a parked reply's resume (qe_unpark) is not a queued request
     if (!e->dyn_serving || e->resume_mode || (y != QE_START_NO_ROOM && y < 0)) return y;
@@ -6295,6 +6315,7 @@ static int start_begin(void* p, const int* ids, int n, int k, unsigned long long
         l_ck = true;  // (s.st: a checkpoint of s.c, forked into the new conversation)
         if (y < 0) {  // no other slot (e.g. FLASH_MAX_SEQS=1): in place, the slot's conversation stays archived only
             if (e->sl[x].active) return e->hold = nullptr, -1;
+            if (!e->may_evict(e->sl[x])) return e->hold = nullptr, -1;
             if (e->budget && !e->sl[x].synced) e->sync(x);
             y = x;
             if (!e->ensure_region(y, n, {y})) return e->hold = nullptr, -1;
@@ -6423,6 +6444,7 @@ static int start_begin(void* p, const int* ids, int n, int k, unsigned long long
     e->last_idle_s = target->t_used > 0 ? FE::now_ms() / 1e3 - target->t_used : -1;
     target->t_used = FE::now_ms() / 1e3;
     target->t_back = 0;
+    target->finished = false;
     if (!e->resume_mode) target->turns++;  // [dyn-slots-r1]
     target->affinity = affinity;
     if (!e->budget) {  // archive off: forget the conversations without a slot
@@ -8981,7 +9003,10 @@ int qe_probe_cached(void* p, const int* ids, int n) {
 void qe_set_return(void* p, int slot, double seconds) {
     FE* e = (FE*)p;
     Slot& q = e->sl.at(e->batch_api ? slot : e->cs);
-    if (q.conv) q.conv->t_back = seconds > 0 ? FE::now_ms() / 1e3 + seconds : 0;
+    if (q.conv) {
+        q.conv->t_back = seconds > 0 ? FE::now_ms() / 1e3 + seconds : 0;
+        q.conv->finished = kve::is_finished_mark(seconds);
+    }
 }
 void qe_set_prio(void* p, int slot, int prio) {
     FE* e = (FE*)p;

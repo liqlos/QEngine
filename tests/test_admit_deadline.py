@@ -137,7 +137,7 @@ tb.join(30)
 del engine._TEST_REFUSE[:]
 assert a["r"].status_code == 200, a["r"].text[:300]
 assert a["dt"] > 1.0 + 0.3 and b["dt"] > 1.0 + 0.1, (a["dt"], b["dt"])
-assert b["r"].status_code == 500 and "KV pool full" in b["r"].text, b["r"].text[:300]
+assert b["r"].status_code == 503 and "KV pool full" in b["r"].text and "Retry-After" in b["r"].headers, b["r"].text[:300]
 os.environ.pop("QE_MOCK_STEP_MS")
 
 # and the next request is served

@@ -1074,9 +1074,82 @@ static void return_order_cases() {
     EXPECT(ord.size() == 3 && ord[0] == 1 && ord[1] == 2 && ord[2] == 0);
 }
 
+static kve::VCand vc(int id, double idle_s, unsigned long long used, double back, bool finished = false, bool never = false, bool skip = false) {
+    kve::VCand c;
+    c.id = id;
+    c.skip = skip;
+    c.has_conv = true;
+    c.finished = finished;
+    c.never_active = never;
+    c.idle_s = idle_s;
+    c.rank = kve::Rank{used};
+    c.rank.back = back;
+    return c;
+}
+
+static void evict_floor_cases() {
+    const double T = 900;
+    {
+        bool blocked = false;
+        std::vector<kve::VCand> c = {vc(0, 120, 1, 50), vc(1, 899.9, 2, 90), vc(2, 30, 3, 10)};
+        EXPECT(kve::pick_victim(c, T, &blocked) == -1);
+        EXPECT(blocked);
+    }
+    {
+        bool blocked = false;
+        std::vector<kve::VCand> c = {vc(0, 120, 1, 50), vc(1, 900.0, 2, 10), vc(2, 1200, 3, 90)};
+        EXPECT(kve::pick_victim(c, T, &blocked) == 2);
+        EXPECT(blocked);
+    }
+    {
+        std::vector<kve::VCand> c = {vc(0, 5000, 1, 100), vc(1, 10, 2, 5, true), vc(2, 3000, 3, 200)};
+        EXPECT(kve::pick_victim(c, T) == 1);
+    }
+    {
+        std::vector<kve::VCand> c = {vc(0, 10, 1, 5), vc(1, 20, 2, 5, false, true)};
+        EXPECT(kve::pick_victim(c, T) == 1);
+    }
+    {
+        std::vector<kve::VCand> c = {vc(0, 10, 1, 5, true, false, true), vc(1, 20, 2, 5)};
+        bool blocked = false;
+        EXPECT(kve::pick_victim(c, T, &blocked) == -1 && blocked);
+    }
+    {
+        std::vector<kve::VCand> c = {vc(0, 10, 1, 5), vc(1, 20, 2, 99)};
+        EXPECT(kve::pick_victim(c, 0) == 1);
+        c[0].finished = true;
+        EXPECT(kve::pick_victim(c, 0) == 1);
+        EXPECT(kve::pick_victim(c, T) == 0);
+    }
+    {
+        std::vector<kve::VCand> c = {vc(0, 2000, 1, 10), vc(1, 2000, 2, 10)};
+        c[1].has_conv = false;
+        c[1].rank.back = 1e300;
+        EXPECT(kve::pick_victim(c, T) == 1);
+    }
+    {
+        std::vector<kve::VCand> c;
+        bool blocked = false;
+        EXPECT(kve::pick_victim(c, T, &blocked) == -1 && !blocked);
+    }
+    EXPECT(kve::is_finished_mark(kve::kFinishedMark) && kve::is_finished_mark(-0.5));
+    EXPECT(!kve::is_finished_mark(0.0) && !kve::is_finished_mark(86400.0) && !kve::is_finished_mark(120.0));
+    EXPECT(kve::floor_allows(0, true, false, false, 0));
+    EXPECT(!kve::floor_allows(T, true, false, false, 899));
+    EXPECT(kve::floor_allows(T, true, false, false, 900));
+    EXPECT(kve::floor_allows(T, true, true, false, 1));
+    EXPECT(kve::floor_allows(T, true, false, true, 1));
+    EXPECT(kve::floor_allows(T, false, false, false, 1));
+    kve::Rank r{5};
+    r.back = 7;
+    EXPECT(kve::floor_rank(r, true, 0).back == 7 && kve::floor_rank(r, false, T).back == 7);
+    EXPECT(kve::floor_rank(r, true, T).back == 1e299);
+}
+
 int main() {
     fixed_cases();
     return_order_cases();
+    evict_floor_cases();
     std::mt19937 rng(12345);
     auto R = [&](int n) { return (int)(rng() % (unsigned)n); };
     long long ops = 0, drops = 0, forks = 0, cuts = 0, refused = 0;

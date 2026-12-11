@@ -34,6 +34,40 @@ inline bool goes_first(const Rank& a, const Rank& b) {
     return a.used < b.used;
 }
 
+constexpr double kFinishedMark = -1.0;
+inline bool is_finished_mark(double seconds) { return seconds < 0; }
+inline Rank floor_rank(Rank r, bool finished, double tmin) {
+    if (tmin > 0 && finished) r.back = 1e299;
+    return r;
+}
+inline bool floor_allows(double tmin, bool has_conv, bool finished, bool never_active, double idle_s) {
+    if (tmin <= 0 || !has_conv || finished || never_active) return true;
+    return idle_s >= tmin;
+}
+struct VCand {
+    int id = 0;
+    bool skip = false;
+    bool has_conv = false;
+    bool finished = false;
+    bool never_active = false;
+    double idle_s = 0;
+    Rank rank;
+};
+inline int pick_victim(const std::vector<VCand>& c, double tmin, bool* blocked = nullptr) {
+    int v = -1;
+    Rank vr;
+    for (size_t i = 0; i < c.size(); i++) {
+        if (c[i].skip) continue;
+        if (!floor_allows(tmin, c[i].has_conv, c[i].finished, c[i].never_active, c[i].idle_s)) {
+            if (blocked) *blocked = true;
+            continue;
+        }
+        const Rank r = floor_rank(c[i].rank, c[i].finished, tmin);
+        if (v < 0 || goes_first(r, vr)) v = c[i].id, vr = r;
+    }
+    return v;
+}
+
 // The conversation whose archive copy goes next: the first in the order among those skip() lets go, none without a copy.
 template <class L, class Skip, class RankOf>
 auto* copy_victim(L& convs, Skip skip, RankOf rank) {

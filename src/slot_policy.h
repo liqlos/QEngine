@@ -130,6 +130,10 @@ inline bool grow_free_rank(long long spare, int per, int claimed) {
     return spare >= (long long)(claimed + 1) * per;
 }
 
+inline int start_refusal(int code, int no_room, int protected_code, bool floor_hit) {
+    return code == no_room && floor_hit ? protected_code : code;
+}
+
 inline const char* why_text(Why w) {
     switch (w) {
         case Why::FREE: return "a claimed slot was free";

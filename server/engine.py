@@ -127,17 +127,19 @@ class SequenceFault(RuntimeError):
 class StartRefused(SequenceFault):
     """qe_start_begin refused a prompt (its return code). retry: the refusal can go away when the running sequences
     finish (no room in the KV pool, prompts in flight); the others are final (bad input, too long)."""
-    NO_ROOM, BAD_INPUT, TOO_LONG, BUSY, DISK = -1, -2, -3, -4, -5
+    NO_ROOM, BAD_INPUT, TOO_LONG, BUSY, DISK, PROTECTED = -1, -2, -3, -4, -5, -6
     MSG = {NO_ROOM: "KV pool full: no room for this prompt next to the running sequences",
            BAD_INPUT: "invalid prompt: a token id outside the vocabulary, or image rows that do not match the images "
                       "(see the server log)",
            TOO_LONG: "prompt is too long for the engine's context",
            BUSY: "too many prompts are being prefilled at once",
-           DISK: "its conversation is being read back from the disk cache"}
+           DISK: "its conversation is being read back from the disk cache",
+           PROTECTED: "every slot holds a conversation that is protected from eviction: retry when one frees"}
 
     def __init__(self, code):
         self.code = code if code in self.MSG else self.NO_ROOM  # an older engine: -1 = no room
         self.retry = self.code in (self.NO_ROOM, self.BUSY, self.DISK)
+        self.busy = self.code == self.PROTECTED
         super().__init__(self.MSG[self.code])
 _TEST_REFUSE = [int(x) for x in (env_str("QE_TEST_START_REFUSE") or "").split(",") if x.strip()]
 REQUIRED = ("qe_create", "qe_destroy", "qe_max_context", "qe_set_sampling", "qe_start3", "qe_spec_step",
@@ -685,6 +687,25 @@ class Engine(SteeringMixin):  # + steer_info / set_steering / capture (server/st
     def set_return(self, slot, seconds):
         if "qe_set_return" in self.fns:
             self.lib.qe_set_return(self.h, int(slot), float(seconds))
+
+    def mark_finished(self, slot, used):
+        """The conversation in `slot` is over (its owner told the server): the engine may evict it before its idle floor.
+        Only when the slot still holds the conversation of that last use (its `used` tick) and is not generating."""
+        if "qe_set_return" not in self.fns or "qe_slot_info" not in self.fns:
+            return False
+        b = (ctypes.c_longlong * 7)()
+        self.lib.qe_slot_info(self.h, int(slot), b)
+        if b[3] or b[4] != used:
+            return False
+        self.lib.qe_set_return(self.h, int(slot), -1.0)
+        return True
+
+    def slot_used(self, slot):
+        if "qe_slot_info" not in self.fns:
+            return -1
+        b = (ctypes.c_longlong * 7)()
+        self.lib.qe_slot_info(self.h, int(slot), b)
+        return int(b[4])
 
     def probe_cached(self, ids):
         """Prompt tokens a start() of ids would resume from now (no side effects)."""

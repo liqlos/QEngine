@@ -389,6 +389,31 @@ int main() {
     EXPECT(slotp::incoming_states(100000, 8192, 3, 4096, 2) == 8);   // 1 + 3 + 1 + 1 + 2
     EXPECT(slotp::incoming_states(20000, 8192, 3, 4096, 0) == 5);    // 1 + 2 + 1 + 1
     EXPECT(slotp::incoming_states(20000, 0, 3, 4096, 0) == 3);       // FLASH_CKPT=0
+    {
+        std::vector<slotp::SlotView> v(3);
+        for (int i = 0; i < 3; i++) {
+            v[i].conv = v[i].claimed = v[i].backed = true;
+            v[i].protect = true;
+            v[i].turns = 3, v[i].tokens = 50000, v[i].idle_s = 100.0, v[i].used = 10 + i, v[i].back = 30.0;
+        }
+        slotp::Scan sc = slotp::scan(v, 10.0, 4096);
+        EXPECT(sc.v_any < 0 && sc.v_cold < 0);
+        slotp::In x;
+        x.claimed = 3, x.max = 3, x.idle_any = sc.v_any >= 0;
+        EXPECT(slotp::decide(x).pick == slotp::Pick::QUEUE);
+        v[1].protect = false;
+        v[1].back = 86400.0;
+        sc = slotp::scan(v, 10.0, 4096);
+        EXPECT(sc.v_any == 1);
+        v[2].protect = false;
+        v[2].back = 20.0;
+        sc = slotp::scan(v, 10.0, 4096);
+        EXPECT(sc.v_any == 1);
+    }
+    EXPECT(slotp::start_refusal(-1, -1, -6, true) == -6);
+    EXPECT(slotp::start_refusal(-1, -1, -6, false) == -1);
+    EXPECT(slotp::start_refusal(-4, -1, -6, true) == -4);
+    EXPECT(slotp::start_refusal(3, -1, -6, true) == 3);
 
     if (fails) { printf("slot_policy_unit: %d FAILED\n", fails); return 1; }
     printf("slot_policy_unit: all passed\n");
