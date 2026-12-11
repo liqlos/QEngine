@@ -100,6 +100,7 @@ SIGS = {
     "qe_logits_top": (c_int, [c_void_p, c_int, c_int, P_int, ctypes.POINTER(c_float), P_double]),
     "qe_start_mm": (c_int, [c_void_p, P_int, c_int, c_int, c_u64, c_int, c_void_p, c_int, P_int, c_int]),
     "qe_lookup_corpus": (None, [c_void_p, P_int, c_int]),
+    "qe_lk_shadow": (None, [c_void_p, P_int, c_int, P_int, c_int]),
     "qe_set_steering": (c_int, [c_void_p, c_int, c_float]),
     "qe_set_steering_ex": (c_int, [c_void_p, c_int, c_float, c_int, c_int, c_int]),
     "qe_steer_info": (c_char_p, [c_void_p]),
@@ -407,6 +408,13 @@ class Engine(SteeringMixin):  # + steer_info / set_steering / capture (server/st
         if "qe_lookup_corpus" in self.fns and len(ids):
             arr = (ctypes.c_int * len(ids))(*ids)
             self.lib.qe_lookup_corpus(self.h, arr, len(ids))
+
+    def lk_shadow(self, prompt_ids, reply_ids):
+        """A finished reply with its prompt, for the lookup what-if replay (FLASH_LK_SHADOW=1); call before add_corpus."""
+        if "qe_lk_shadow" in self.fns and len(reply_ids) and len(prompt_ids):
+            pa = (ctypes.c_int * len(prompt_ids))(*prompt_ids)
+            ra = (ctypes.c_int * len(reply_ids))(*reply_ids)
+            self.lib.qe_lk_shadow(self.h, pa, len(prompt_ids), ra, len(reply_ids))
 
     def set_lookahead(self, on):
         if "qe_set_lookahead" in self.fns:

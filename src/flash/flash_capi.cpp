@@ -12,6 +12,7 @@
 #include "ngram_ahead.h"
 #include "../pool_order.h"
 #include "../lk_budget.h"
+#include "../lk_shadow.h"
 #include "../slot_policy.h"
 #include "../kernels/watchdog.cuh"
 #include <optional>
@@ -8532,10 +8533,33 @@ void qe_set_limit(void* p, int slot, int tokens) {
 }
 void qe_set_lookahead(void* p, int on) { ((FE*)p)->lookahead = on != 0; }
 // a finished answer (token ids) into the global lookup corpus of every card (FLASH_CORPUS; drafts across requests)
+static lks::AsyncShadow* lk_shadow() {
+    static const bool on = env_int("FLASH_LK_SHADOW", 0) != 0;
+    if (!on) return nullptr;
+    static lks::AsyncShadow* sh = [] {
+        lks::Cfg c;
+        c.cap = (size_t)std::max(1 << 20, env_int("FLASH_LK_SHADOW_CAP", 8 << 20));
+        c.wins = {(long)env_int("FLASH_CORPUS_SCAN", 1 << 21), 0};
+        const char* f = env_str("FLASH_LK_SHADOW_FILE");
+        lks::Mtp m;
+        m.p1 = env_double("FLASH_LK_SHADOW_P1", m.p1);
+        m.p2 = env_double("FLASH_LK_SHADOW_P2", m.p2);
+        const int nrun = std::max(1, env_int("FLASH_LK_SHADOW_NRUN", env_set("FLASH_MAX_SEQS") ? env_int("FLASH_MAX_SEQS", 5) : 5));
+        return new lks::AsyncShadow(c, f ? f : "", nrun, env_double("FLASH_LK_SHADOW_COST", 0.04), m);
+    }();
+    return sh;
+}
 void qe_lookup_corpus(void* p, const int* ids, int n) {
     FE* e = (FE*)p;
     e->drain();
     e->each([&](Worker* w) { w->corpus_add(ids, n); }, "corpus");
+    if (lks::AsyncShadow* sh = lk_shadow()) sh->add_corpus(ids, n);
+}
+// [lk-shadow] a finished reply with its prompt: replayed on a CPU thread against the corpus mirror for a grid of lookup
+// settings (FLASH_LK_SHADOW=1). Call it before qe_lookup_corpus of the same reply
+void qe_lk_shadow(void* p, const int* prompt, int np, const int* reply, int nr) {
+    (void)p;
+    if (lks::AsyncShadow* sh = lk_shadow()) sh->observe(prompt, np, reply, nr);
 }
 void qe_set_no_ahead(void* p, int slot, int on) {
     FE* e = (FE*)p;

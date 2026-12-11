@@ -499,6 +499,19 @@ def _corpus_writer():
         _corpus_flush(False)
 
 
+_LK_SHADOW = os.environ.get("FLASH_LK_SHADOW", "0") not in ("", "0")
+
+
+def _lk_shadow_feed(job, gen, reply_ids):
+    if not _LK_SHADOW or getattr(job, "_lk_shadow_done", False) or getattr(job.ids, "mm", None):
+        return
+    job._lk_shadow_done = True
+    try:
+        gen.engine.lk_shadow(list(job.ids), list(reply_ids))
+    except Exception as e:
+        print("[lk-shadow] failed: %r" % (e,), flush=True)
+
+
 def _corpus_feed_once(job, gen):
     global _corpus_ready
     cp = os.environ.get("QE_CORPUS_FILE")
@@ -533,6 +546,7 @@ def _corpus_feed_once(job, gen):
     try:
         ids = list(gen.tok.encode(txt, add_special_tokens=False).ids)
         if ids:
+            _lk_shadow_feed(job, gen, ids)
             gen.engine.add_corpus(ids)
             if cp:
                 _corpus_buf.append(ids)   # RAM only
@@ -3998,6 +4012,7 @@ class Job:
                 except Exception:
                     keep_out = None
             if keep_out is not None:
+                _lk_shadow_feed(self, self.gen, keep_out)
                 self.gen.engine.add_corpus(keep_out)
         # [pp-lookup] the block above is skipped whenever done was already set (the streaming path sets it earlier),
         # so the corpus is fed here as well, once per reply, from the accumulated text
