@@ -125,7 +125,7 @@ int main() {
                             EXPECT(x.rows == 0 || (x.rows - 1) % 4 == 0);
                             const int rem_after = rem >= 0 ? std::max(0, rem - c) : -1;
                             if (x.rows > 0 && rem_after > 0) EXPECT(x.rows - 1 <= rem_after - 1);
-                            if (x.rows > 0) EXPECT(x.rows - 1 <= room + 5 - 5 - c - 2);
+                            if (x.rows > 0) EXPECT(x.rows - 1 <= room + 5 - 5 - c - 3);
                         }
     }
     if (fails) return 1;

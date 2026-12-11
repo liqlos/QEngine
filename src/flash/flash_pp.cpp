@@ -1245,6 +1245,7 @@ void PpEngine::bg_task(int s, int gi) {
             for (int j = 0; j < c; j++) eos |= t[j] == EOS || t[j] == EOS + 2;
             if (b.rem >= 0) b.rem = std::max(0, b.rem - c);
             b.lim = b.rem > 0 ? std::min(k, b.rem - 1) : k;
+            if (rows_live && b.rows > 0) b.lim = std::min(b.rows - 1, b.rem > 0 ? b.rem - 1 : INT_MAX);
             if (bad || eos || b.rem == 0) {
                 b.stop = true;
                 b.bad |= bad;
