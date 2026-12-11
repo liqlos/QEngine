@@ -91,6 +91,43 @@ int main() {
                 EXPECT(r == expect);
             }
     }
+    {
+        lkb::LiveSlot s{-1, 100000, 0, 0};
+        lkb::live_step(s, 12, 3, 2, 32, 5, 4);
+        EXPECT(s.rows == 13);
+        lkb::LiveSlot t{10, 100000, 0, 0};
+        int steps = 0;
+        while (t.rem > 0 && steps < 20) {
+            lkb::live_step(t, 16, 3, 2, 32, 5, 4);
+            const int rem_after = std::max(0, t.rem - 3);
+            if (rem_after > 0) EXPECT(t.rows == 0 || t.rows - 1 <= rem_after - 1);
+            else EXPECT(t.rows == 0 || t.rows - 1 <= (1 << 30));
+            t.rem = rem_after;
+            t.pos += 3;
+            steps++;
+        }
+        EXPECT(steps == 4);
+        lkb::LiveSlot u{-1, 20, 15, 0};
+        lkb::live_step(u, 16, 3, 2, 32, 5, 4);
+        EXPECT(u.rows == 0);
+        lkb::LiveSlot v{-1, 60, 10, 0};
+        lkb::live_step(v, 16, 3, 2, 32, 5, 4);
+        EXPECT(v.rows == 17);
+        for (int rem = -1; rem <= 40; rem++)
+            for (int room = -4; room <= 60; room += 3)
+                for (int nrun = 1; nrun <= 8; nrun++)
+                    for (int blk = 0; blk <= 32; blk += 2)
+                        for (int c = 1; c <= 8; c += 3) {
+                            lkb::LiveSlot x{rem, room + 5, 5, 0};
+                            lkb::live_step(x, blk, c, 2, 32, nrun, 4);
+                            EXPECT(x.rows == 0 || x.rows >= 5);
+                            EXPECT(x.rows <= 1 + lkb::cap(32, nrun, 2));
+                            EXPECT(x.rows == 0 || (x.rows - 1) % 4 == 0);
+                            const int rem_after = rem >= 0 ? std::max(0, rem - c) : -1;
+                            if (x.rows > 0 && rem_after > 0) EXPECT(x.rows - 1 <= rem_after - 1);
+                            if (x.rows > 0) EXPECT(x.rows - 1 <= room + 5 - 5 - c - 2);
+                        }
+    }
     if (fails) return 1;
     printf("lk_budget_unit: ok\n");
     return 0;

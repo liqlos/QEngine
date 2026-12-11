@@ -30,6 +30,15 @@ inline int live_rows(int blk, int kb, int maxm, int nrun, int rem_after, int roo
     return L > kb ? 1 + L : 0;
 }
 
+struct LiveSlot {
+    int rem = -1, room = 0, pos = 0, rows = 0;
+};
+
+inline void live_step(LiveSlot& s, int blk, int c, int kb, int maxm, int nrun, int q) {
+    const int rem_after = s.rem >= 0 ? std::max(0, s.rem - c) : -1;
+    s.rows = live_rows(blk, kb, maxm, std::max(1, nrun), rem_after, s.room - s.pos - c - 2, q);
+}
+
 inline void fit(std::vector<int>& rows, std::vector<int>& lims, int kb, int maxm) {
     int m = 0;
     for (int r : rows) m += r;
