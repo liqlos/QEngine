@@ -486,6 +486,10 @@ def _corpus_flush(final=False):
             except Exception:
                 pass
         os.replace(tmp, cp)                 # atomic: <file> is whole or untouched
+        try:
+            os.remove(cp + ".cur")          # its answers now live in <file>; the next run starts an empty .cur
+        except FileNotFoundError:
+            pass
         print("[corpus-file] wrote %d answers to %s (dropped %d bad lines)" % (len(good), cp, dropped), flush=True)
     except Exception as e:
         print("[corpus-file] rotate failed: %r" % (e,), flush=True)
@@ -499,6 +503,19 @@ def _corpus_writer():
         _corpus_flush(False)
 
 
+_LK_SHADOW = os.environ.get("FLASH_LK_SHADOW", "0") not in ("", "0")
+
+
+def _lk_shadow_feed(job, gen, reply_ids):
+    if not _LK_SHADOW or getattr(job, "_lk_shadow_done", False) or getattr(job.ids, "mm", None):
+        return
+    job._lk_shadow_done = True
+    try:
+        gen.engine.lk_shadow(list(job.ids), list(reply_ids))
+    except Exception as e:
+        print("[lk-shadow] failed: %r" % (e,), flush=True)
+
+
 def _corpus_feed_once(job, gen):
     global _corpus_ready
     cp = os.environ.get("QE_CORPUS_FILE")
@@ -506,24 +523,33 @@ def _corpus_feed_once(job, gen):
         _corpus_ready = True
         if cp:
             total = bad = 0
-            for path in (cp, cp + ".cur", cp + ".bak"):
+            budget = int(0.7 * int(os.environ.get("FLASH_CORPUS", "0") or 0)) or (1 << 62)
+            path = cp + ".cur" if os.path.exists(cp + ".cur") and os.path.getsize(cp + ".cur") > 0 else cp
+            parsed = []
+            try:
+                with open(path, "r") as fh:
+                    lines = fh.readlines()
+            except FileNotFoundError:
+                lines = []
+            except Exception as e:
+                print("[corpus-file] read failed %s: %r" % (path, e), flush=True)
+                lines = []
+            used = 0
+            for ln in reversed(lines):
                 try:
-                    with open(path, "r") as fh:
-                        lines = fh.readlines()
-                except FileNotFoundError:
+                    ids = [int(x) for x in ln.strip().split(",") if x]
+                except Exception:
+                    bad += 1
                     continue
-                except Exception as e:
-                    print("[corpus-file] read failed %s: %r" % (path, e), flush=True)
+                if not ids:
                     continue
-                for ln in lines[-8192:]:
-                    try:
-                        ids = [int(x) for x in ln.strip().split(",") if x]
-                    except Exception:
-                        bad += 1
-                        continue
-                    if ids:
-                        gen.engine.add_corpus(ids)
-                        total += 1
+                if used + len(ids) + 1 > budget:
+                    break
+                used += len(ids) + 1
+                parsed.append(ids)
+            for ids in reversed(parsed):
+                gen.engine.add_corpus(ids)
+                total += 1
             print("[corpus-file] loaded %d answers (%d bad lines)" % (total, bad), flush=True)
             threading.Thread(target=_corpus_writer, daemon=True).start()
             atexit.register(lambda: _corpus_flush(True))
@@ -533,6 +559,7 @@ def _corpus_feed_once(job, gen):
     try:
         ids = list(gen.tok.encode(txt, add_special_tokens=False).ids)
         if ids:
+            _lk_shadow_feed(job, gen, ids)
             gen.engine.add_corpus(ids)
             if cp:
                 _corpus_buf.append(ids)   # RAM only
@@ -4042,6 +4069,7 @@ class Job:
                 except Exception:
                     keep_out = None
             if keep_out is not None:
+                _lk_shadow_feed(self, self.gen, keep_out)
                 self.gen.engine.add_corpus(keep_out)
         # [pp-lookup] the block above is skipped whenever done was already set (the streaming path sets it earlier),
         # so the corpus is fed here as well, once per reply, from the accumulated text
