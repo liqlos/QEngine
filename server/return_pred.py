@@ -11,7 +11,10 @@ WRAPPERS = {"sudo", "time", "nice", "nohup", "env", "stdbuf", "exec"}
 TOOL_DEFAULT = {"bash": 30.0, "shell": 30.0, "task": 300.0, "agent": 300.0, "webfetch": 15.0, "websearch": 15.0}
 QUICK_DEFAULT = 3.0
 FINAL = "final"
-FINAL_DEFAULT = 600.0
+FINAL_DEFAULT = 120.0
+CUT_DEFAULT = 5.0
+GUESS_CAP = 120.0
+MIN_GAP = 1.0
 MAX_GAP = 3 * 3600.0
 
 
@@ -108,7 +111,6 @@ class ReturnPredictor:
                 pass
 
     def kinds(self, call_text):
-        """(kind, tool, explicit seconds, timeout seconds) of a reply's tool call text; None: a final reply."""
         if call_text is None:
             return FINAL, FINAL, 0.0, None
         tool, cmd, tmo = _call_fields(call_text)
@@ -121,8 +123,9 @@ class ReturnPredictor:
         g = self.gaps.get(key)
         return _median(g) if g and len(g) >= 2 else None
 
-    def predict(self, call_text):
-        """(seconds until the agent's next request, kind to learn under)."""
+    def predict(self, call_text, cut=False):
+        if cut:
+            return CUT_DEFAULT, None
         kind, tool, expl, tmo = self.kinds(call_text)
         with self.lock:
             p = self._learned(kind)
@@ -135,6 +138,7 @@ class ReturnPredictor:
                 p = self.default
             else:
                 p = TOOL_DEFAULT.get(tool, QUICK_DEFAULT if tool not in ("tool",) else 30.0)
+            p = min(p, GUESS_CAP)
         if expl > 0:
             p = max(p, expl + 2.0)
         if tmo is not None and tmo > 0:
@@ -163,29 +167,32 @@ class ReturnPredictor:
     def started(self, conv_id, now=None):
         if conv_id is None:
             return
+        t = time.time() if now is None else now
         with self.lock:
-            x = self.pending.pop(conv_id, None)
-        if x is not None:
-            self.learn(x[1], (time.time() if now is None else now) - x[0])
+            x = self.pending.get(conv_id)
+            if x is None or t - x[0] < MIN_GAP:
+                return
+            del self.pending[conv_id]
+        self.learn(x[1], t - x[0])
 
     def save(self, force=False):
         if not self.path or not self.dirty:
             return
-        now = time.time()
-        if not force and now - self.t_saved < 60:
-            return
         with self.lock:
+            now = time.time()
+            if not self.dirty or (not force and now - self.t_saved < 60):
+                return
             d = {"gaps": {k: list(v) for k, v in self.gaps.items()}}
             self.dirty = False
             self.t_saved = now
-        try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            tmp = self.path + ".tmp"
-            with open(tmp, "w") as f:
-                json.dump(d, f)
-            os.replace(tmp, self.path)
-        except Exception:
-            pass
+            try:
+                os.makedirs(os.path.dirname(self.path), exist_ok=True)
+                tmp = self.path + ".tmp"
+                with open(tmp, "w") as f:
+                    json.dump(d, f)
+                os.replace(tmp, self.path)
+            except Exception:
+                pass
 
     def stats(self):
         with self.lock:

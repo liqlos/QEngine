@@ -1740,6 +1740,7 @@ class Generator:
         # main agent thread detection (server/agents.py) and the scheduler's counters, both in /api/stats
         self.agents = Tracker(override=getattr(args, "main_agent_re", None))
         self.ret = ReturnPredictor(os.path.expanduser(env_str("QE_RETURN_STATS", "~/.cache/qengine/return_stats.json")))
+        atexit.register(self.ret.save, True)
         self.sched = {"pauses": 0, "backfills": 0}
         snap = self.metrics.snapshot
         version, build = version_info(getattr(self.engine, "lib_path", None))  # qetop / dashboard header
@@ -3725,8 +3726,9 @@ class Job:
             t = self.text_mk
             if mark("</think>") in t:
                 t = t.split(mark("</think>"), 1)[1]
-            calls = [unmark(c.split(mark("</tool_call>"), 1)[0]) for c in t.split(mark("<tool_call>"))[1:]] or [None]
-        secs, kind = max(self.gen.ret.predict(c) for c in calls)
+            calls = [unmark(c.split(mark("</tool_call>"), 1)[0]) for c in t.split(mark("<tool_call>"))[1:]] or [""]
+        cut = self.finish not in ("stop", "tool_calls") and not call
+        secs, kind = max((self.gen.ret.predict(c, cut) for c in calls), key=lambda x: x[0])
         self.gen.engine.set_return(self.slot, secs)
         info = getattr(self.ids, "agent", None)
         conv = getattr(info, "conv", None)

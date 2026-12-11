@@ -1436,12 +1436,23 @@ struct FE {
         r.back = back_key(c);
         return r;
     }
-    // the idle slot that leaves VRAM next (a generating one never does; not s, not `protect`); -1: none
+    bool may_evict(const Slot& q) const {
+        static const double tmin = env_double("FLASH_EVICT_MIN_IDLE_S", 0.0);
+        if (tmin <= 0 || !q.conv) return true;
+        const double now = now_ms() / 1e3, idle = q.idle_ms > 0 ? now - q.idle_ms / 1e3 : now - q.conv->t_used;
+        return idle >= tmin;
+    }
     int idle_victim(int s, const std::vector<int>& protect, bool any_region = false) const {
         int v = -1;
-        auto rank = [&](int i) { return sl[i].conv ? rank_of(*sl[i].conv) : kve::Rank{0}; };
+        auto rank = [&](int i) {
+            if (sl[i].conv) return rank_of(*sl[i].conv);
+            kve::Rank r{0};
+            r.back = 1e300;
+            return r;
+        };
         for (int i = 0; i < (int)sl.size(); i++) {
             if (i == s || (!any_region && !sl[i].cap) || sl[i].active || std::find(protect.begin(), protect.end(), i) != protect.end()) continue;
+            if (!may_evict(sl[i])) continue;
             if (v < 0 || kve::goes_first(rank(i), rank(v))) v = i;
         }
         return v;
@@ -1646,13 +1657,16 @@ struct FE {
         for (auto& q : sl)
             if (q.cap && q.active && !q.paused) act_hi = std::max(act_hi, q.base + q.cap);
         if (act_hi < 0) act_hi = np + 1;
-        std::vector<char> now1(sl.size(), 0);
+        std::vector<char> now1(sl.size(), 0), away(sl.size(), 0);
         std::vector<kve::IdleSlot> idle;
         static const double Taway = env_double("FLASH_EC_RECLAIM_AWAY_S", 300.0);
         for (int i = 0; i < (int)sl.size(); i++)
             if (idle_slot(sl[i])) {
                 kve::IdleSlot x{i, sl[i].cap, (t - sl[i].idle_ms) / 1000.0, rank_of(*sl[i].conv), !fixed && !ram && sl[i].base >= act_hi};
-                if (Taway > 0 && sl[i].conv->t_back > 0 && sl[i].conv->t_back - t / 1000.0 > Taway) x.idle_s = std::max(x.idle_s, T);
+                if (Taway > 0 && !ram && sl[i].conv->t_back > 0 && sl[i].conv->t_back - t / 1000.0 > Taway && x.idle_s < T) {
+                    x.idle_s = T;
+                    away[i] = 1;
+                }
                 now1[i] = x.idle_s < T && kve::at_once(x, pressure, Tabove, above_min, np);
                 idle.push_back(x);
             }
@@ -1661,6 +1675,7 @@ struct FE {
         kve::RefusedWrite refused;
         for (int i : ord) {  // each one leaves right after its write: a later writer may then evict it as older, not the other way round
             Slot& q = sl[i];
+            if (!may_evict(q)) continue;
             const bool by_ss = ss_only && (ram || (t - q.idle_ms) / 1000.0 < 30.0);  // leaves only for the state-block rule (bounded)
             if (by_ss && n_ss >= 1) continue;
             if (ram) {  // [dyn-slots-r2fix] (review M2 / M1) checked before the write: the copy survives (room for one more of its
@@ -1672,7 +1687,7 @@ struct FE {
             }
             bool written = q.synced || sync(i, 1 << 30, true, pressure ? ROOM_OLDER : ROOM_NONE);
             if (!q.conv) continue;
-            if (!written && now1[i]) continue;  // taken before its wait: it leaves only with its archive copy (review M1)
+            if (!written && (now1[i] || away[i])) continue;  // taken before its wait: it leaves only with its archive copy (review M1)
             if (!written && q.conv->parked > 0) continue;  // a parked reply leaves only with its copy (qfn_park_review M1)
             if (!written) {  // it does not fit: it stays in VRAM, or it is the first refused one and leaves anyway (any conversation)
                 if (!refused.leaves(pressure)) continue;
@@ -3154,7 +3169,7 @@ struct FE {
             x.conv = q.conv != nullptr;
             x.active = q.active;
             x.claimed = slot_claimed(i);
-            x.protect = std::find(protect.begin(), protect.end(), i) != protect.end();
+            x.protect = std::find(protect.begin(), protect.end(), i) != protect.end() || !may_evict(q);
             if (!x.claimed)
                 for (Worker* w : W) x.res += i < 64 ? w->ss_res_pub_[i].load(std::memory_order_relaxed) : 0;
             for (Worker* w : W) x.backed = x.backed && w->ss_backed(i);  // [dyn-slots-r3]
@@ -6115,12 +6130,14 @@ static int acquire_slot(FE* e, int n, const std::vector<int>& protect) {
         std::vector<int> cand;  // (idle_victim also returns slots without a conversation: here only idle conversations' backed slots)
         for (int i = 0; i < (int)e->sl.size(); i++) {
             const Slot& q = e->sl[i];
-            if (i == y || !q.conv || q.active || q.paused || std::find(protect.begin(), protect.end(), i) != protect.end()) continue;
+            if (i == y || !q.conv || q.active || q.paused || std::find(protect.begin(), protect.end(), i) != protect.end() || !e->may_evict(q)) continue;
             bool backed = true;
             for (Worker* w : e->W) backed = backed && w->ss_backed(i);
             if (backed) cand.push_back(i);
         }
-        std::stable_sort(cand.begin(), cand.end(), [&](int a, int b) { return kve::goes_first(FE::rank_of(*e->sl[a].conv), FE::rank_of(*e->sl[b].conv)); });
+        std::vector<kve::Rank> crank(e->sl.size());
+        for (int i : cand) crank[i] = FE::rank_of(*e->sl[i].conv);
+        std::stable_sort(cand.begin(), cand.end(), [&](int a, int b) { return kve::goes_first(crank[a], crank[b]); });
         std::vector<slotp::FbCand> fc;
         for (int i : cand) {
             const Slot& q = e->sl[i];

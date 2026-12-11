@@ -208,7 +208,7 @@ inline int prearch_pick(const std::vector<SlotView>& v, double t_warm_s, long lo
         if (!q.conv || q.active || q.protect || q.parked > 0) continue;
         const bool cold = !warm(q.idle_s, q.turns, q.tokens, t_warm_s, warm_tokens);
         const bool early = q.tokens >= warm_tokens && q.idle_s >= t_warm_s / 2;
-        if ((cold || early) && (r < 0 || q.used < v[r].used)) r = i;
+        if ((cold || early) && (r < 0 || sv_first(q, v[r]))) r = i;
     }
     return r;
 }
