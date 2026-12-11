@@ -11,7 +11,7 @@ WRAPPERS = {"sudo", "time", "nice", "nohup", "env", "stdbuf", "exec"}
 TOOL_DEFAULT = {"bash": 30.0, "shell": 30.0, "task": 300.0, "agent": 300.0, "webfetch": 15.0, "websearch": 15.0}
 QUICK_DEFAULT = 3.0
 FINAL = "final"
-FINAL_DEFAULT = 120.0
+FINAL_DEFAULT = 86400.0
 CUT_DEFAULT = 5.0
 GUESS_CAP = 120.0
 MIN_GAP = 1.0
@@ -127,6 +127,8 @@ class ReturnPredictor:
         if cut:
             return CUT_DEFAULT, None
         kind, tool, expl, tmo = self.kinds(call_text)
+        if kind == FINAL:
+            return FINAL_DEFAULT, None
         with self.lock:
             p = self._learned(kind)
             if p is None:
