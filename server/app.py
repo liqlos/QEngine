@@ -4056,6 +4056,11 @@ class Job:
                     print(f"return hint: {ex!r}", flush=True)
             self.done.set()
             self.gen.engine.release(self.slot)
+            key = self.p.get("qe_session")
+            if key:
+                x = self.gen.sessions.get(key)
+                if x is not None and x[0] == self.slot:
+                    self.gen.sessions[key] = (self.slot, self.gen.engine.slot_used(self.slot))
             if getattr(self, "client_gone", False):
                 self.gen.cancel_note(self, f"it generated ({getattr(self, 'n', 0)} tokens out)")
             # [pp-lookup] feed the corpus for STREAMING replies too: the block above leaves keep_out None when the
