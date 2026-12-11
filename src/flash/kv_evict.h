@@ -40,8 +40,10 @@ inline Rank floor_rank(Rank r, bool finished, double tmin) {
     if (tmin > 0 && finished) r.back = 1e299;
     return r;
 }
-inline bool floor_allows(double tmin, bool has_conv, bool finished, bool never_active, double idle_s) {
-    if (tmin <= 0 || !has_conv || finished || never_active) return true;
+inline bool is_own(unsigned long long cur, unsigned long long conv) { return cur != 0 && cur == conv; }
+inline bool own_by_prefix(int matched, int first_user_end) { return first_user_end > 0 && matched > first_user_end; }
+inline bool floor_allows(double tmin, bool has_conv, bool finished, bool never_active, double idle_s, bool own = false) {
+    if (tmin <= 0 || !has_conv || finished || never_active || own) return true;
     return idle_s >= tmin;
 }
 struct VCand {
@@ -50,6 +52,7 @@ struct VCand {
     bool has_conv = false;
     bool finished = false;
     bool never_active = false;
+    bool own = false;
     double idle_s = 0;
     Rank rank;
 };
@@ -58,7 +61,7 @@ inline int pick_victim(const std::vector<VCand>& c, double tmin, bool* blocked =
     Rank vr;
     for (size_t i = 0; i < c.size(); i++) {
         if (c[i].skip) continue;
-        if (!floor_allows(tmin, c[i].has_conv, c[i].finished, c[i].never_active, c[i].idle_s)) {
+        if (!floor_allows(tmin, c[i].has_conv, c[i].finished, c[i].never_active, c[i].idle_s, c[i].own)) {
             if (blocked) *blocked = true;
             continue;
         }

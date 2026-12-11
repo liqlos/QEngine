@@ -6,6 +6,7 @@ OPTIONAL group is used when all its functions exist and falls back to single-seq
 otherwise (contract: server/qe_capi.h)."""
 import contextlib
 import ctypes
+import hashlib
 import json
 import os
 import re
@@ -70,6 +71,7 @@ SIGS = {
     "qe_probe_cached": (c_int, [c_void_p, P_int, c_int]),
     "qe_set_prio": (None, [c_void_p, c_int, c_int]),
     "qe_set_return": (None, [c_void_p, c_int, c_double]),
+    "qe_set_session": (None, [c_void_p, c_u64, c_int]),
     "qe_num_pinned": (c_int, [c_void_p]),
     "qe_archive_more": (c_int, [c_void_p, c_i64]),
     "qe_persist": (None, [c_void_p]),
@@ -687,6 +689,16 @@ class Engine(SteeringMixin):  # + steer_info / set_steering / capture (server/st
     def set_return(self, slot, seconds):
         if "qe_set_return" in self.fns:
             self.lib.qe_set_return(self.h, int(slot), float(seconds))
+
+    @staticmethod
+    def session_hash(key):
+        if not key:
+            return 0
+        return int.from_bytes(hashlib.blake2b(str(key).encode("utf-8", "replace"), digest_size=8).digest(), "little") or 1
+
+    def set_session(self, key, own_min=0):
+        if "qe_set_session" in self.fns:
+            self.lib.qe_set_session(self.h, self.session_hash(key), int(own_min))
 
     def mark_finished(self, slot, used):
         """The conversation in `slot` is over (its owner told the server): the engine may evict it before its idle floor.

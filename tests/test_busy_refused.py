@@ -87,9 +87,14 @@ assert r.status_code == 503 and r.json()["error"]["code"] == "engine_no_room" an
 calls = []
 gen.engine.mark_finished = lambda slot, used: calls.append((slot, used)) or True
 gen.engine.slot_used = lambda slot: 7
+sess = []
+gen.engine.set_session = lambda key, own_min=0: sess.append((key, own_min))
 r = c.post("/v1/chat/completions", json=oai, headers={"x-qe-session": "agent-1"})
 assert r.status_code == 200 and "Fine" in r.text, r.text[:300]
 assert gen.sessions.get("agent-1") == (0, 7), dict(gen.sessions)
+assert sess and sess[-1][0] == "agent-1" and sess[-1][1] > 0, sess
+assert engine.Engine.session_hash("agent-1") == engine.Engine.session_hash("agent-1") != engine.Engine.session_hash("agent-2")
+assert engine.Engine.session_hash(None) == 0 and engine.Engine.session_hash("agent-1") != 0
 r = c.post("/v1/qe/session/finish", json={"session": "nobody"})
 assert r.status_code == 200 and r.json()["marked"] is False and not calls
 r = c.post("/v1/qe/session/finish", json={})

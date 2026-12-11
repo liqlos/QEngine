@@ -2331,6 +2331,15 @@ class Generator:
                 return i
         return 0
 
+    def first_user_end(self, ids):
+        """Position just past the first user message (0: unknown): a prefix match that reaches beyond it is the same
+        conversation, not only a shared system prompt."""
+        start = self.system_end(ids)
+        for i in range(start, len(ids)):
+            if ids[i] == self.im_end:
+                return i + 1
+        return 0
+
     def too_long(self, ids):
         """The error message when the prompt does not fit the largest context slot (checked before a stream starts:
         Anthropic clients compact the conversation on a 400 'prompt is too long'), else None."""
@@ -3245,6 +3254,8 @@ class Job:
         self.t0 = time.time()
         g.metrics.prefill_start(self)
         e.set_steering(*p.get("steering_sel", STEER_DEFAULT))  # this request's steering (keys the cached prefixes)
+        if hasattr(e, "set_session"):
+            e.set_session(p.get("qe_session"), g.first_user_end(self.ids))
         self.slot = e.start_begin(self.ids, g.args.mtp_k, self.affinity, g.system_end(self.ids),
                                   getattr(self.ids, "mm", None))
         flag = getattr(self.cancelled, "flag", None)

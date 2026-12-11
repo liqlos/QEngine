@@ -1132,6 +1132,21 @@ static void evict_floor_cases() {
         bool blocked = false;
         EXPECT(kve::pick_victim(c, T, &blocked) == -1 && !blocked);
     }
+    {
+        std::vector<kve::VCand> c = {vc(0, 30, 1, 50), vc(1, 60, 2, 90)};
+        bool blocked = false;
+        EXPECT(kve::pick_victim(c, T, &blocked) == -1 && blocked);
+        c[0].own = true;
+        EXPECT(kve::pick_victim(c, T) == 0);
+        c[1].own = true;
+        EXPECT(kve::pick_victim(c, T) == 1);
+        c[0].own = c[1].own = false;
+        c[0].has_conv = c[1].has_conv = true;
+        EXPECT(kve::pick_victim(c, T) == -1);
+    }
+    EXPECT(kve::is_own(7, 7) && !kve::is_own(7, 8) && !kve::is_own(0, 0) && !kve::is_own(7, 0));
+    EXPECT(kve::floor_allows(T, true, false, false, 1, true) && !kve::floor_allows(T, true, false, false, 1, false));
+    EXPECT(kve::own_by_prefix(500, 400) && !kve::own_by_prefix(400, 400) && !kve::own_by_prefix(300, 400) && !kve::own_by_prefix(5000, 0));
     EXPECT(kve::is_finished_mark(kve::kFinishedMark) && kve::is_finished_mark(-0.5));
     EXPECT(!kve::is_finished_mark(0.0) && !kve::is_finished_mark(86400.0) && !kve::is_finished_mark(120.0));
     EXPECT(kve::floor_allows(0, true, false, false, 0));
