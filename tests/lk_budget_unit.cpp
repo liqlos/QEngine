@@ -70,6 +70,26 @@ int main() {
         EXPECT(lkb::long_pick(12, 2, 12, 16, 2) == 0);
         EXPECT(lkb::long_pick(40, 30, 0, 16, 2) == 0);
         EXPECT(lkb::long_pick(40, 30, 12, 2, 2) == 0);
+        EXPECT(lkb::live_rows(12, 2, 32, 5, -1, 1000, 4) == 13);
+        EXPECT(lkb::live_rows(2, 2, 32, 5, -1, 1000, 4) == 0);
+        EXPECT(lkb::live_rows(0, 2, 32, 5, -1, 1000, 4) == 0);
+        EXPECT(lkb::live_rows(12, 2, 32, 8, -1, 1000, 4) == 9);
+        EXPECT(lkb::live_rows(16, 2, 32, 5, -1, 1000, 4) == 17);
+        EXPECT(lkb::live_rows(16, 2, 32, 5, 5, 1000, 4) == 5);
+        EXPECT(lkb::live_rows(16, 2, 32, 5, 2, 1000, 4) == 0);
+        EXPECT(lkb::live_rows(16, 2, 32, 5, -1, 5, 4) == 5);
+        EXPECT(lkb::live_rows(16, 2, 32, 5, -1, -3, 4) == 0);
+        EXPECT(lkb::live_rows(16, 2, 32, 5, -1, 1000, 1) == 17);
+        for (int nrun = 1; nrun <= 8; nrun++)
+            for (int blk = 0; blk <= 32; blk++) {
+                const int r = lkb::live_rows(blk, 2, 32, nrun, -1, 1000, 4);
+                const int cp = lkb::cap(32, nrun, 2);
+                int L = blk;
+                if (L > cp) L = cp;
+                L = lkb::draft_rows(L, 2, 1 << 30, 1000, 0, 4);
+                const int expect = (blk > 2 && L > 2) ? 1 + std::max(2, L) : 0;
+                EXPECT(r == expect);
+            }
     }
     if (fails) return 1;
     printf("lk_budget_unit: ok\n");

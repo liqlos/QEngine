@@ -1230,11 +1230,8 @@ void PpEngine::bg_task(int s, int gi) {
                 static const int lq = std::max(1, env_int("FLASH_BLK_Q", 4));
                 int nrun = 0;
                 for (int gj = 0; gj <= N; gj++) nrun += (int)bg_[gj].mem.size();
-                const int cap = lkb::cap(MAXM, std::max(1, nrun), bk_);
                 const int rem_after = b.rem >= 0 ? std::max(0, b.rem - c) : -1;
-                const int room = std::min(rem_after > 0 ? rem_after - 1 : INT_MAX, b.room - b.pos - c - 2);
-                const int L = blks[i] > bk_ ? lkb::draft_rows(std::min(blks[i], cap), bk_, INT_MAX, room, 0, lq) : 0;
-                b.rows = L > bk_ ? 1 + L : 0;
+                b.rows = lkb::live_rows(blks[i], bk_, MAXM, std::max(1, nrun), rem_after, b.room - b.pos - c - 2, lq);
             }
             b.pos += c;
             b.inflight = false;
