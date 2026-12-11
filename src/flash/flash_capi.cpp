@@ -11,6 +11,7 @@
 #include "../drv_gate.h"
 #include "ngram_ahead.h"
 #include "../pool_order.h"
+#include "../lk_budget.h"
 #include "../slot_policy.h"
 #include "../kernels/watchdog.cuh"
 #include <optional>
@@ -7457,7 +7458,7 @@ static int spec_step_impl(void* p, int* out) {
 // per call instead of once per step. A slot stops early at an end token, its limit (qe_set_limit), a stop risk
 // (qe_set_no_ahead: one step, the last is undoable as in TP), 64 tokens, or when its region has no room for more rows.
 // [pp-lookup] defined below (the TP batched path uses them); declared here for the pipeline's batched step
-static int brows(FE* e, const Slot& q, int kb, int& lim);
+static int brows(FE* e, const Slot& q, int kb, int& lim, int nrun);
 static void brows_fit(std::vector<int>& rows, std::vector<int>& lims, int kb);
 
 // [pp-lookup] counters for the lookup path: what the policy and the A/B will be judged by. Cheap increments only;
@@ -7581,7 +7582,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
                 g_lkst.uploads++;
                 g_lkst.upload_bytes += (unsigned long long)h.size() * sizeof(int) * (unsigned long long)e->ng;
             }
-            for (int j = 0; j < nr; j++) rows[j] = brows(e, e->sl[run[j]], kb, lims[j]);
+            for (int j = 0; j < nr; j++) rows[j] = brows(e, e->sl[run[j]], kb, lims[j], nr);
             brows_fit(rows, lims, kb);  // (rows <= MAXM in all, the limits cut with them)
         }
         for (int j = 0; j < nr; j++) {
@@ -7687,7 +7688,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             static const bool lklog = env_int("FLASH_PP_LK_LOG", 0) != 0;
             if (lklog) fprintf(stderr, "[pp-lookup] slot %d: history uploaded, %zu tokens\n", s, h.size());
         }
-        for (int j = 0; j < nr; j++) rows[j] = brows(e, e->sl[run[j]], kb, lims[j]);
+        for (int j = 0; j < nr; j++) rows[j] = brows(e, e->sl[run[j]], kb, lims[j], nr);
         brows_fit(rows, lims, kb);
     }
     e->ppb->srv_decode(run, bases, lims, kb, R, cont, nullptr, &bad, pplk ? &rows : nullptr, pplk ? &lkm : nullptr);
@@ -7846,7 +7847,7 @@ static bool bapply(FE* e, const int* grun, const int* glim, const int* gidx, int
 // [q35-lookup] rows of a slot's next batched segment: 1 + kb, or 1 + its long lookup drafts (FLASH_BLK_HI > 0) while the
 // devices' batched history is current; lim: its accept limit
 static void fcap(FE* e, const Slot& q, int& lim);
-static int brows(FE* e, const Slot& q, int kb, int& lim) {
+static int brows(FE* e, const Slot& q, int kb, int& lim, int nrun) {
     lim = q.remain > 0 ? std::min(kb, q.remain - 1) : kb;
     if (!q.fz.empty()) {  // [forced-batch] a forced segment: as many forced tokens as a constrained step verifies (k + 1, at most 8)
         // (review L3: 7 rows whatever k is tried; QFN k = 3, club N=8: round 3 TTFT 533 -> 806..839 ms, agg 870 -> 674..681
@@ -7867,8 +7868,7 @@ static int brows(FE* e, const Slot& q, int kb, int& lim) {
     // walks past it trips a CHECK in PpEngine::srv_decode instead of degrading gracefully. Cap the drafts of this
     // segment by what is left after every other slot's k + 1 rows.
     {
-        const int nseg = std::max(1, (int)e->sl.size());
-        const int cap = std::max(kb, MAXM / nseg - 1);
+        const int cap = lkb::cap(MAXM, nrun, kb);
         if (L > cap) L = cap;
     }
     if (l0 > 0) L = std::min(L, q.blk_full ? std::max(l0, 2 * q.blk_last) : l0);
@@ -7883,18 +7883,7 @@ static int brows(FE* e, const Slot& q, int kb, int& lim) {
     return 1 + std::max(kb, L);
 }
 // the rows of all segments within MAXM: the longest lookup segments shrink first (down to kb + 1)
-static void brows_fit(std::vector<int>& rows, std::vector<int>& lims, int kb) {
-    int m = 0;
-    for (int r : rows) m += r;
-    while (m > MAXM) {
-        const size_t j = std::max_element(rows.begin(), rows.end()) - rows.begin();
-        if (rows[j] <= kb + 1) break;
-        const int cut = std::min(rows[j] - (kb + 1), m - MAXM);
-        rows[j] -= cut;
-        lims[j] = std::min(lims[j], rows[j] - 1);
-        m -= cut;
-    }
-}
+static void brows_fit(std::vector<int>& rows, std::vector<int>& lims, int kb) { lkb::fit(rows, lims, kb, MAXM); }
 // [qfn-bdec4-ahead] after a batched step of every listed slot in one launch: queue the next one now, so the GPU runs it
 // while the caller handles these tokens (the c=1 lookahead of spec_step_impl for batched steps). Not after an end token,
 // at a reply's limit, when a stop string may begin in this step (qe_set_no_ahead; [q4-stop-ahead]: a slot with stop
@@ -7920,7 +7909,7 @@ static void bahead(FE* e, const int* slots, int n, int kb, const int* out, const
         if (q.want_drafts && (q.dr_h != (int)q.hist.size() || q.dr_p != q.pending || !q.fz.empty())) return;
         for (int t = 0; t < cnt[i]; t++) if (out[i * 64 + t] == EOS || out[i * 64 + t] == EOS + 2) return;
         if (e->W[0]->batch_lookup() && q.bhist != (int)q.hist.size() + 1) return;
-        rows[i] = brows(e, q, kb, lims[i]);
+        rows[i] = brows(e, q, kb, lims[i], n);
         if (rows[i] > kb + 1 && !e->fits_now(slots[i], (int)q.hist.size() + rows[i] + 1)) {  // (review L2: k + 1 rows instead)
             rows[i] = kb + 1;
             lims[i] = q.remain > 0 ? std::min(kb, q.remain - 1) : kb;
@@ -8075,7 +8064,7 @@ void qe_step_batch(void* p, const int* slots, int n, int* out, int* cnt) {
         // [q35-lookup] a long lookup segment's rows only where its region already holds them (nothing grows, moves or
         // is evicted for drafts; else k + 1 rows)
         int lim0;
-        const int r0 = brows(e, q, kb, lim0);
+        const int r0 = brows(e, q, kb, lim0, n);
         if (r0 > kb + 1 && !e->fits_now(slots[i], hn + r0 + 1)) q.blk = 0;
         const int need = hn + (q.blk || !q.fz.empty() ? r0 : kb + 1) + 1;
         if (need > e->ctx || !e->room_or_pause(slots[i], need, std::vector<int>(slots, slots + n))) {
@@ -8093,7 +8082,7 @@ void qe_step_batch(void* p, const int* slots, int n, int* out, int* cnt) {
         if ((q.con && !conb(q)) || q.pending < 0 || q.paused || cnt[i]) continue;
         run.push_back(slots[i]);
         int lim;
-        rows.push_back(brows(e, q, kb, lim));
+        rows.push_back(brows(e, q, kb, lim, n));
         lims.push_back(lim);
         idx.push_back(i);
     }
