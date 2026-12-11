@@ -1009,6 +1009,19 @@ void Worker::spec_state_get(const int* slots, int n, int* buf) {
 void Worker::spec_state_set(const int* slots, int n, const int* buf) {
     CUDA_CHECK(cudaSetDevice(dev_));
     sv_stash();  // (otherwise a later stash of the live state would overwrite the rows set here)
+    static const bool pin = env_int("FLASH_PP_SPECPIN", 0) != 0;
+    if (pin) {
+        const size_t need = (size_t)n * SPEC_ROW;
+        if (!spec_set_ev_) CUDA_CHECK(cudaEventCreateWithFlags(&spec_set_ev_, cudaEventDisableTiming));
+        if (spec_set_ev_live_) CUDA_CHECK(cudaEventSynchronize(spec_set_ev_));
+        if (need > spec_set_cap_) {
+            if (spec_set_h_) CUDA_CHECK(cudaFreeHost(spec_set_h_));
+            spec_set_cap_ = std::max(need, (size_t)slots_.size() * SPEC_ROW);
+            CUDA_CHECK(cudaHostAlloc((void**)&spec_set_h_, spec_set_cap_ * 4, cudaHostAllocDefault));
+        }
+        memcpy(spec_set_h_, buf, need * 4);
+        buf = spec_set_h_;
+    }
     for (int i = 0; i < n; i++) {
         const int s = slots[i];
         const int* r = buf + (size_t)i * SPEC_ROW;
@@ -1018,6 +1031,11 @@ void Worker::spec_state_set(const int* slots, int n, const int* buf) {
         svpos_[s] = r[MAXM + 5];
         set_slot_prev_m(s, r[MAXM + 6]);
         if (dfl_) dfl_svk_.erase(s);  // ([q35-dfl-rev L5] count unknown: the MTP k)
+    }
+    if (pin) {
+        CUDA_CHECK(cudaEventRecord(spec_set_ev_, st_));
+        spec_set_ev_live_ = true;
+        return;
     }
     CUDA_CHECK(cudaStreamSynchronize(st_));  // (pageable sources: the copies are done before buf is reused)
 }
