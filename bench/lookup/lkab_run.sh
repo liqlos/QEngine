@@ -38,6 +38,6 @@ done
 echo "[lk] $ARM ready=$ready start_s=$(( $(date +%s) - t0 ))"
 [ "$ready" = 1 ] || { docker logs "$NAME" > "$OUT/engine.log" 2>&1; exit 1; }
 if [ "${HOLD:-0}" != 0 ]; then sleep "$HOLD"; exit 0; fi
-python3 "$HERE/lkab.py" --base http://127.0.0.1:$PORT --prompts "$PROMPTS" --rounds "$ROUNDS" --max-tokens "$MAXTOK" --out "$OUT/ab.json" | tee "$OUT/ab.txt"
+python3 "$HERE/lkab.py" --base http://127.0.0.1:$PORT --prompts "$PROMPTS" --conc "${CONC:-8}" --rounds "$ROUNDS" --max-tokens "$MAXTOK" --out "$OUT/ab.json" | tee "$OUT/ab.txt"
 docker logs "$NAME" > "$OUT/engine.log" 2>&1
 grep -a "corpus-file\] loaded" "$OUT/engine.log" | head -2

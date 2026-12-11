@@ -55,7 +55,17 @@ def one(msgs, mt, res, i):
               "cached": int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)}
 
 
+def primed(p):
+    m = [dict(x) for x in p["messages"]]
+    m[-1]["content"] = m[-1]["content"] + " "
+    return {"messages": m}
+
+
 def wave(prompts, mt):
+    pres = [None] * len(prompts)
+    th = [threading.Thread(target=one, args=(primed(p)["messages"], 1, pres, i)) for i, p in enumerate(prompts)]
+    [t.start() for t in th]
+    [t.join() for t in th]
     res = [None] * len(prompts)
     th = [threading.Thread(target=one, args=(p["messages"], mt, res, i)) for i, p in enumerate(prompts)]
     t0 = time.time()

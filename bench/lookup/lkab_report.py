@@ -19,7 +19,7 @@ def parse(path):
         if m and last:
             a, m1, m2, l1, l2, s = map(int, m.groups())
             last.update(acc=a, steps=s, la=l1, ld=l2)
-            if last["n"] > 8 and last["gen"] >= 100:
+            if last["n"] > 16 and last["gen"] >= 100:
                 out.setdefault(last["p"], []).append(last)
             last = None
     return out
@@ -49,17 +49,31 @@ for nm in arms:
 for k, v in groups.items():
     tps, rate, g = agg(v)
     print("%-10s n=%d requests=%d tokens=%d tok/step=%.3f decode tok/s=%.1f" % (k, len(v), sum(len(x) for nm in v for x in arms[nm].values()), g, tps, rate))
-ks = sorted(groups)
-if len(ks) >= 2:
-    a, b = ks[0], ks[1]
-    common = set.intersection(*[set(p for nm in groups[k] for p in arms[nm]) for k in ks])
-    ratios = []
-    tps_r = []
+def lkstats(nms):
+    rs = []
+    ls = []
+    for nm in nms:
+        for l in open(os.path.join(root, nm, "engine.log"), errors="replace"):
+            m = re.search(r"lookup_share=([\d.]+).*rows/step=([\d.]+)", l)
+            if m:
+                ls.append(float(m.group(1))); rs.append(float(m.group(2)))
+    return (statistics.mean(rs), statistics.mean(ls), len(rs)) if rs else (float("nan"), float("nan"), 0)
+
+
+gm = lambda x: math.exp(sum(math.log(y) for y in x) / len(x))
+base = "abx" if "abx" in groups else sorted(groups)[0]
+for k in sorted(groups):
+    rows, share, nl = lkstats(groups[k])
+    print("%-10s lkstats rows/step=%.2f lookup_share=%.3f (%d lines)" % (k, rows, share, nl))
+    if k == base:
+        continue
+    common = set(p for nm in groups[k] for p in arms[nm]) & set(p for nm in groups[base] for p in arms[nm])
+    tr, rr = [], []
     for p in common:
-        def per(k):
-            rs = [r for nm in groups[k] for r in arms[nm].get(p, [])]
-            return (sum(r["acc"] + r["steps"] for r in rs) / sum(r["steps"] for r in rs), sum(r["gen"] for r in rs) / sum(r["gen"] / r["rate"] for r in rs))
-        pa, pb = per(a), per(b)
-        tps_r.append(pa[0] / pb[0]); ratios.append(pa[1] / pb[1])
-    gm = lambda x: math.exp(sum(math.log(y) for y in x) / len(x))
-    print("paired over %d prompts: %s/%s tok/step ratio gm=%.3f, decode tok/s ratio gm=%.3f median=%.3f" % (len(common), a, b, gm(tps_r), gm(ratios), statistics.median(ratios)))
+        def per(g):
+            xs = [x for nm in groups[g] for x in arms[nm].get(p, [])]
+            return (sum(x["acc"] + x["steps"] for x in xs) / sum(x["steps"] for x in xs), sum(x["gen"] for x in xs) / sum(x["gen"] / x["rate"] for x in xs))
+        a, b = per(k), per(base)
+        tr.append(a[0] / b[0]); rr.append(a[1] / b[1])
+    if common:
+        print("  vs %s over %d prompts: tok/step x%.3f, decode tok/s x%.3f (median x%.3f)" % (base, len(common), gm(tr), gm(rr), statistics.median(rr)))
