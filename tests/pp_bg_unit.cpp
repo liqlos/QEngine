@@ -107,6 +107,25 @@ int main() {
                 if (!live) EXPECT(currows == k + 1);
                 EXPECT(currows <= maxm);
             }
+    for (int live = 0; live <= 1; live++) {
+        const int ahead = 4, hostrows = 13;
+        long longsteps = 0, steps = 0;
+        Slot b;
+        for (int call = 0; call < 50; call++) {
+            b.rows = hostrows; b.lim = hostrows - 1; b.rem = -1; b.room = 1000000;
+            b.toks.clear(); b.steps.clear();
+            for (int st = 0; st < ahead; st++) {
+                const int currows = std::max(std::min(b.rows > 0 ? b.rows : k + 1, std::min(maxp, b.lim + 1)), k + 1);
+                steps++;
+                if (currows > k + 1) longsteps++;
+                b.toks.push_back(1); b.steps.push_back(3);
+                lkb::bg_after_step(b, 3, 16, false, false, k, maxm, maxp, 3, q, live != 0, stops, parks);
+            }
+        }
+        if (live) EXPECT(longsteps == steps);
+        else EXPECT(longsteps * ahead == steps);
+        printf("rows-live=%d: long-row steps %ld of %ld\n", live, longsteps, steps);
+    }
     if (fails) return 1;
     printf("pp_bg_unit: ok\n");
     return 0;
