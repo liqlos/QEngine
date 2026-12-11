@@ -1226,38 +1226,16 @@ void PpEngine::bg_task(int s, int gi) {
             b.lims.push_back(g.curlim[i]);
             b.blks.push_back(blks[i]);
             static const bool rows_live = env_int("FLASH_PP_ROWSLIVE", 0) != 0;
-            if (rows_live) {
-                static const int lq = std::max(1, env_int("FLASH_BLK_Q", 4));
-                int nrun = 0;
+            static const int lq = std::max(1, env_int("FLASH_BLK_Q", 4));
+            int nrun = 0;
+            if (rows_live)
                 for (int gj = 0; gj <= N; gj++) nrun += (int)bg_[gj].mem.size();
-                lkb::LiveSlot ls{b.rem, b.room, b.pos, b.rows};
-                lkb::live_step(ls, blks[i], c, bk_, MAXM, nrun, lq);
-                b.rows = ls.rows;
-            }
-            b.pos += c;
-            b.inflight = false;
             const unsigned rmask = (g.curlim[i] + 1 >= 32 ? ~0u : ((1u << (g.curlim[i] + 1)) - 1));
             const bool bad = off < 32 && (nf & (rmask << off));
             off += g.currows[i];
-            // the next step's rows: at most what the caller asked for (its lookup drafts), at least k + 1
-            const int nr = std::max(rps, std::min(b.rows > 0 ? b.rows : rps, MAXP));
             bool eos = false;
             for (int j = 0; j < c; j++) eos |= t[j] == EOS || t[j] == EOS + 2;
-            if (b.rem >= 0) b.rem = std::max(0, b.rem - c);
-            b.lim = b.rem > 0 ? std::min(k, b.rem - 1) : k;
-            if (rows_live && b.rows > 0) b.lim = std::min(b.rows - 1, b.rem > 0 ? b.rem - 1 : INT_MAX);
-            if (bad || eos || b.rem == 0) {
-                b.stop = true;
-                b.bad |= bad;
-                bst_.stops++;
-            } else if (b.pos + nr + 2 > b.room) {
-                b.stop = b.room_stop = true;
-                bst_.stops++;
-            }
-            if ((int)b.steps.size() >= b.ahead || (int)b.toks.size() + nr > 64) {
-                b.park = true;
-                bst_.parks++;
-            }
+            lkb::bg_after_step(b, c, blks[i], bad, eos, k, MAXM, MAXP, nrun, lq, rows_live, bst_.stops, bst_.parks);
         }
         bcv_.notify_all();
     }
