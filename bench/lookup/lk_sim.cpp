@@ -52,7 +52,7 @@ static void collect(const vector<int>& a, const Chain& ch, const int* q, long n,
     while(j!=0xffffffffu && vis<cap){ if((long)j<lo) break; if((long)j<hiEx){ vis++; int s=0; while(s<32 && (long)j-s>=0 && n-1-s>=0 && a[j-s]==q[n-1-s]) s++; if(s>=minlen) out.push_back({(long)j,s,corp}); } j=ch.prev[j]; }
 }
 int main(int argc,char**argv){
-    map<string,double> P={{"mmin",8},{"cmin",8},{"k",2},{"hi",12},{"lmax",8},{"corpus",1},{"hist",1},{"scan",8388608},{"cost",0.016},{"p1",0.25},{"p2",0.55},{"test",6000},{"step",2},{"cap",20000},{"maxlen",32},{"ctxcap",120000},{"grow",1},{"hmin_hi",0},{"dump",0},{"oracle",0},{"ctxfeed",0},{"cons",0},{"thr",0.5},{"gate",1.0},{"dmax",16},{"wpow",1},{"ncand",3000},{"nrun",1},{"q",1},{"adapt",0},{"chain",0},{"dir",0},{"p3",0.5}};
+    map<string,double> P={{"mmin",8},{"cmin",8},{"k",2},{"hi",12},{"lmax",8},{"corpus",1},{"hist",1},{"scan",8388608},{"cost",0.016},{"p1",0.25},{"p2",0.55},{"test",6000},{"step",2},{"cap",20000},{"maxlen",32},{"ctxcap",120000},{"grow",1},{"hmin_hi",0},{"dump",0},{"oracle",0},{"ctxfeed",0},{"cons",0},{"thr",0.5},{"gate",1.0},{"dmax",16},{"wpow",1},{"ncand",3000},{"nrun",1},{"q",1},{"adapt",0},{"chain",0},{"dir",0},{"p3",0.5},{"gmode",0},{"alpha",0.5},{"gmin",0},{"eta",0.5},{"tau",0.9},{"delta",0},{"a0",1.0}};
     for(int i=1;i<argc;i++){ string s=argv[i]; auto e=s.find('='); P[s.substr(0,e)]=atof(s.substr(e+1).c_str()); }
     string D=getenv("LK_DIR")?getenv("LK_DIR"):"."; ifstream f(D+"/recs.tsv"); int ns; f>>ns; vector<long> soff(ns); for(auto&x:soff) f>>x;
     struct R{long tm; int s; long cl; long rl; long ro;}; vector<R> rs; { long tm,cl,rl,ro; int s; while(f>>tm>>s>>cl>>rl>>ro) rs.push_back({tm,s,cl,rl,ro}); }
@@ -77,7 +77,7 @@ int main(int argc,char**argv){
             long clen=corp.size(); long lo=max(0L,clen-(long)P["scan"]);
             const int* y=&rep[q.ro];
             long t=1; H.push_back(y[0]); hch.addOne(H,H.size()-1);
-            int prevL=0; bool prevFull=false; double rtime=0,rtok=0; int skipLong=0;
+            double alpha=P["a0"]; int prevL=0; bool prevFull=false; double rtime=0,rtok=0; int skipLong=0;
             while(t<q.rl){
                 long n=H.size();
                 Match mh,mc; if(P["hist"]) mh= P["oracle"]? findOracle(H,hch,H.data(),n,0,n-1,(int)P["cap"],mmin,y+t,q.rl-t) : find(H,hch,H.data(),n,0,n-1,(int)P["cap"],maxlen);
@@ -100,7 +100,7 @@ int main(int argc,char**argv){
                     if(!cdraft.empty()&&E>=P["gate"]){ len=99; }
                     else cdraft.clear();
                 }
-                if(!usecons&&P["corpus"]&&mc.len>len&&mc.len>=cmin){ len=mc.len;j=mc.j;src=&corp;fromc=true; }
+                if(!usecons&&P["corpus"]&&mc.len>len+(int)P["delta"]&&mc.len>=cmin){ len=mc.len;j=mc.j;src=&corp;fromc=true; }
                 if(usecons&&cdraft.empty()) len=0;
                 int d=0;
                 if(usecons? !cdraft.empty() : (len>=mmin&&len>=4&&j>=0)){
@@ -110,7 +110,8 @@ int main(int argc,char**argv){
                     if(lng){ want=prevFull&&prevL>0?min(LMAX,max(K,2*prevL)):K; }
                     d=min(want,avail);
                     if(usecons) d=cdraft.size();
-                    if(P["grow"]==0&&lng){ int blk=lkb::long_pick(len,avail,HI,LMAX,K); d= blk>K ? lkb::draft_rows(blk,K,lkb::cap(32,(int)P["nrun"],K),INT_MAX,0,(int)P["q"]) : min(K,avail); }
+                    if(P["grow"]==0&&P["gmode"]>0&&len>=(int)P["gmin"]&&len>=mmin){ double al=P["gmode"]>=2?alpha:P["alpha"]; int want2=(int)floor(al*len+0.5); want2=min(LMAX,max(K,want2)); int av2=min(want2,avail); int blk=av2>K?av2:0; d= blk>K ? lkb::draft_rows(blk,K,lkb::cap(32,(int)P["nrun"],K),INT_MAX,0,(int)P["q"]) : min(K,avail); }
+                else if(P["grow"]==0&&lng){ int blk=lkb::long_pick(len,avail,HI,LMAX,K); d= blk>K ? lkb::draft_rows(blk,K,lkb::cap(32,(int)P["nrun"],K),INT_MAX,0,(int)P["q"]) : min(K,avail); }
                 }
                 if(d>0){
                     int a=0; if(usecons){ while(a<d && t+a<q.rl && cdraft[a]==y[t+a]) a++; } else { while(a<d && t+a<q.rl && (*src)[j+1+a]==y[t+a]) a++; }
@@ -118,7 +119,7 @@ int main(int argc,char**argv){
                     rtime+=c; long adv=1+a; if(t+adv>q.rl) adv=q.rl-t; rtok+=adv;
                     lsteps++; loff+=d; lacc+=a; ltok+=a;
                     if(fromc){csteps++;coff+=d;cacc+=a; corp_off[min(len,39)]+=d;corp_acc[min(len,39)]+=a;corp_n[min(len,39)]++;} else {hsteps++;hoff+=d;hacc+=a;hist_off[min(len,39)]+=d;hist_acc[min(len,39)]+=a;hist_n[min(len,39)]++;}
-                    prevFull=(a==d); prevL=d; if(P["adapt"]>0&&d>K&&a*2<d) skipLong=(int)P["adapt"];
+                    prevFull=(a==d); prevL=d; if(P["gmode"]>=2){ bool miss=a<d; if(!(a==d&&d>=LMAX)) alpha=min(12.0,max(0.05,alpha+P["eta"]*(P["tau"]-(miss?1.0:0.0)))); } if(P["adapt"]>0&&d>K&&a*2<d) skipLong=(int)P["adapt"];
                     for(long i=0;i<adv;i++){ H.push_back(y[t+i]); hch.addOne(H,H.size()-1);} t+=adv;
                 } else {
                     u64 z=(u64)r*0x9E3779B97F4A7C15ull+t*0xBF58476D1CE4E5B9ull; z^=z>>31; z*=0x94D049BB133111EBull; z^=z>>29; double u=(z>>11)*(1.0/9007199254740992.0);
