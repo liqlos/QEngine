@@ -44,6 +44,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from agents import Tracker
 from return_pred import ReturnPredictor
 import corpus_store
+import outbox
 from qe_env import env_float, env_int, env_str, set_env
 import loop_guard
 from content_markers import OUT_MARK, SENT, Markers, escape_out, mark, out_marks, unmark
@@ -3075,6 +3076,7 @@ class Generator:
                 self.retry_gen += 1
                 bg_done = False
             t_dec = time.time()
+            outbox.batch_begin()
             try:
                 for j in active:
                     if j.finished:
@@ -3169,6 +3171,8 @@ class Generator:
                 for j in active:
                     j.fail(ex)
                 active = []
+            finally:
+                outbox.batch_end()
             if adm.qa:
                 qa.add(1, time.time() - t_dec)
             n_active = len(active)
@@ -4187,15 +4191,15 @@ def stream_bridge(gen, ids, params, affinity=0, req=None, keepalive=0.0):
     many seconds without an item."""
     loop = asyncio.get_running_loop()
     q = asyncio.Queue()
+    box = outbox.outbox_for(loop)
     cancel = Cancel(gen)
 
     def work():
         try:
-            st = gen.run(ids, params, lambda s: loop.call_soon_threadsafe(q.put_nowait, s),
-                         cancel, affinity)
-            loop.call_soon_threadsafe(q.put_nowait, st)
+            st = gen.run(ids, params, lambda s: box.put(q, s), cancel, affinity)
+            box.put(q, st)
         except Exception as ex:  # surface errors to the client
-            loop.call_soon_threadsafe(q.put_nowait, ex)
+            box.put(q, ex)
 
     threading.Thread(target=work, daemon=True).start()
 
@@ -4233,6 +4237,29 @@ def stream_bridge(gen, ids, params, affinity=0, req=None, keepalive=0.0):
             cancel.set()
 
     return agen()
+
+
+PREP_THREAD_BYTES = env_int("QE_PREP_THREAD_BYTES", 32768)
+_prep_pool = None
+_prep_inflight = 0
+
+
+async def in_prep(req, fn, *a, **k):
+    """Chat-template rendering and tokenization of a big request run on a worker thread, not on the event loop that streams
+    the other replies. One worker: the preparations of different requests stay in arrival order and never overlap each
+    other, as they did on the loop. While one is in flight every later one queues behind it, small or not."""
+    global _prep_pool, _prep_inflight
+    big = PREP_THREAD_BYTES > 0 and int(req.headers.get("content-length") or 0) >= PREP_THREAD_BYTES
+    if not big and _prep_inflight == 0:
+        return fn(*a, **k)
+    if _prep_pool is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _prep_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qe-prep")
+    _prep_inflight += 1
+    try:
+        return await asyncio.get_running_loop().run_in_executor(_prep_pool, functools.partial(fn, *a, **k))
+    finally:
+        _prep_inflight -= 1
 
 
 def bad_input(ex):
@@ -4964,8 +4991,8 @@ def build_app(gen: Generator, args):
                                            "param": "steering"}}, status_code=400)
         t_pr0 = time.time()
         try:
-            ids, aff = gen.prompt(openai_messages(body["messages"]), tools, kw, body.get("metadata"), track=True,
-                                  guard_on=body.get("loop_guard") is not False, guard_think=grammar is None)
+            ids, aff = await in_prep(req, gen.prompt, openai_messages(body["messages"]), tools, kw, body.get("metadata"),
+                                     track=True, guard_on=body.get("loop_guard") is not False, guard_think=grammar is None)
         except InputError as ex:
             return JSONResponse({"error": {"message": str(ex), "type": "invalid_request_error", "param": "messages"}},
                                 status_code=400)
@@ -5150,7 +5177,7 @@ def build_app(gen: Generator, args):
             kw = gen.effort_rules.client_effort(template_kwargs(body, args.think, args.reasoning_effort,
                                                                 anthropic=True, off=gen.effort_rules.off))
             request_budget(body, kw)  # (budget 0: rendered without thinking, as the request would be)
-            ids, _ = gen.prompt(anthropic_to_messages(body), anthropic_tools(body.get("tools")), kw)
+            ids, _ = await in_prep(req, gen.prompt, anthropic_to_messages(body), anthropic_tools(body.get("tools")), kw)
         except (InputError, BudgetError) as ex:
             return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": str(ex)}},
                                 status_code=400)
@@ -5198,8 +5225,8 @@ def build_app(gen: Generator, args):
         try:
             msgs = anthropic_to_messages(body)
             prev = dict(msgs[-1]) if msgs else None  # before prompt() rewrites image parts
-            ids, aff = gen.prompt(msgs, tools, kw, body.get("metadata"), track=True,
-                                  guard_on=body.get("loop_guard") is not False, guard_think=grammar is None)
+            ids, aff = await in_prep(req, gen.prompt, msgs, tools, kw, body.get("metadata"), track=True,
+                                     guard_on=body.get("loop_guard") is not False, guard_think=grammar is None)
         except InputError as ex:
             return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": str(ex)}},
                                 status_code=400)
