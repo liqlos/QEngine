@@ -452,7 +452,7 @@ class Server:
         self.runs += 1
         env = dict(os.environ, HOME=os.path.join(self.out, "home"), QE_FAKE_SCRIPTS=os.path.join(self.out, "scripts.txt"),
                    QE_FAKE_LOG=os.path.join(self.out, "fake.log"), QE_CORPUS_FILE=os.path.join(self.out, "corpus", "replies.txt"),
-                   QE_WARMUP="0", QE_DIAG_LOG=os.path.join(self.out, "diag.log"), FLASH_CORPUS="33554432", QE_HOSTSTATS_S="20", QE_CORPUS_FLUSH_S="20",
+                   QE_WARMUP="0", QE_STRESS_AUDIT=os.path.join(self.out, "audit.jsonl"), QE_DIAG_LOG=os.path.join(self.out, "diag.log"), FLASH_CORPUS="33554432", QE_HOSTSTATS_S="20", QE_CORPUS_FLUSH_S="20",
                    QE_FAKE_SLOTS=str(self.slots), QE_FAKE_BUSY_PCT=str(self.busy_pct), PYTHONUNBUFFERED="1")
         env.update(self.env_extra)
         os.makedirs(env["HOME"], exist_ok=True)
