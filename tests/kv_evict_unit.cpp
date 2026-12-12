@@ -104,6 +104,15 @@ static void fixed_cases() {
     kve::drop_copy(d);
     EXPECT(d.kv_n == 0 && d.segs.empty() && !d.end && d.ck.empty());
     EXPECT(!kve::end_usable(d, 90));
+    {  // an end state within the match serves a prompt that agrees with the conversation up to it and not past it
+        Conv e;
+        e.hist.assign(80, 4);
+        sync_conv(e, 1 << 30, true, true);
+        EXPECT(e.end && e.end->pos == 80 && kve::end_usable(e, 80) && kve::end_usable(e, 95));
+        EXPECT(!kve::end_usable(e, 79) && !kve::end_usable(e, 0));
+        e.hist.insert(e.hist.end(), 3, 9);
+        EXPECT(kve::end_usable(e, 80));
+    }
     // rows archived past a cut are not reused when the sequence regrows with other tokens
     Conv c;
     c.hist.assign(50, 3);
@@ -156,6 +165,34 @@ static void fixed_cases() {
         EXPECT(m3.ck.size() == 3 && has_pos(m3, 50) && has_pos(m3, 9999) && has_pos(m3, 10000));
         kve::add_ck(m3, mk(10300, 7), 3);  // the next short turn
         EXPECT(m3.ck.size() == 3 && has_pos(m3, 9999) && has_pos(m3, 10300) && !has_pos(m3, 10000));
+        {  // [prod-sysdiv] a session whose system prompt differs from the others' by a few tokens: its divergence state (5, below the
+           // system end) stays through the periodic states and prompt ends of a long first turn, at the default cap 3
+            Conv s;
+            kve::add_ck(s, mk(9700, 1), 3);
+            kve::add_ck(s, mk(3000, 5), 3);
+            kve::add_ck(s, mk(8192, 3), 3);
+            kve::add_ck(s, mk(16384, 3), 3);
+            kve::add_ck(s, mk(24576, 3), 3);
+            kve::add_ck(s, mk(30000, 2), 3);
+            kve::add_ck(s, mk(30001, 7), 3);
+            EXPECT(s.ck.size() == 3 && has_pos(s, 3000) && has_pos(s, 30001));
+            for (int t = 0; t < 6; t++) {
+                kve::add_ck(s, mk(30001 + 400 * (t + 1), 7), 3);
+                kve::add_ck(s, mk(30002 + 400 * (t + 1), 4), 3);
+            }
+            EXPECT(s.ck.size() == 3 && has_pos(s, 3000));
+            Conv n;  // no system end known, a state far above the bound: the old rule, the lowest goes
+            kve::add_ck(n, mk(20000, 5), 2);
+            kve::add_ck(n, mk(28000, 3), 2);
+            kve::add_ck(n, mk(36000, 3), 2);
+            EXPECT(n.ck.size() == 2 && !has_pos(n, 20000));
+            Conv u;  // only the lowest divergence state at or below the system end is held back; periodic ones go as before
+            kve::add_ck(u, mk(9700, 1), 3);
+            kve::add_ck(u, mk(3000, 5), 3);
+            kve::add_ck(u, mk(5000, 5), 3);
+            kve::add_ck(u, mk(8192, 3), 3);
+            EXPECT(u.ck.size() == 3 && has_pos(u, 9700) && has_pos(u, 3000) && has_pos(u, 8192) && !has_pos(u, 5000));
+        }
         // a fork keeps the parent's prompt end until its own turn replaces it in the fork only
         Conv p;
         kve::add_ck(p, mk(50, 1), 6);
@@ -1219,7 +1256,7 @@ int main() {
                     int M = 0;
                     while (M < (int)t.size() && M < n && t[M] == ids[M]) M++;
                     if (c.res && M == (int)t.size() && M < n && M > L) { src = &c; st = nullptr; live = true; L = M; }
-                    if (!c.res && kve::end_usable(c, M) && M < n && M > L) { src = &c; st = c.end; live = false; L = M; }
+                    if (kve::end_usable(c, M) && c.end->pos < n && c.end->pos > L) { src = &c; st = c.end; live = false; L = c.end->pos; }
                     for (auto& s : c.ck)
                         if (kve::ck_usable(c, *s, M, c.res) && s->pos < n && s->pos > L) { src = &c; st = s; live = false; L = s->pos; }
                 }

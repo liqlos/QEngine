@@ -317,13 +317,26 @@ void add_ck(C& c, P s, int keep, int keep8 = 0) {
     while (others() > keep) {
         const void* k = last_turn_end(c);
         int drop = -1;
+        // [prod-sysdiv] the lowest divergence state (5) at or below the system end stays: agent sessions share a long
+        // system prompt that differs by a few tokens (a cwd line), no pin matches, and the divergence state recorded when the
+        // second session was prefilled is the only point the third resumes from (prod log: 25 sessions recomputed ~10K
+        // tokens each because that state was the first to go once a conversation held more than `keep` states)
+        // (the system end itself goes before a state of a later kind, so the bound outlives it: 16384 then, two periods)
+        int sys = 0;
+        for (const auto& x : v)
+            if (x->kind == 1) sys = std::max(sys, x->pos);
+        const int bound = sys > 0 ? sys : 16384;
+        const void* low = nullptr;
+        int lp = 0;
+        for (const auto& x : v)
+            if (x->kind == 5 && x->pos <= bound && (!low || x->pos < lp)) low = x.get(), lp = x->pos;
         // [q4-reuse-chain] periodic (3) and divergence (5) states as one class, the lowest position first: a long prompt
         // that diverged from a known sequence early kept its divergence state and lost every periodic one (with 2 and 7
         // that made 3), so the next prompt on its prefix (another last message) resumed at the divergence point (238K
         // conversation: 60,194 of ~238.6K tokens reused, TTFT 14.3 s instead of ~0.2 s). The divergence state also
         // serves the other branch, whose own states cover it to within a period
         for (int i = 0; i < (int)v.size() - 1; i++)
-            if (v[i].get() != k && (v[i]->kind == 3 || v[i]->kind == 5) && (drop < 0 || v[i]->pos < v[drop]->pos)) drop = i;
+            if (v[i].get() != k && v[i].get() != low && (v[i]->kind == 3 || v[i]->kind == 5) && (drop < 0 || v[i]->pos < v[drop]->pos)) drop = i;
         for (int want : {4, 2, 1}) {
             if (drop >= 0) break;
             for (int i = 0; i < (int)v.size() - 1; i++)
@@ -331,7 +344,7 @@ void add_ck(C& c, P s, int keep, int keep8 = 0) {
             if (drop >= 0) break;
         }
         for (int i = 0; drop < 0 && i < (int)v.size() - 1; i++)
-            if (v[i].get() != k && v[i]->kind != 8) drop = i;
+            if (v[i].get() != k && v[i].get() != low && v[i]->kind != 8) drop = i;
         if (drop < 0)
             for (int i = 0; drop < 0 && i < (int)v.size(); i++)
                 if (v[i]->kind != 8) drop = i;
@@ -384,10 +397,12 @@ template <class C>
 bool reachable(const C& c) {
     return !c.toks.empty() && (c.end || !c.ck.empty());
 }
-// M: tokens of the conversation that match the prompt
+// M: tokens of the conversation that match the prompt. The end state is usable when it lies within the match (pos <= M): a prompt
+// that agrees with the conversation up to the end state but not past it (the reply's last tokens re-rendered by the client, a
+// few tokens of history beyond the next prompt) still resumes there and computes only the rest, not back to an older checkpoint
 template <class C>
 bool end_usable(const C& c, int M) {
-    return c.end && M == (int)c.toks.size() && c.end->pos == M && c.kv_n >= M;
+    return c.end && c.end->pos > 0 && c.end->pos <= M && c.kv_n >= c.end->pos;
 }
 // resident: the rows below a checkpoint are in the slot's region
 template <class C, class S>
