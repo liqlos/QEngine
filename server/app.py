@@ -43,6 +43,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from agents import Tracker
 from return_pred import ReturnPredictor
+import corpus_store
 from qe_env import env_float, env_int, env_str, set_env
 import loop_guard
 from content_markers import OUT_MARK, SENT, Markers, escape_out, mark, out_marks, unmark
@@ -433,66 +434,24 @@ _corpus_buf = []
 _corpus_ready = False
 
 
-def _corpus_flush(final=False):
-    """Append the RAM buffer to <file>.cur; at a clean shutdown rotate generations.
+def _corpus_keep_tokens():
+    return int(os.environ.get("QE_CORPUS_KEEP_TOKENS", "0") or 0) or int(os.environ.get("FLASH_CORPUS", "0") or 0) or (1 << 62)
 
-    Crash safety: <file> (the last complete run) is only ever replaced by an atomic rename of a
-    verified copy, so a kill during a flush, a torn append or a full disk never damages it.
-    """
+
+def _corpus_flush(final=False):
     cp = os.environ.get("QE_CORPUS_FILE")
     if not cp:
         return
-    if _corpus_buf:
-        lines = "".join(",".join(str(t) for t in ids) + chr(10) for ids in _corpus_buf)
-        del _corpus_buf[:]
-        try:
-            with open(cp + ".cur", "a") as fh:
-                fh.write(lines)
-                fh.flush()
-                os.fsync(fh.fileno())
-        except Exception as e:
-            print("[corpus-file] flush failed: %r" % (e,), flush=True)
-            return
-    if not final or not os.path.exists(cp + ".cur"):
+    buf = list(_corpus_buf)
+    del _corpus_buf[:]
+    if not corpus_store.append_cur(cp, buf):
+        _corpus_buf[:0] = buf
         return
-    # verify the current generation: keep only whole, parseable lines (a kill mid-append or a short write)
-    good, dropped = [], 0
-    try:
-        with open(cp + ".cur", "r") as fh:
-            for ln in fh:
-                if not ln.endswith(chr(10)):
-                    dropped += 1            # a torn tail line
-                    continue
-                try:
-                    [int(x) for x in ln.strip().split(",") if x]
-                except Exception:
-                    dropped += 1
-                    continue
-                good.append(ln)
-    except FileNotFoundError:
+    if not final:
         return
-    except Exception as e:
-        print("[corpus-file] verify failed: %r" % (e,), flush=True)
-        return
-    tmp = cp + ".new"
-    try:
-        with open(tmp, "w") as fh:
-            fh.writelines(good)
-            fh.flush()
-            os.fsync(fh.fileno())
-        if os.path.exists(cp):              # the previous complete run survives as .bak
-            try:
-                os.replace(cp, cp + ".bak")
-            except Exception:
-                pass
-        os.replace(tmp, cp)                 # atomic: <file> is whole or untouched
-        try:
-            os.remove(cp + ".cur")          # its answers now live in <file>; the next run starts an empty .cur
-        except FileNotFoundError:
-            pass
-        print("[corpus-file] wrote %d answers to %s (dropped %d bad lines)" % (len(good), cp, dropped), flush=True)
-    except Exception as e:
-        print("[corpus-file] rotate failed: %r" % (e,), flush=True)
+    r = corpus_store.rotate(cp, _corpus_keep_tokens())
+    if r is not None:
+        print("[corpus-file] wrote %d answers to %s (dropped %d bad lines)" % (r[0], cp, r[1]), flush=True)
 
 
 def _corpus_writer():
@@ -516,53 +475,43 @@ def _lk_shadow_feed(job, gen, reply_ids):
         print("[lk-shadow] failed: %r" % (e,), flush=True)
 
 
-def _corpus_feed_once(job, gen):
+def _corpus_init(gen):
     global _corpus_ready
+    if _corpus_ready:
+        return
+    _corpus_ready = True
     cp = os.environ.get("QE_CORPUS_FILE")
-    if not _corpus_ready:
-        _corpus_ready = True
-        if cp:
-            total = bad = 0
-            budget = int(0.7 * int(os.environ.get("FLASH_CORPUS", "0") or 0)) or (1 << 62)
-            path = cp + ".cur" if os.path.exists(cp + ".cur") and os.path.getsize(cp + ".cur") > 0 else cp
-            parsed = []
-            try:
-                with open(path, "r") as fh:
-                    lines = fh.readlines()
-            except FileNotFoundError:
-                lines = []
-            except Exception as e:
-                print("[corpus-file] read failed %s: %r" % (path, e), flush=True)
-                lines = []
-            used = 0
-            for ln in reversed(lines):
-                try:
-                    ids = [int(x) for x in ln.strip().split(",") if x]
-                except Exception:
-                    bad += 1
-                    continue
-                if not ids:
-                    continue
-                if used + len(ids) + 1 > budget:
-                    break
-                used += len(ids) + 1
-                parsed.append(ids)
-            for ids in reversed(parsed):
-                gen.engine.add_corpus(ids)
-                total += 1
-            print("[corpus-file] loaded %d answers (%d bad lines)" % (total, bad), flush=True)
-            threading.Thread(target=_corpus_writer, daemon=True).start()
-            atexit.register(lambda: _corpus_flush(True))
+    if not cp:
+        return
+    budget = int(0.7 * int(os.environ.get("FLASH_CORPUS", "0") or 0)) or (1 << 62)
+    total = 0
+    for ids in corpus_store.load_newest(cp, budget):
+        gen.engine.add_corpus(ids)
+        total += 1
+    print("[corpus-file] loaded %d answers" % total, flush=True)
+    threading.Thread(target=_corpus_writer, daemon=True).start()
+    atexit.register(lambda: _corpus_flush(True))
+
+
+def _corpus_add(job, gen, ids):
+    if getattr(job, "_corpus_fed", False) or not ids or getattr(job.ids, "mm", None):
+        return
+    job._corpus_fed = True
+    _lk_shadow_feed(job, gen, ids)
+    gen.engine.add_corpus(ids)
+    if os.environ.get("QE_CORPUS_FILE"):
+        _corpus_buf.append(list(ids))
+
+
+def _corpus_feed_once(job, gen):
+    _corpus_init(gen)
+    if getattr(job, "_corpus_fed", False):
+        return
     txt = getattr(job, "text_all", "") or ""
     if not txt or getattr(job.ids, "mm", None):
         return
     try:
-        ids = list(gen.tok.encode(txt, add_special_tokens=False).ids)
-        if ids:
-            _lk_shadow_feed(job, gen, ids)
-            gen.engine.add_corpus(ids)
-            if cp:
-                _corpus_buf.append(ids)   # RAM only
+        _corpus_add(job, gen, list(gen.tok.encode(txt, add_special_tokens=False).ids))
     except Exception as e:
         print("[corpus-feed] failed: %r" % (e,), flush=True)
 
@@ -1651,6 +1600,10 @@ class Generator:
                                  lib_path=getattr(args, "engine_lib", None) or None,
                                  vocab=prof.vocab_size)
         self.dstats = engine_stats.DraftStats(self.engine)  # per-slot draft counters (qe_draft_stats)
+        try:
+            _corpus_init(self)
+        except Exception as e:
+            print("[corpus-file] init failed: %r" % (e,), flush=True)
         asked = args.max_ctx  # review rel8 L5: the DSV4 default served at its static value is no "lowered" request
         if getattr(args, "max_ctx_model", False):  # [ink-ctx-cap] review L1: the model's limit, not a request
             asked = min(asked, self.engine.max_t)
@@ -4078,13 +4031,11 @@ class Job:
                 except Exception:
                     keep_out = None
             if keep_out is not None:
-                _lk_shadow_feed(self, self.gen, keep_out)
-                self.gen.engine.add_corpus(keep_out)
+                _corpus_init(self.gen)
+                _corpus_add(self, self.gen, list(keep_out))
         # [pp-lookup] the block above is skipped whenever done was already set (the streaming path sets it earlier),
         # so the corpus is fed here as well, once per reply, from the accumulated text
-        if not getattr(self, "_corpus_fed", False):
-            self._corpus_fed = True
-            _corpus_feed_once(self, self.gen)
+        _corpus_feed_once(self, self.gen)
         return True
 
     def fail(self, ex):
