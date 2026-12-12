@@ -1,5 +1,5 @@
 """CPU-only: the assistant-turn key (issue #101, [i101-turnkey]). A turn sent back with its tool-call arguments in
-another key order keys like the generated one (its generated ids are reused); a changed value, "True" vs true, or a call
+another key order keys like the generated one (its generated ids are reused); a changed value, or a call
 that does not parse keys by the text as before. python tests/test_turn_key.py"""
 import os, sys, tempfile
 os.environ["QE_DIAG_LOG"] = os.path.join(tempfile.mkdtemp(), "diag.log")
@@ -31,7 +31,12 @@ check(K(a) == K(a.replace("\n", "  \n")), "whitespace still ignored")
 check(K(a) != K(qx(("body", "Line one.\nLine two."), ("title", "Bugs"))), "xml changed value differs")
 check(K(a) != K(qx(("body", "Line one.\nLine two."), ("titel", "Bug"))), "xml changed key differs")
 check(K(a) != K(qx(("title", "Bug"), ("body", "Line one.\nLine two."), fn="create_pr")), "xml changed name differs")
-check(K(qx(("flag", "True"))) != K(qx(("flag", "true"))), "'True' (text) vs true differs")
+check(K(qx(("flag", "True"))) == K(qx(("flag", "true"))), "generated True keys like the client's true")
+check(K(qx(("flag", "False"))) == K(qx(("flag", "false"))), "generated False keys like false")
+check(K(qx(("v", "None"))) == K(qx(("v", "null"))), "generated None keys like null")
+check(K(qx(("flag", "True"))) != K(qx(("flag", "false"))), "True vs false differs")
+check(K(qx(("flag", "Truex"))) != K(qx(("flag", "truex"))), "only the bare literal is mapped")
+check(K(qx(("flag", "The True one"))) != K(qx(("flag", "The true one"))), "text containing True stays as written")
 check(K(qx(("o", '{"b": 1, "a": [2, {"d": 3, "c": 4}]}'), ("x", 1))) ==
       K(qx(("x", 1), ("o", '{"a": [2, {"c": 4, "d": 3}], "b": 1}'))), "nested object keys sorted")
 check(K(qx(("o", "[1, 2]"))) != K(qx(("o", "[2, 1]"))), "array order matters")
@@ -48,7 +53,7 @@ j3 = H + '<tool_call>\n{"name": "w", "arguments": "{\\"content\\": \\"x\\", \\"p
 check(K(j1) == K(j2), "json reorder same key")
 check(K(j1) == K(j3), "json string arguments same key")
 check(K(j1) != K(j1.replace('"x"', '"y"')), "json changed value differs")
-check(K(j1.replace('"x"', '"True"')) != K(j1.replace('"x"', "true")), "json 'True' vs true differs")
+check(K(j1.replace('"x"', '"True"')) != K(j1.replace('"x"', "true")), "json string 'True' vs bool true differs")
 
 # GLM form
 g1 = H + "<tool_call>w<arg_key>path</arg_key><arg_value>/a</arg_value><arg_key>n</arg_key><arg_value>2</arg_value></tool_call>" + E

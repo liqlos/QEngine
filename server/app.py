@@ -1127,9 +1127,17 @@ _TC_XML_P = re.compile(r"\s*<parameter=([^>\n]+)>(.*?)</parameter>", re.S)
 _TC_GLM_P = re.compile(r"\s*<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>", re.S)
 
 
+_PY_LIT = re.compile(r"(\s*)(True|False|None)(\s*)")
+_PY_LIT_JSON = {"True": "true", "False": "false", "None": "null"}
+
+
 def _canon_value(v):
     """A parameter value as rendered text: a JSON object / array with its keys sorted (the client re-serialized it),
-    anything else (strings, numbers, true / True, text that is not JSON) exactly as written"""
+    a bare Python True / False / None as the JSON literal (the model writes True, the client's tojson sends true back:
+    REPLY_CHANGED in the diag log), anything else (strings, numbers, text that is not JSON) exactly as written"""
+    m = _PY_LIT.fullmatch(v)
+    if m:
+        return m.group(1) + _PY_LIT_JSON[m.group(2)] + m.group(3)
     try:
         x = json.loads(v)
     except Exception:
