@@ -135,6 +135,16 @@ static void fixed_cases() {
         EXPECT(kve::adopt_end(f, par2, st, 80, 4));
         EXPECT(f.ck.size() == 1 && f.ck[0] == st && st->kind == 4 && par2.end == st);
         EXPECT(!kve::adopt_end(f, par2, st, 80, 4) && f.ck.size() == 1);
+        {
+            bool in_parent = false;
+            for (auto& x : par2.ck) in_parent |= x == st;
+            EXPECT(in_parent);
+            EXPECT(kve::last_turn_end(par2) == st.get() && kve::last_turn_end(f) == st.get());
+            Conv f2;
+            kve::fork_from(f2, par2, ids2.data(), 80);
+            EXPECT(f2.ck.size() == 1 && f2.ck[0] == st);
+            EXPECT(!kve::adopt_end(f2, par2, st, 80, 4) && par2.ck.size() == 1);
+        }
         Conv g;
         EXPECT(!kve::adopt_end(g, par2, st, 79, 4) && g.ck.empty());
         auto other = std::make_shared<State>(*st);

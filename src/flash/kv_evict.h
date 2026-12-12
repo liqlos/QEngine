@@ -407,13 +407,19 @@ bool end_usable(const C& c, int M, bool resident = false) {
 }
 // a fork resumed from the parent's end state (not in its ck list) keeps that state as its own turn-end checkpoint, so a later
 // branch off the fork has a restore point at the fork's resume position
+// The state is one object held by both: relabelled kind 4, so the parent lists it in its own checkpoints too (the live path
+// does the same at its next start); without that the parent's archived start, which skips a state already kind 4, never
+// kept it as a checkpoint once the fork had relabelled it
 template <class C, class P>
-bool adopt_end(C& d, const C& from, const P& st, int L, int keep, int keep8 = 0) {
+bool adopt_end(C& d, C& from, const P& st, int L, int keep, int keep8 = 0) {
     if (!st || st != from.end || st->pos != L || L <= 0) return false;
     for (const auto& x : d.ck)
         if (x == st) return false;
     st->kind = 4;
     add_ck(d, st, keep, keep8);
+    bool held = false;
+    for (const auto& x : from.ck) held |= x == st;
+    if (!held) add_ck(from, st, keep, keep8);
     return true;
 }
 // resident: the rows below a checkpoint are in the slot's region
