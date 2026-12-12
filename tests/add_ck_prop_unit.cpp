@@ -10,7 +10,7 @@ static int fails = 0;
 
 struct State { int pos = 0; int kind = 3; };
 struct Seg { int t0 = 0; };
-struct Conv { std::vector<std::shared_ptr<Seg>> segs; std::vector<std::shared_ptr<State>> ck; std::shared_ptr<State> end; int kv_n = 0; };
+struct Conv { std::vector<std::shared_ptr<Seg>> segs; std::vector<std::shared_ptr<State>> ck; std::shared_ptr<State> end; int kv_n = 0; std::vector<int> toks; };
 
 static std::shared_ptr<State> mk(int pos, int kind) {
     auto s = std::make_shared<State>();
@@ -59,6 +59,16 @@ int main() {
             kve::add_ck(c, mk(200000 + 400 * t, 4), 3);
         }
         EXPECT((int)c.ck.size() <= 3);
+        for (int on = 0; on < 2; on++) {
+            kve::sw::protect_div = on;
+            Conv o;
+            for (auto st : {mk(5000, 1), mk(3000, 5), mk(20000, 4), mk(30000, 4)}) kve::add_ck(o, st, 3);
+            int five = 0;
+            for (const auto& x : o.ck) five += x->kind == 5;
+            EXPECT((int)o.ck.size() <= 3);
+            EXPECT(five == on);
+        }
+        kve::sw::protect_div = true;
         Conv d;
         kve::add_ck(d, mk(3000, 5), 1);
         kve::add_ck(d, mk(9000, 3), 1);

@@ -1,5 +1,10 @@
+import os
 import threading
 import weakref
+
+
+ENABLED = os.environ.get("QE_OUTBOX_BATCH", "1") != "0"
+STATS = {"items": 0, "wakeups": 0, "batches": 0}
 
 
 class Outbox:
@@ -12,6 +17,7 @@ class Outbox:
 
     def put(self, q, item):
         local = _tl
+        STATS["items"] += 1
         if getattr(local, "batching", False):
             with self.lock:
                 self.items.append((q, item))
@@ -23,6 +29,7 @@ class Outbox:
                 return
             self.scheduled = True
             self.wakeups += 1
+            STATS["wakeups"] += 1
         self.loop.call_soon_threadsafe(self._drain)
 
     def kick(self):
@@ -31,6 +38,7 @@ class Outbox:
                 return
             self.scheduled = True
             self.wakeups += 1
+            STATS["wakeups"] += 1
         try:
             self.loop.call_soon_threadsafe(self._drain)
         except RuntimeError:
@@ -60,12 +68,17 @@ def outbox_for(loop):
 
 
 def batch_begin():
+    if not ENABLED:
+        return
+    STATS["batches"] += 1
     _tl.batching = True
     _tl.touched = set()
 
 
 def batch_end():
+    if not ENABLED:
+        return
     _tl.batching = False
-    touched, _tl.touched = _tl.touched, set()
+    touched, _tl.touched = getattr(_tl, "touched", set()), set()
     for ob in touched:
         ob.kick()

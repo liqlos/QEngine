@@ -11,7 +11,7 @@ for node in tree.body:
         keep.append(node)
     if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("_PY_LIT", "_PY_LIT_JSON") for t in node.targets):
         keep.append(node)
-ns = {"re": re, "json": json}
+ns = {"re": re, "json": json, "CANON_LITERALS": True}
 exec(compile(ast.Module(body=keep, type_ignores=[]), "canon", "exec"), ns)
 canon = ns["_canon_value"]
 fails = 0

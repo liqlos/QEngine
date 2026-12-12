@@ -17,6 +17,10 @@
 
 namespace kve {
 
+namespace sw {
+inline bool protect_div = true, end_within = true, end_resident = true, adopt_end = true;
+}
+
 struct Rank {
     unsigned long long used = 0;  // last use (start or release), a tick
     // the archive order (copies, FE::copy_rank). FLASH_KV=ram,
@@ -329,7 +333,7 @@ void add_ck(C& c, P s, int keep, int keep8 = 0) {
         const void* low = nullptr;
         int lp = 0;
         for (const auto& x : v)
-            if (x->kind == 5 && x->pos <= bound && (!low || x->pos < lp)) low = x.get(), lp = x->pos;
+            if (sw::protect_div && x->kind == 5 && x->pos <= bound && (!low || x->pos < lp)) low = x.get(), lp = x->pos;
         // [q4-reuse-chain] periodic (3) and divergence (5) states as one class, the lowest position first: a long prompt
         // that diverged from a known sequence early kept its divergence state and lost every periodic one (with 2 and 7
         // that made 3), so the next prompt on its prefix (another last message) resumed at the divergence point (238K
@@ -403,6 +407,8 @@ bool reachable(const C& c) {
 // resident: the rows are in the slot's region, so an archive trimmed by drop_rows (kv_n = 0) does not matter (as in ck_usable)
 template <class C>
 bool end_usable(const C& c, int M, bool resident = false) {
+    if (!sw::end_within) return c.end && (int)c.toks.size() == M && c.end->pos == M && c.kv_n >= M;
+    if (!sw::end_resident) resident = false;
     return c.end && c.end->pos > 0 && c.end->pos <= M && (resident || c.kv_n >= c.end->pos);
 }
 // a fork resumed from the parent's end state (not in its ck list) keeps that state as its own turn-end checkpoint, so a later
@@ -412,7 +418,7 @@ bool end_usable(const C& c, int M, bool resident = false) {
 // kept it as a checkpoint once the fork had relabelled it
 template <class C, class P>
 bool adopt_end(C& d, C& from, const P& st, int L, int keep, int keep8 = 0) {
-    if (!st || st != from.end || st->pos != L || L <= 0) return false;
+    if (!sw::adopt_end || !st || st != from.end || st->pos != L || L <= 0) return false;
     for (const auto& x : d.ck)
         if (x == st) return false;
     st->kind = 4;

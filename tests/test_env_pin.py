@@ -29,6 +29,7 @@ def stub(**prof):
                               im_start_user_text=G.im_start_user_text)
     s.encode = lambda t: G.encode(s, t)
     s.system_end = lambda i: G.system_end(s, i)
+    s.env_pin_at = lambda t, i: G.env_pin_at(s, t, i)
     s.env_pin = lambda t, i: G.env_pin(s, t, i)
     s.pin_end = lambda i: G.pin_end(s, i)
     return s

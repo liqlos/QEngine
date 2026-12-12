@@ -1255,6 +1255,7 @@ void PpEngine::bg_task(int s, int gi) {
             b.blks.push_back(blks[i]);
             static const bool rows_live = env_int("FLASH_PP_ROWSLIVE", 0) != 0;
             static const int lq = std::max(1, env_int("FLASH_BLK_Q", 4));
+            static const bool rows_persist = env_int("FLASH_PPB_ROWS_PERSIST", 1) != 0;
             int nrun = 0;
             if (rows_live)
                 for (int gj = 0; gj <= N; gj++) nrun += (int)bg_[gj].mem.size();
@@ -1263,7 +1264,7 @@ void PpEngine::bg_task(int s, int gi) {
             off += g.currows[i];
             bool eos = false;
             for (int j = 0; j < c; j++) eos |= t[j] == EOS || t[j] == EOS + 2;
-            lkb::bg_after_step(b, c, blks[i], bad, eos, k, MAXM, MAXP, nrun, lq, rows_live, bst_.stops, bst_.parks);
+            lkb::bg_after_step(b, c, blks[i], bad, eos, k, MAXM, MAXP, nrun, lq, rows_live, bst_.stops, bst_.parks, rows_persist);
             if (rows_live) b.live_seen = true;
         }
         bcv_.notify_all();

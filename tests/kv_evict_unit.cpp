@@ -123,6 +123,28 @@ static void fixed_cases() {
         r.end = nullptr;
         EXPECT(!kve::end_usable(r, 80, true));
     }
+    {  // the off-switches restore the earlier rules
+        Conv r;
+        r.hist.assign(80, 4);
+        sync_conv(r, 1 << 30, true, true);
+        kve::sw::end_within = false;
+        EXPECT(kve::end_usable(r, 80) && !kve::end_usable(r, 95));
+        kve::sw::end_within = true;
+        kve::drop_rows(r);
+        kve::sw::end_resident = false;
+        EXPECT(!kve::end_usable(r, 80, true));
+        kve::sw::end_resident = true;
+        EXPECT(kve::end_usable(r, 80, true));
+        Conv par3;
+        par3.hist.assign(80, 4);
+        sync_conv(par3, 1 << 30, true, true);
+        std::vector<int> ids3(80, 4);
+        Conv f3;
+        kve::fork_from(f3, par3, ids3.data(), 80);
+        kve::sw::adopt_end = false;
+        EXPECT(!kve::adopt_end(f3, par3, par3.end, 80, 4) && f3.ck.empty());
+        kve::sw::adopt_end = true;
+    }
     {  // a fork resumed from the parent's end state keeps it as a checkpoint of its own; the parent keeps its own
         Conv par2;
         par2.hist.assign(80, 4);

@@ -98,7 +98,8 @@ async def outbox_test():
 
 
 def prep_ns():
-    ns = {"asyncio": asyncio, "functools": functools, "PREP_THREAD_BYTES": 32768, "_prep_pool": None, "_prep_inflight": 0}
+    ns = {"asyncio": asyncio, "functools": functools, "PREP_THREAD_BYTES": 32768, "_prep_pool": None, "_prep_inflight": 0, "time": time,
+          "PREP_STATS": {"big": 0, "queued_small": 0, "inline": 0, "max_inflight": 0, "wait_ms": 0.0, "run_ms": 0.0}}
     exec(compile(ast.Module(body=app_nodes({"in_prep"}), type_ignores=[]), "in_prep", "exec"), ns)
     return ns
 

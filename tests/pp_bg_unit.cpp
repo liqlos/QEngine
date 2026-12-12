@@ -37,6 +37,18 @@ int main() {
     }
     {
         Slot b;
+        b.rows = 13;
+        b.toks = {1, 2, 3}; b.steps = {3};
+        lkb::bg_after_step(b, 3, 12, false, false, k, maxm, maxp, 5, q, false, stops, parks, false);
+        EXPECT(b.rows == 0);
+        Slot l;
+        l.rows = 13;
+        l.toks = {1, 2, 3}; l.steps = {3};
+        lkb::bg_after_step(l, 3, 12, false, false, k, maxm, maxp, 5, q, true, stops, parks, false);
+        EXPECT(l.rows == 13);
+    }
+    {
+        Slot b;
         b.toks = {1, 2, 3}; b.steps = {3};
         lkb::bg_after_step(b, 3, 12, false, false, k, maxm, maxp, 5, q, true, stops, parks);
         EXPECT(b.rows == 13 && !b.stop);

@@ -50,7 +50,8 @@ inline SegRows seg_rows(int want_rows, int rem, int k, int maxp) {
 }
 
 template <class S, class C>
-inline void bg_after_step(S& b, int c, int blk, bool bad, bool eos, int k, int maxm, int maxp, int nrun, int q, bool live, C& stops, C& parks) {
+inline void bg_after_step(S& b, int c, int blk, bool bad, bool eos, int k, int maxm, int maxp, int nrun, int q, bool live, C& stops, C& parks, bool persist = true) {
+    if (!persist && !live) b.rows = 0;
     if (live) {
         LiveSlot ls{b.rem, b.room, b.pos, b.rows};
         live_step(ls, blk, c, k, maxm, nrun, q);

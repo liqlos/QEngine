@@ -1100,7 +1100,7 @@ def _canon_value(v):
     """A parameter value as rendered text: a JSON object / array with its keys sorted (the client re-serialized it),
     a bare Python True / False / None as the JSON literal (the model writes True, the client's tojson sends true back:
     REPLY_CHANGED in the diag log), anything else (strings, numbers, text that is not JSON) exactly as written"""
-    m = _PY_LIT.fullmatch(v)
+    m = _PY_LIT.fullmatch(v) if CANON_LITERALS else None
     if m:
         return m.group(1) + _PY_LIT_JSON[m.group(2)] + m.group(3)
     try:
@@ -1759,7 +1759,7 @@ class Generator:
                          parallel=par_info() if par_info else {"mode": "tp"},
                          host_memory=host_mem() if host_mem else {},
                          graphs=graph_info() if graph_info else {},
-                         thinking=self.think_snapshot(), history_drops=self.drop_log.stats(),
+                         host=self.host_stats(), thinking=self.think_snapshot(), history_drops=self.drop_log.stats(),
                          steering=self.steer_stats(), version=version, build=build)
             clash = base.keys() & extra.keys()  # a shadowed metrics key breaks the dashboards (see history_drops)
             assert not clash, f"/api/stats keys shadow metrics keys: {sorted(clash)}"
@@ -1773,6 +1773,7 @@ class Generator:
             print(f"graph warm-up: {self.engine.warmup(greedy=self.sampling_defaults[True]['temperature'] <= 0):.1f}s", flush=True)
         self.engine.set_concurrent(True)
         self.cv = threading.Condition()
+        self.host_stats_log()
         self.queue = []
         self.stopping = False  # SIGTERM / SIGINT: requests end with an error event (stop_requests)
         self.ctrl = []  # (fn, done event) run by the scheduler thread when nothing is generating
@@ -1842,6 +1843,51 @@ class Generator:
         f = getattr(self.engine, "call_tokens", None)
         n = f(kind, slots) if f is not None else 0
         return HANG_S + n / HANG_PREFILL_TPS if n > 0 and HANG_S > 0 else None
+
+    def host_stats(self):
+        """Counters of the host-side changes of lk7c (docs/MASTER.md 16.17): what each switch did since the start."""
+        pi = getattr(self.engine, "par_info", None)
+        par = pi() if pi else {}
+        off = outbox.STATS
+        return {"prep": dict(PREP_STATS, thread_bytes=PREP_THREAD_BYTES, inflight=_prep_inflight),
+                "outbox": dict(off, enabled=outbox.ENABLED, items_per_wakeup=round(off["items"] / max(1, off["wakeups"]), 2)),
+                "env_pin": dict(PIN_STATS, enabled=ENV_PIN),
+                "finish_wait": {"pending": len(self.finish_wait), "enabled": FINISH_WAIT},
+                "switch_interval_s": sys.getswitchinterval(),
+                "lookup": {k: par.get(k) for k in ("lookup_steps", "lookup_picked", "lookup_offered", "lookup_accepted", "lookup_rows")},
+                "groups": {k: par.get(k) for k in ("decode_group_sizes", "decode_moves", "decode_calls", "decode_group_steps", "decode_parks", "decode_stops")}}
+
+    def host_stats_log(self):
+        period = env_int("QE_HOSTSTATS_S", 60)
+        if period <= 0:
+            return
+        prev = {}
+
+        def run():
+            nonlocal prev
+            while True:
+                time.sleep(period)
+                try:
+                    h = self.host_stats()
+                    lk, g = h["lookup"], h["groups"]
+                    cur = {"lk_steps": lk.get("lookup_steps") or 0, "lk_picked": lk.get("lookup_picked") or 0, "lk_off": lk.get("lookup_offered") or 0,
+                           "lk_acc": lk.get("lookup_accepted") or 0, "lk_rows": lk.get("lookup_rows") or 0, "moves": g.get("decode_moves") or 0,
+                           "calls": g.get("decode_calls") or 0, "pin_t": h["env_pin"]["tried"], "pin_p": h["env_pin"]["pinned"],
+                           "prep_big": h["prep"]["big"], "ob_items": h["outbox"]["items"], "ob_wake": h["outbox"]["wakeups"]}
+                    d = {k: cur[k] - prev.get(k, 0) for k in cur}
+                    if not any(d.values()):
+                        continue
+                    prev = cur
+                    print("[hoststats] %ds: steps=%d lookup_steps=%d (%.0f%%) offered=%d accepted=%d (%.0f%%) rows/step=%.2f | groups=%s moves=+%d calls=+%d | "
+                          "prep big=+%d queued=%d max_inflight=%d wait_ms=%.0f run_ms=%.0f | env_pin tried=+%d pinned=+%d | outbox items/wakeup=%.1f | finish_wait=%d" % (
+                              period, d["lk_steps"], d["lk_picked"], 100.0 * d["lk_picked"] / max(1, d["lk_steps"]), d["lk_off"], d["lk_acc"],
+                              100.0 * d["lk_acc"] / max(1, d["lk_off"]), d["lk_rows"] / max(1, d["lk_steps"]), g.get("decode_group_sizes"), d["moves"], d["calls"],
+                              d["prep_big"], h["prep"]["queued_small"], h["prep"]["max_inflight"], h["prep"]["wait_ms"], h["prep"]["run_ms"],
+                              d["pin_t"], d["pin_p"], d["ob_items"] / max(1, d["ob_wake"]), h["finish_wait"]["pending"]), flush=True)
+                except Exception as ex:
+                    print(f"[hoststats] {ex!r}", flush=True)
+
+        threading.Thread(target=run, daemon=True, name="qe-hoststats").start()
 
     def beat(self, what, limit=None):
         """Scheduler heartbeat. limit: the hang deadline until the next beat (a known long operation, e.g. the disk
@@ -2345,8 +2391,16 @@ class Generator:
         environment block (OpenCode: the agent's worktree path, written twice, differs per session and sits at the end of
         the system text), so sessions that differ only there still share a pinned prefix. 0: no marker in the system part,
         or the tokens before it do not line up with the whole prompt's (the pin stays at the first user turn)."""
-        if not isinstance(ids, Ids) or not ids.hint or any(getattr(self.profile, f, False) for f in ("is_glm", "is_dsv4", "is_gptoss", "is_inkling")):
+        if not ENV_PIN or not isinstance(ids, Ids) or not ids.hint or any(getattr(self.profile, f, False) for f in ("is_glm", "is_dsv4", "is_gptoss", "is_inkling")):
             return 0
+        PIN_STATS["tried"] += 1
+        t = self.env_pin_at(text, ids)
+        if t:
+            PIN_STATS["pinned"] += 1
+            PIN_STATS["tokens_shared"] += t
+        return t
+
+    def env_pin_at(self, text, ids):
         end = text.find(self.im_start_user_text)
         head = text if end < 0 else text[:end]
         cut = min((i for i in (head.find(m) for m in self.PIN_MARKERS) if i >= 0), default=-1)
@@ -2472,7 +2526,7 @@ class Generator:
         for slot, used in q:
             try:
                 r = self.engine.mark_finished(slot, used)
-                if r is None:
+                if r is None and FINISH_WAIT:
                     self.finish_wait.append((slot, used))
                 elif r:
                     print(f"session end: slot {slot} marked finished (evictable before its idle floor)", flush=True)
@@ -4254,6 +4308,11 @@ def stream_bridge(gen, ids, params, affinity=0, req=None, keepalive=0.0):
 
 
 PREP_THREAD_BYTES = env_int("QE_PREP_THREAD_BYTES", 32768)
+PREP_STATS = {"big": 0, "queued_small": 0, "inline": 0, "max_inflight": 0, "wait_ms": 0.0, "run_ms": 0.0}
+PIN_STATS = {"tried": 0, "pinned": 0, "tokens_shared": 0}
+ENV_PIN = env_int("QE_ENV_PIN", 1) != 0
+CANON_LITERALS = env_int("QE_CANON_LITERALS", 1) != 0
+FINISH_WAIT = env_int("QE_FINISH_WAIT", 1) != 0
 _prep_pool = None
 _prep_inflight = 0
 
@@ -4265,13 +4324,26 @@ async def in_prep(req, fn, *a, **k):
     global _prep_pool, _prep_inflight
     big = PREP_THREAD_BYTES > 0 and int(req.headers.get("content-length") or 0) >= PREP_THREAD_BYTES
     if not big and _prep_inflight == 0:
+        PREP_STATS["inline"] += 1
         return fn(*a, **k)
+    PREP_STATS["big" if big else "queued_small"] += 1
     if _prep_pool is None:
         from concurrent.futures import ThreadPoolExecutor
         _prep_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qe-prep")
     _prep_inflight += 1
     loop = asyncio.get_running_loop()
-    cf = _prep_pool.submit(functools.partial(fn, *a, **k))
+    PREP_STATS["max_inflight"] = max(PREP_STATS["max_inflight"], _prep_inflight)
+    t_sub = time.monotonic()
+
+    def timed():
+        t0 = time.monotonic()
+        PREP_STATS["wait_ms"] += (t0 - t_sub) * 1000
+        try:
+            return fn(*a, **k)
+        finally:
+            PREP_STATS["run_ms"] += (time.monotonic() - t0) * 1000
+
+    cf = _prep_pool.submit(timed)
 
     def dec():
         global _prep_inflight

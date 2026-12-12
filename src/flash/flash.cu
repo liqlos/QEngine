@@ -11708,8 +11708,9 @@ void Worker::corpus_add(const int* ids, int n) {
     CUDA_CHECK(cudaMemcpyAsync(cd_ + cpos_, v.data(), v.size() * 4, cudaMemcpyHostToDevice, st_));
     cpos_ += n + 1;
     cfill_ = std::max(cfill_, cpos_);
-    const int fill = cwrapped_ ? cpos_ : cfill_;  // the scan window ends at the newest answer, not at the physical tail of a wrapped ring
-    const int cw[2] = {fill, cwrapped_ ? cfill_ : 0};
+    static const bool circ = env_int("FLASH_LK_CORPUS_CIRC", 1) != 0;
+    const int fill = cwrapped_ && circ ? cpos_ : cfill_;  // the scan window ends at the newest answer, not at the physical tail of a wrapped ring
+    const int cw[2] = {fill, cwrapped_ && circ ? cfill_ : 0};
     CUDA_CHECK(cudaMemcpyAsync(cn_d_, cw, 8, cudaMemcpyHostToDevice, st_));
     CUDA_CHECK(cudaStreamSynchronize(st_));  // (the size words's host source is a local)
 }

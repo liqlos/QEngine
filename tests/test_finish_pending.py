@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(HERE, "..", "server", "app.py")).read()
 fn = next(m for n in ast.parse(src).body if isinstance(n, ast.ClassDef) and n.name == "Generator"
           for m in n.body if isinstance(m, ast.FunctionDef) and m.name == "drain_finish")
-ns = {}
+ns = {"FINISH_WAIT": True}
 exec(compile(ast.Module(body=[fn], type_ignores=[]), "df", "exec"), ns)
 drain = ns["drain_finish"]
 

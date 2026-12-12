@@ -5733,6 +5733,10 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
                 e->ctx = (int)pool;
             }
         }
+        kve::sw::protect_div = env_int("FLASH_CK_KEEP_DIV", 1) != 0;
+        kve::sw::end_within = env_int("FLASH_END_WITHIN", 1) != 0;
+        kve::sw::end_resident = env_int("FLASH_END_RESIDENT", 1) != 0;
+        kve::sw::adopt_end = env_int("FLASH_ADOPT_END", 1) != 0;
         if (env_set("FLASH_CKPT_KEEP")) e->ckpt_keep = std::max(1, env_int("FLASH_CKPT_KEEP", e->ckpt_keep));
         e->ckpt_tail = std::max(0, std::min(8, env_int("FLASH_CKPT_TAIL", e->ckpt_tail)));
         e->ckpt_mark = env_int("FLASH_CKPT_MARK", e->ckpt_mark);
@@ -9293,12 +9297,14 @@ int qe_par_info(void* p, char* buf, int n) {
     FE* e = (FE*)p;
     std::string j = e->par_json;
     if (e->ppb && j.size() > 1) {
-        char x[768];
+        char x[1024];
         const PpEngine::BgStats b = e->ppb->bg_stats();
         snprintf(x, sizeof x, ", \"pipeline_prompts\": %lld, \"pipeline_tokens\": %lld, \"pipeline_ms\": %.0f, \"region_waits\": %lld, "
                  "\"decode_calls\": %lld, \"decode_group_steps\": %lld, \"decode_parks\": %lld, \"decode_stops\": %lld, \"decode_joins\": %lld, "
-                 "\"decode_leaves\": %lld, \"decode_settles\": %lld, \"decode_moves\": %lld, \"decode_group_sizes\": [%d, %d, %d]}", e->ppb_jobs, e->ppb_tok, e->ppb_ms, e->ppb_waits, b.calls, b.steps, b.parks,
-                 b.stops, b.joins, b.leaves, e->ppb_settles, b.moves, b.gsz[0], b.gsz[1], b.gsz[2]);
+                 "\"decode_leaves\": %lld, \"decode_settles\": %lld, \"decode_moves\": %lld, \"decode_group_sizes\": [%d, %d, %d], "
+                 "\"lookup_steps\": %llu, \"lookup_picked\": %llu, \"lookup_offered\": %llu, \"lookup_accepted\": %llu, \"lookup_rows\": %llu}", e->ppb_jobs, e->ppb_tok, e->ppb_ms, e->ppb_waits, b.calls, b.steps, b.parks,
+                 b.stops, b.joins, b.leaves, e->ppb_settles, b.moves, b.gsz[0], b.gsz[1], b.gsz[2],
+                 e->ppb_lk.steps, e->ppb_lk.lookup, e->ppb_lk.offered, e->ppb_lk.accepted, e->ppb_lk.rows);
         j = j.substr(0, j.size() - 1) + x;
     }
     if (buf && n > 0) snprintf(buf, n, "%s", j.c_str());
