@@ -42,5 +42,17 @@ if os.environ.get("QE_STRESS_AUDIT"):
     app.Generator.encode = _audit
 
 
+if os.environ.get("QE_STRESS_FINISH_LOG"):
+    _orig_end = app.Generator.session_ended
+
+    def _ended(self, key):
+        res = _orig_end(self, key)
+        with open(os.environ["QE_STRESS_FINISH_LOG"], "a") as f:
+            f.write("%s %s\n" % (key, res))
+        return res
+
+    app.Generator.session_ended = _ended
+
+
 if __name__ == "__main__":
     app.main()

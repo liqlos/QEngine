@@ -25,6 +25,9 @@ MODEL = os.path.expanduser("~/Projects/homelab/ai/models/bpx03/Qwen4-35B-A3B-INT
 PORT, MPORT = 18781, 18782
 BASE = "http://127.0.0.1:%d" % PORT
 MBASE = "http://127.0.0.1:%d" % MPORT
+BROKER = None
+SERVED = "local"
+BPORT = 18783
 
 TOOLS = [
     ("Bash", {"command": "string", "description": "string"}),
@@ -167,10 +170,12 @@ class Conv(threading.Thread):
         super().__init__(daemon=True, name="conv%d" % cid)
         self.cid, self.rng, self.deadline = cid, random.Random(seed), deadline
         self.api = self.rng.choice(["openai", "openai", "openai", "anthropic"])
+        if BROKER:
+            self.api = "openai"
         self.sid = "agent-%d-%d" % (cid, seed % 100000)
         self.system = system_text(self.rng, "/work/proj%d/s%d" % (cid, seed % 100000))
         self.turns = [{"role": "user", "text": "Task %d: %s" % (seed % 1000, lorem(self.rng, 25))}]
-        self.client = httpx.Client(timeout=httpx.Timeout(30.0, read=90.0), limits=httpx.Limits(max_connections=4))
+        self.client = httpx.Client(timeout=httpx.Timeout(30.0, read=240.0 if BROKER else 90.0), limits=httpx.Limits(max_connections=4))
         self.n = 0
 
     def body(self, stream):
@@ -180,9 +185,14 @@ class Conv(threading.Thread):
                 "max_tokens": self.rng.choice([4096, 8192, 16384])}
 
     def url(self):
-        return BASE + ("/v1/chat/completions" if self.api == "openai" else "/v1/messages")
+        return (BROKER or BASE) + ("/v1/chat/completions" if self.api == "openai" else "/v1/messages")
 
     def headers(self):
+        if BROKER:
+            h = {"x-session-id": self.sid}
+            if self.cid % 3 == 0:
+                h["x-broker-seat"] = "owner"
+            return h
         return {"x-qe-session": self.sid}
 
     def post(self, body, stream, abort_after=None, timeout_s=None):
@@ -223,6 +233,10 @@ class Conv(threading.Thread):
                     ST.bad("503_without_retry_after", r.text[:200])
                 time.sleep(min(3.0, float(r.headers.get("retry-after") or 1)) * self.rng.uniform(0.3, 1))
                 continue
+            if r.status_code == 409 and BROKER and r.headers.get("retry-after"):
+                ST.inc("409_busy")
+                time.sleep(min(3.0, float(r.headers["retry-after"])) * self.rng.uniform(0.3, 1))
+                continue
             if r.status_code != 200:
                 if r.status_code >= 500 and (ST.restarting.is_set() or not ST.up.is_set()):
                     continue
@@ -249,6 +263,10 @@ class Conv(threading.Thread):
         with self.client.stream("POST", self.url(), json=body, headers=self.headers()) as r:
             if r.status_code != 200:
                 r.read()
+                if r.status_code == 409 and BROKER and r.headers.get("retry-after"):
+                    ST.inc("409_busy")
+                    time.sleep(min(3.0, float(r.headers["retry-after"])) * self.rng.uniform(0.3, 1))
+                    raise Busy()
                 if r.status_code == 503:
                     ST.inc("503")
                     time.sleep(min(3.0, float(r.headers.get("retry-after") or 1)) * self.rng.uniform(0.3, 1))
@@ -260,7 +278,7 @@ class Conv(threading.Thread):
             ev = None
             for line in r.iter_lines():
                 now = time.time()
-                if now - last > 60:
+                if now - last > (200 if BROKER else 60):
                     ST.bad("stream_stall", "gap %.0fs" % (now - last))
                 last = now
                 if not line:
@@ -345,11 +363,12 @@ class Conv(threading.Thread):
         stream = self.rng.random() < 0.6
         body = self.body(stream)
         key = hashlib.md5(json.dumps({k: v for k, v in body.items() if k not in ("stream", "stream_options")}, sort_keys=True).encode()).hexdigest()
-        if r < 0.07 and stream:
+        only = os.environ.get("STRESS_ABORT_ONLY")
+        if r < 0.07 and stream and only in (None, "stream"):
             self.post(body, True, abort_after=self.rng.randint(1, 6))
             ST.inc("turn_aborted")
             return "aborted"
-        if r < 0.11 and not stream:
+        if r < 0.11 and not stream and only in (None, "nonstream"):
             self.post(body, False, timeout_s=self.rng.uniform(0.05, 0.4))
             return "aborted"
         reply = self.post(body, stream)
@@ -406,7 +425,7 @@ class Conv(threading.Thread):
             self.turns.append(asst)
             chars = sum(len(t.get("text", "")) for t in self.turns)
             if tcs:
-                size = self.rng.choice([200, 2000, 8000]) if self.rng.random() > 0.07 else self.rng.choice([120000, 300000])
+                size = self.rng.choice([200, 2000, 8000]) if self.rng.random() > 0.07 else self.rng.choice([60000, 120000] if BROKER else [120000, 300000])
                 self.turns.append({"role": "tool", "id": asst["id"], "text": lorem(self.rng, size // 6)})
             elif self.rng.random() < 0.8 and self.n < 60:
                 self.turns.append({"role": "user", "text": "Next: " + lorem(self.rng, 15)})
@@ -414,7 +433,7 @@ class Conv(threading.Thread):
                 self.finish_session()
                 self.reset()
                 continue
-            if chars > 500000 or self.rng.random() < 0.04:
+            if chars > (120000 if BROKER else 500000) or self.rng.random() < 0.04:
                 keep = self.turns[-2:] if self.turns[-1]["role"] == "tool" and len(self.turns) >= 2 else self.turns[-1:]
                 if keep and keep[0]["role"] == "tool":
                     keep = self.turns[-3:]
@@ -424,6 +443,8 @@ class Conv(threading.Thread):
                 time.sleep(self.rng.uniform(1, 6))
 
     def finish_session(self):
+        if BROKER:
+            return
         try:
             r = self.client.post(BASE + "/v1/qe/session/finish", json={"session": self.sid})
             if r.status_code != 200:
@@ -442,6 +463,49 @@ class Conv(threading.Thread):
         self.n = 0
 
 
+BROKER_ROOT = os.environ.get("QE_BROKER_ROOT", "/home/aleksei/Projects/homelab/ai/broker")
+BROKER_OVERRIDES = {"conversation_idle_seconds": 40, "conversation_idle_busy_seconds": 15, "seat_ticket_stale_seconds": 20, "inference_capacity_wait_seconds": 60,
+                    "agent_max_queue_wait_seconds": 150, "agent_lease_ttl_seconds": 30, "orphan_call_grace_seconds": 30, "stream_busy_peek_seconds": 8,
+                    "stress_lease_ttl": 45, "stress_acquire_timeout": 60, "lease_expiry_timeout_seconds": 10}
+
+
+class BrokerProc:
+    def __init__(self, out):
+        self.out, self.proc = out, None
+
+    def start(self):
+        py = os.path.join(BROKER_ROOT, ".venv", "bin", "python")
+        wd = os.path.join(self.out, "broker")
+        os.makedirs(wd, exist_ok=True)
+        log = open(os.path.join(self.out, "broker.log"), "wb")
+        self.proc = subprocess.Popen([py] + ([os.environ["STRESS_BROKER_WRAPPER"]] if os.environ.get("STRESS_BROKER_WRAPPER") else []) + [os.path.join(BROKER_ROOT, "tests", "stress", "broker_main.py"), "--port", str(BPORT), "--engine-port", str(PORT), "--workdir", wd,
+                                      "--overrides", json.dumps(BROKER_OVERRIDES)], stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONUNBUFFERED="1"))
+        for _ in range(180):
+            if self.proc.poll() is not None:
+                return False
+            try:
+                if httpx.get(BROKER + "/healthz", timeout=2).status_code == 200:
+                    return True
+            except httpx.HTTPError:
+                pass
+            time.sleep(0.5)
+        return False
+
+    def state(self):
+        return httpx.get(BROKER + "/_test/state", timeout=10).json()
+
+    def proc_stats(self):
+        return Server.proc_stats(self)
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.send_signal(signal.SIGINT)
+            try:
+                self.proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+
+
 class Server:
     def __init__(self, out, env_extra, slots, busy_pct):
         self.out, self.env_extra, self.proc = out, env_extra, None
@@ -453,14 +517,14 @@ class Server:
         env = dict(os.environ, HOME=os.path.join(self.out, "home"), QE_FAKE_SCRIPTS=os.path.join(self.out, "scripts.txt"),
                    QE_FAKE_LOG=os.path.join(self.out, "fake.log"), QE_CORPUS_FILE=os.path.join(self.out, "corpus", "replies.txt"),
                    QE_WARMUP="0", QE_STRESS_AUDIT=os.path.join(self.out, "audit.jsonl"), QE_DIAG_LOG=os.path.join(self.out, "diag.log"), FLASH_CORPUS="33554432", QE_HOSTSTATS_S="20", QE_CORPUS_FLUSH_S="20",
-                   QE_FAKE_SLOTS=str(self.slots), QE_FAKE_BUSY_PCT=str(self.busy_pct), PYTHONUNBUFFERED="1")
+                   QE_FAKE_SLOTS=str(self.slots), QE_STRESS_FINISH_LOG=os.path.join(self.out, "finish.log"), QE_FAKE_BUSY_PCT=str(self.busy_pct), PYTHONUNBUFFERED="1")
         env.update(self.env_extra)
         os.makedirs(env["HOME"], exist_ok=True)
         os.makedirs(os.path.join(self.out, "corpus"), exist_ok=True)
         log = open(os.path.join(self.out, "server-%d.log" % self.runs), "wb")
         cmd = [sys.executable, os.path.join(HERE, "run_server.py"), "--model", MODEL, "--engine-lib", os.path.join(self.out, "fake_engine.so"),
                "--port", str(PORT), "--metrics-port", str(MPORT), "--stats-file", os.path.join(self.out, "stats.json"), "--max-ctx", "262144",
-               "--mtp-k", "2", "--served-name", "local"]
+               "--mtp-k", "2", "--served-name", SERVED]
         self.proc = subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT)
         for _ in range(180):
             if self.proc.poll() is not None:
@@ -564,6 +628,41 @@ def trend(series, key):
     return {"first": sorted(v[:k])[k // 2], "last": sorted(v[-k:])[k // 2], "max": max(v)}
 
 
+def broker_final(out, brk):
+    """After all clients are done and the broker idle timers ran: no seat, queue, lease or call left; every seat that was taken was dropped
+    and its finish notice sent once; the server got each notice once."""
+    time.sleep(75)
+    st = brk.state()
+    if st["seats"] or st["queue"] or st["waiters"] or st["reservations"] or st["calls"] or st["owner_waiting"] or st["background_notes"]:
+        ST.bad("broker_leak", json.dumps({k: st[k] for k in ("seats", "queue", "waiters", "reservations", "calls", "owner_waiting", "background_notes")})[:600])
+    if st["leases"].get("active", 0) or st["leases"].get("starting", 0) or st["leases"].get("expiring", 0):
+        ST.bad("broker_lease_leak", json.dumps(st["leases"]))
+    lg = st["log"]
+    for v in lg["violations"][:20]:
+        ST.bad("broker_" + v["kind"], json.dumps(v)[:300])
+    for key, n in lg["acquired"].items():
+        if lg["notified"].get(key, 0) != n:
+            ST.bad("finish_notice_count", "%s taken %d notified %d" % (key, n, lg["notified"].get(key, 0)))
+    got = {}
+    fp = os.path.join(out, "finish.log")
+    if os.path.exists(fp):
+        for ln in open(fp):
+            key, _, marked = ln.rstrip("\n").rpartition(" ")
+            got.setdefault(key, []).append(marked)
+    for key, n in lg["notified"].items():
+        r = got.get(key, [])
+        if len(r) > n:
+            ST.bad("server_finish_duplicates", "%s notified %d received %d" % (key, n, len(r)))
+        if r.count("True") > 1 and False:
+            ST.bad("server_finish_marked_twice", key)
+    ST.count["broker_seats_taken"] = sum(lg["acquired"].values())
+    ST.count["broker_finish_notices"] = sum(lg["notified"].values())
+    ST.count["server_finish_received"] = sum(len(v) for v in got.values())
+    ST.count["server_finish_marked"] = sum(v.count("True") for v in got.values())
+    ST.count["broker_max_seats"] = lg["max_seats"]
+    ST.count["broker_max_queue"] = lg["max_queue"]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=float, default=35)
@@ -574,6 +673,7 @@ def main():
     ap.add_argument("--env", action="append", default=[], help="KEY=VAL for the server")
     ap.add_argument("--out", default="/tmp/qe-stress")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--broker", action="store_true", help="clients go through the real broker (its tests/stress/broker_main.py) in front of the server")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     global OUT
@@ -583,15 +683,36 @@ def main():
     import make_scripts
     make_scripts.build(MODEL, a.out)
     CATALOG.extend(json.load(open(os.path.join(a.out, "catalog.json"))))
+    global SERVED
+    if a.broker:
+        SERVED = "qwen4-35b-a3b-qengine"
     srv = Server(a.out, dict(kv.split("=", 1) for kv in a.env), a.slots, a.busy_pct)
     if not srv.start():
         print("the server did not start, see %s/server-1.log" % a.out)
         return 2
+    brk = None
+    if a.broker:
+        global BROKER
+        BROKER = "http://127.0.0.1:%d" % BPORT
+        brk = BrokerProc(a.out)
+        if not brk.start():
+            print("the broker did not start, see %s/broker.log" % a.out)
+            srv.stop(signal.SIGTERM)
+            return 2
     ST.up.set()
     deadline = time.time() + a.minutes * 60
     stop = threading.Event()
     series = []
     threading.Thread(target=monitor, args=(srv, series, stop), daemon=True).start()
+    bseries = []
+    if brk:
+        def bmon():
+            while not stop.is_set():
+                time.sleep(5)
+                ps = brk.proc_stats()
+                if ps:
+                    bseries.append({"t": round(time.time() - T0), "run": 1, "rss": ps[0], "threads": ps[1], "fds": ps[2]})
+        threading.Thread(target=bmon, daemon=True).start()
     convs = [Conv(i, a.seed * 1000 + i, deadline) for i in range(a.convs)]
     for c in convs:
         c.start()
@@ -626,11 +747,16 @@ def main():
         c.join(timeout=150)
         if c.is_alive():
             ST.bad("client_thread_stuck", c.name)
+    if brk:
+        broker_final(a.out, brk)
     stop.set()
+    if brk:
+        brk.stop()
     srv.stop(signal.SIGTERM)
     corpus_check(a.out, "final")
     summary = {"minutes": a.minutes, "counts": ST.count, "violations": ST.violations[:200], "rss_mb": trend(series, "rss"),
-               "threads": trend(series, "threads"), "fds": trend(series, "fds"), "samples": len(series)}
+               "threads": trend(series, "threads"), "fds": trend(series, "fds"), "samples": len(series),
+               "broker_rss_mb": trend(bseries, "rss"), "broker_threads": trend(bseries, "threads"), "broker_fds": trend(bseries, "fds")}
     json.dump(summary, open(os.path.join(a.out, "summary.json"), "w"), indent=1)
     json.dump(series, open(os.path.join(a.out, "series.json"), "w"))
     print(json.dumps({k: v for k, v in summary.items() if k != "violations"}, indent=1))

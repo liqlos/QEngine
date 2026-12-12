@@ -13,3 +13,11 @@ End-to-end stress of the real `server/app.py` (uvicorn, real tokenizer and chat 
     python3 bench/stress/matrix.py --minutes 1.5 --out /tmp/qe-matrix
 
 Use a python with fastapi, uvicorn, tokenizers, httpx, numpy. The server runs with `HOME=<out>/home`.
+
+## Full stack: broker, server and fake engine
+
+`stress.py --broker` puts the real GPU broker (its `tests/stress/broker_main.py` stand on a temporary port, config and state, never the live service) in front of the server. Clients speak OpenAI chat completions to the broker with `x-session-id` (every third conversation also sends `x-broker-seat: owner`); the server runs with `--served-name qwen4-35b-a3b-qengine` so the broker reads its capacity. Set `BROKER_ROOT` if the broker checkout is not at `~/Projects/homelab/ai/broker`.
+
+    python bench/stress/stress.py --broker --minutes 62 --convs 8 --restart-every 6 --out /tmp/qe-full
+
+Extra checks after the clients stop: no seats, queue, waiters, leases or reservations left in the broker; the broker's own violation log empty; every seat the broker released produced one finish notice, and the server never received more finishes than were sent (`finish.log`); broker RSS, threads and descriptors are sampled like the server's. A 409 with `Retry-After` from the broker (queue wait expired) counts as busy and is retried. `STRESS_ABORT_ONLY=stream|nonstream|none` limits client-side aborts to one kind; `STRESS_BROKER_WRAPPER` runs the broker through a wrapper script (debugging hooks).
