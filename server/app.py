@@ -358,6 +358,42 @@ class Template:
                              **{k: v for k, v in kw.items() if v is not None})
 
 
+EFFORT_TAIL = env_int("QE_EFFORT_TAIL", 1) != 0
+_EFFORT_HEAD = re.compile(r"\A<\|im_start\|>system\nReasoning effort is set to (xhigh|high|low|off)\.")
+_EFFORT_SEG = re.compile(r"\A<\|im_start\|>system\nReasoning effort is set to (?:xhigh|high|low|off)\.<\|im_end\|>\n\Z")
+EFFORT_STATS = {"moved": 0, "kept": 0}
+
+
+def effort_tail(text):
+    """The Qwen4 template opens the first system block with 'Reasoning effort is set to <effort>.' before the tools and the
+    system prompt, so agents at different effort levels share nothing of their ~9.5K system prefix (the first differing token
+    is ~10 tokens in). The sentence moves into a block of its own placed just before the first user / assistant turn; the model
+    still reads it in the system part, and the whole tools + system prompt part is the same text at every effort level."""
+    if not EFFORT_TAIL:
+        return text
+    m = _EFFORT_HEAD.match(text)
+    if not m:
+        EFFORT_STATS["kept"] += 1
+        return text
+    rest = text[m.end():]
+    if rest.startswith("<|im_end|>\n"):
+        rest = rest[len("<|im_end|>\n"):]
+        head = ""
+    elif rest.startswith("\n\n"):
+        head = "<|im_start|>system\n" + rest[2:]
+        rest = ""
+    else:
+        EFFORT_STATS["kept"] += 1
+        return text
+    if head:
+        i = head.find("<|im_end|>\n")
+        rest = head[i + len("<|im_end|>\n"):]
+        head = head[:i + len("<|im_end|>\n")]
+    cut = min((j for j in (rest.find("<|im_start|>user"), rest.find("<|im_start|>assistant")) if j >= 0), default=len(rest))
+    EFFORT_STATS["moved"] += 1
+    return head + rest[:cut] + "<|im_start|>system\nReasoning effort is set to " + m.group(1) + ".<|im_end|>\n" + rest[cut:]
+
+
 # ----------------------------------------------------------------------------- detokenizer
 
 
@@ -1856,6 +1892,8 @@ class Generator:
                 "env_pin": dict(PIN_STATS, enabled=ENV_PIN),
                 "finish_wait": {"pending": len(self.finish_wait), "enabled": FINISH_WAIT},
                 "switch_interval_s": sys.getswitchinterval(),
+                "engine_pin": par.get("pin", {}),
+                "effort_tail": dict(EFFORT_STATS, enabled=EFFORT_TAIL),
                 "lookup": {k: par.get(k) for k in ("lookup_steps", "lookup_picked", "lookup_offered", "lookup_accepted", "lookup_rows")},
                 "groups": {k: par.get(k) for k in ("decode_group_sizes", "decode_moves", "decode_calls", "decode_group_steps", "decode_parks", "decode_stops")}}
 
@@ -1875,17 +1913,19 @@ class Generator:
                     cur = {"lk_steps": lk.get("lookup_steps") or 0, "lk_picked": lk.get("lookup_picked") or 0, "lk_off": lk.get("lookup_offered") or 0,
                            "lk_acc": lk.get("lookup_accepted") or 0, "lk_rows": lk.get("lookup_rows") or 0, "moves": g.get("decode_moves") or 0,
                            "calls": g.get("decode_calls") or 0, "pin_t": h["env_pin"]["tried"], "pin_p": h["env_pin"]["pinned"],
-                           "prep_big": h["prep"]["big"], "ob_items": h["outbox"]["items"], "ob_wake": h["outbox"]["wakeups"]}
+                           "prep_big": h["prep"]["big"], "ep_starts": h["engine_pin"].get("starts", 0), "ep_pin": h["engine_pin"].get("pin_full", 0),
+                           "ep_conv": h["engine_pin"].get("conv_full", 0), "ep_part": h["engine_pin"].get("partial", 0), "ep_miss": h["engine_pin"].get("miss", 0),
+                           "ep_saved": h["engine_pin"].get("tokens_saved", 0), "ep_missed": h["engine_pin"].get("tokens_missed", 0), "ob_items": h["outbox"]["items"], "ob_wake": h["outbox"]["wakeups"]}
                     d = {k: cur[k] - prev.get(k, 0) for k in cur}
                     if not any(d.values()):
                         continue
                     prev = cur
                     print("[hoststats] %ds: steps=%d lookup_steps=%d (%.0f%%) offered=%d accepted=%d (%.0f%%) rows/step=%.2f | groups=%s moves=+%d calls=+%d | "
-                          "prep big=+%d queued=%d max_inflight=%d wait_ms=%.0f run_ms=%.0f | env_pin tried=+%d pinned=+%d | outbox items/wakeup=%.1f | finish_wait=%d" % (
+                          "prep big=+%d queued=%d max_inflight=%d wait_ms=%.0f run_ms=%.0f | env_pin tried=+%d pinned=+%d | system-prefix starts=+%d pin=%d conv=%d partial=%d miss=%d saved=%d missed=%d tokens | outbox items/wakeup=%.1f | finish_wait=%d" % (
                               period, d["lk_steps"], d["lk_picked"], 100.0 * d["lk_picked"] / max(1, d["lk_steps"]), d["lk_off"], d["lk_acc"],
                               100.0 * d["lk_acc"] / max(1, d["lk_off"]), d["lk_rows"] / max(1, d["lk_steps"]), g.get("decode_group_sizes"), d["moves"], d["calls"],
                               d["prep_big"], h["prep"]["queued_small"], h["prep"]["max_inflight"], h["prep"]["wait_ms"], h["prep"]["run_ms"],
-                              d["pin_t"], d["pin_p"], d["ob_items"] / max(1, d["ob_wake"]), h["finish_wait"]["pending"]), flush=True)
+                              d["pin_t"], d["pin_p"], d["ep_starts"], d["ep_pin"], d["ep_conv"], d["ep_part"], d["ep_miss"], d["ep_saved"], d["ep_missed"], d["ob_items"] / max(1, d["ob_wake"]), h["finish_wait"]["pending"]), flush=True)
                 except Exception as ex:
                     print(f"[hoststats] {ex!r}", flush=True)
 
@@ -2070,6 +2110,8 @@ class Generator:
                 os.makedirs(d, exist_ok=True)
                 with open(os.path.join(d, f"{time.time():.3f}.txt"), "w") as f:
                     f.write(mk.restore(text) if mk is not None else text)
+            if not (self.profile.is_glm or getattr(self.profile, "is_dsv4", False) or getattr(self.profile, "is_gptoss", False) or getattr(self.profile, "is_inkling", False)):
+                text = effort_tail(text)
             ids = self.encode(text)
             ids.pin = self.env_pin(text, ids)
             if getattr(self.profile, "is_dsv4", False):  # [dsv4-rel6-xprefix] the shared part: the system message with the tools
@@ -2299,6 +2341,8 @@ class Generator:
                 else:
                     self.seg_cache.move_to_end(seg)
                 # (harmony, segments at <|start|>: the system and developer messages end at the first user message)
+                if not ids.hint and EFFORT_TAIL and _EFFORT_SEG.match(seg):
+                    ids.hint = len(ids)
                 if not ids.hint and (seg.startswith("<|im_start|>user") or (sm == "<|start|>" and seg.startswith("<|start|>user"))):
                     ids.hint = len(ids)
                 ids.extend(t)

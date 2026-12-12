@@ -194,6 +194,8 @@ def encode_test():
     ns["Ids"] = Ids
     ns["SENT"] = "﷑"
     ns["turn_key"] = lambda t: t
+    ns["EFFORT_TAIL"] = False
+    ns["_EFFORT_SEG"] = None
     exec(compile(ast.Module(body=app_nodes({"encode"}, "Generator"), type_ignores=[]), "enc", "exec"), ns)
     stub = types.SimpleNamespace(seg_lock=threading.RLock(), seg_cache=collections.OrderedDict(), seg_tokens=0, gen_turns={},
                                  im_end_nl=[], tok=tok, marks=None)

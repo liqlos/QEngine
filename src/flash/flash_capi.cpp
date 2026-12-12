@@ -12,6 +12,7 @@
 #include "ngram_ahead.h"
 #include "../pool_order.h"
 #include "../lk_budget.h"
+#include "../pin_stats.h"
 #include "../lk_shadow.h"
 #include "../slot_policy.h"
 #include "../kernels/watchdog.cuh"
@@ -884,6 +885,7 @@ struct FE {
     size_t budget = 0;            // FLASH_KV_ARCHIVE_GB (host bytes of all archives)
     std::list<Pin> pins;          // pinned system-end prefixes (FLASH_PREFIX_GB; needs the archive)
     size_t pin_budget = 0, pin_used = 0;
+    pinstat::Counters pin_st;
     long long n_pin = 0, n_pin_hit = 0, n_pin_drop = 0;
     // archive bytes in use: the host pool minus the pinned prefixes (their own budget)
     size_t aused() const { const size_t u = hpool.used(); return u > pin_used ? u - pin_used : 0; }
@@ -6504,6 +6506,7 @@ static int start_begin(void* p, const int* ids, int n, int k, unsigned long long
     } else if (s.pin) {
         pf.src_segs.push_back(s.pin->kv);
     }
+    pinstat::record(e->pin_st, hint, L, s.pin != nullptr);
     pf.reused = L;
     pf.copied = e->last_copied;
     pf.from_archive = e->last_from_archive;
@@ -9306,6 +9309,14 @@ int qe_par_info(void* p, char* buf, int n) {
                  b.stops, b.joins, b.leaves, e->ppb_settles, b.moves, b.gsz[0], b.gsz[1], b.gsz[2],
                  e->ppb_lk.steps, e->ppb_lk.lookup, e->ppb_lk.offered, e->ppb_lk.accepted, e->ppb_lk.rows);
         j = j.substr(0, j.size() - 1) + x;
+    }
+    if (j.size() > 1 && j.back() == '}') {
+        char y[320];
+        const pinstat::Counters& c = e->pin_st;
+        snprintf(y, sizeof y, "%s\"pin\": {\"starts\": %llu, \"pin_full\": %llu, \"conv_full\": %llu, \"partial\": %llu, \"miss\": %llu, "
+                 "\"tokens_saved\": %llu, \"tokens_missed\": %llu}}", j.size() > 2 ? ", " : "", c.starts, c.pin_full, c.conv_full, c.partial, c.miss, c.saved, c.missed);
+        j.pop_back();
+        j += y;
     }
     if (buf && n > 0) snprintf(buf, n, "%s", j.c_str());
     return e->ppb ? 2 : e->pph ? 1 : 0;
