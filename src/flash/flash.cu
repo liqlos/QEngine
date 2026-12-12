@@ -3439,8 +3439,8 @@ void Worker::alloc_state() {
         if (ccap_ > 0) {
             cd_ = (int*)dalloc((size_t)(ccap_ + 64) * 4);
             CUDA_CHECK(cudaMemset(cd_, 0xff, (size_t)(ccap_ + 64) * 4));  // -1: separator / empty
-            cn_d_ = (int*)dalloc(4);
-            CUDA_CHECK(cudaMemset(cn_d_, 0, 4));
+            cn_d_ = (int*)dalloc(8);
+            CUDA_CHECK(cudaMemset(cn_d_, 0, 8));
             corpus_scan_ = env_int("FLASH_CORPUS_SCAN", 1 << 21);  // [pp-lookup] 0 = the whole ring
             fprintf(stderr, "[flash] lookup corpus: %d tokens (%.1f MB VRAM), accumulates the finished replies%s\n",
                     ccap_, (double)(ccap_ + 64) * 4 / 1048576.0, lk_avail_ ? "" : " (drafts off: pp stages)");
@@ -11709,8 +11709,9 @@ void Worker::corpus_add(const int* ids, int n) {
     cpos_ += n + 1;
     cfill_ = std::max(cfill_, cpos_);
     const int fill = cwrapped_ ? cpos_ : cfill_;  // the scan window ends at the newest answer, not at the physical tail of a wrapped ring
-    CUDA_CHECK(cudaMemcpyAsync(cn_d_, &fill, 4, cudaMemcpyHostToDevice, st_));
-    CUDA_CHECK(cudaStreamSynchronize(st_));  // (the size word's host source is a local)
+    const int cw[2] = {fill, cwrapped_ ? cfill_ : 0};
+    CUDA_CHECK(cudaMemcpyAsync(cn_d_, cw, 8, cudaMemcpyHostToDevice, st_));
+    CUDA_CHECK(cudaStreamSynchronize(st_));  // (the size words's host source is a local)
 }
 
 void Worker::spec_init(int last_tok, const int* drafts, int k, int pos, int commit, int h1, int h0) {
