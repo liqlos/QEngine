@@ -1534,8 +1534,6 @@ private:
     size_t vtmp_bytes_ = 0, vhost_bytes_ = 0;
     double vlast_ = 0, vhigh_since_ = 0, vlog_ = 0;
     size_t vlog_moved_ = 0;
-    std::atomic<unsigned long long> vst_[6]{};
-    std::atomic<long long> vfree_pub_{0};
     qe_gpu_others::Watch vwatch_;        // what other processes took on this card (gpu_others.h)
     std::atomic<std::thread::id> vtid_{};  // the serving thread of this worker (the only one that moves its chunks)
     double vback_ = 0;                   // no staging before this time (mode A: the pipeline held the moves)
@@ -1590,11 +1588,15 @@ private:
     size_t vram_move(bool to_host, size_t want);  // up to FLASH_VRAM_STEP_MB of chunks to host / back; bytes moved
     void vram_quiesce();                 // every stream of this worker idle (no kernel reads a chunk being moved)
     size_t vram_host_bytes() const { return vhost_bytes_; }
-    unsigned long long vram_stat(int i) const { return vst_[i].load(std::memory_order_relaxed); }
+public:
+    std::atomic<unsigned long long> vcnt_[6]{};
+    std::atomic<long long> vfree_pub_{0};
+    unsigned long long vram_stat(int i) const { return vcnt_[i].load(std::memory_order_relaxed); }
     long long vram_free_pub() const { return vfree_pub_.load(std::memory_order_relaxed); }
     size_t vram_fx_off_bytes() const { return __atomic_load_n(&fx_off_bytes_, __ATOMIC_RELAXED); }
     size_t vram_host_bytes_rel() const { return __atomic_load_n(&vhost_bytes_, __ATOMIC_RELAXED); }
     long long vram_cold_bytes() const { return cold_bytes(); }
+private:
     void body(int m);
     void body_mtp(int m, bool chain);
     void head(int m, int* dst, bool draft = false);

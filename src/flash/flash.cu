@@ -4180,8 +4180,8 @@ size_t Worker::vram_move(bool to_host, size_t want) {
     }
     vmove_end();
     if (moved) {
-        vst_[to_host ? 0 : 2].fetch_add(1, std::memory_order_relaxed);
-        vst_[to_host ? 1 : 3].fetch_add(moved, std::memory_order_relaxed);
+        vcnt_[to_host ? 0 : 2].fetch_add(1, std::memory_order_relaxed);
+        vcnt_[to_host ? 1 : 3].fetch_add(moved, std::memory_order_relaxed);
     }
     return moved;
 }
@@ -5869,7 +5869,7 @@ size_t Worker::ec_fx_shed(size_t need) {
         freed += b;
     }
     vmove_end();
-    vst_[4].fetch_add(freed, std::memory_order_relaxed);
+    vcnt_[4].fetch_add(freed, std::memory_order_relaxed);
     fprintf(stderr, "[flash] GPU%d VRAM pressure: %.0f MB free, %.0f MB of dedicated expert-cache slots given back first (%d groups "
             "read from host memory again; %.0f MB of them given back now), %.0f MB free after\n", dev_, f0, freed / 1048576.0, out,
             fx_off_bytes_ / 1048576.0, free_bytes() / 1048576.0);
@@ -5899,7 +5899,7 @@ size_t Worker::ec_fx_regrow(size_t max_bytes) {
             sl.live = true;
         }
         fx_off_bytes_ -= b;
-        vst_[5].fetch_add(b, std::memory_order_relaxed);
+        vcnt_[5].fetch_add(b, std::memory_order_relaxed);
         fprintf(stderr, "[flash] GPU%d VRAM free again: %.0f MB of dedicated expert-cache slots back (empty, refilled as the cache "
                 "admits; %.0f MB still given back), %.0f MB free\n", dev_, b / 1048576.0, fx_off_bytes_ / 1048576.0, free_bytes() / 1048576.0);
         return b;
