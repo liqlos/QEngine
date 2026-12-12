@@ -3015,7 +3015,7 @@ struct FE {
                 b = Src{&c, M, nullptr, true};
                 brank = 3;
             }
-            if (kve::end_usable(c, M, res) && c.end->pos < n && better(c.end->pos, res ? 2 : 1)) {
+            if (!(res && !kve::sw::end_within) && kve::end_usable(c, M, res) && c.end->pos < n && better(c.end->pos, res ? 2 : 1)) {
                 b = Src{&c, c.end->pos, c.end, false};
                 brank = res ? 2 : 1;
             }

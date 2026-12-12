@@ -232,8 +232,8 @@ class Engine(SteeringMixin):  # + steer_info / set_steering / capture (server/st
         # requests are refused with a clear message instead of reaching the engine
         self.par = {"mode": "tp"}
         if "qe_par_info" in self.fns:
-            buf = ctypes.create_string_buffer(2048)
-            L.qe_par_info(self.h, buf, 2048)
+            buf = ctypes.create_string_buffer(8192)
+            L.qe_par_info(self.h, buf, 8192)
             raw = buf.value.decode(errors="replace")
             try:
                 self.par = json.loads(raw or "{}") or {"mode": "tp"}
@@ -279,8 +279,8 @@ class Engine(SteeringMixin):  # + steer_info / set_steering / capture (server/st
         """The parallel mode of the run (JSON of qe_par_info, refreshed: mode B adds its prompt counters)."""
         if "qe_par_info" not in self.fns:
             return self.par
-        buf = ctypes.create_string_buffer(2048)
-        self.lib.qe_par_info(self.h, buf, 2048)
+        buf = ctypes.create_string_buffer(8192)
+        self.lib.qe_par_info(self.h, buf, 8192)
         try:
             return json.loads(buf.value.decode() or "{}")
         except ValueError:
