@@ -9601,6 +9601,23 @@ int qe_par_info(void* p, char* buf, int n) {
         j.pop_back();
         j += y;
     }
+    if (j.size() > 1 && j.back() == '}') {
+        std::string v;
+        for (int r = 0; r < e->ng; r++) {
+            const Worker* w = e->W[r];
+            char z[512];
+            snprintf(z, sizeof z, "%s{\"card\": %d, \"free_mb\": %.0f, \"host_backed_mb\": %.1f, \"fx_given_back_mb\": %.1f, "
+                     "\"static_cold_mb\": %.1f, \"ec_live_slots\": %d, \"ec_slots\": %d, \"moves_to_host\": %llu, \"moved_to_host_mb\": %.1f, "
+                     "\"moves_back\": %llu, \"moved_back_mb\": %.1f, \"fx_shed_mb\": %.1f, \"fx_regrown_mb\": %.1f}",
+                     r ? ", " : "", r, w->vram_free_pub() / 1048576.0, w->vram_host_bytes_rel() / 1048576.0,
+                     w->vram_fx_off_bytes() / 1048576.0, w->vram_cold_bytes() / 1048576.0, w->ec_live_pub_.load(), w->ec_cap_pub_.load(),
+                     w->vram_stat(0), w->vram_stat(1) / 1048576.0, w->vram_stat(2), w->vram_stat(3) / 1048576.0,
+                     w->vram_stat(4) / 1048576.0, w->vram_stat(5) / 1048576.0);
+            v += z;
+        }
+        j.pop_back();
+        j += std::string(j.size() > 1 && j.back() != '{' ? ", " : "") + "\"vram\": [" + v + "]}";
+    }
     if (buf && n > 0) snprintf(buf, n, "%s", j.c_str());
     return e->ppb ? 2 : e->pph ? 1 : 0;
 }

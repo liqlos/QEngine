@@ -14,6 +14,7 @@ ap.add_argument("--burn", type=int, default=0)
 ap.add_argument("--hog-extra-mb", type=int, default=0)
 ap.add_argument("--out", required=True)
 ap.add_argument("--tag", default="t")
+ap.add_argument("--stats", default="")
 a = ap.parse_args()
 P = json.load(open(a.prompts))[: a.conc]
 TAILS = [
@@ -86,15 +87,39 @@ def prime():
     return time.time() - t0
 
 
+def snap():
+    if not a.stats:
+        return None
+    try:
+        j = requests.get(a.stats, timeout=5).json()
+        return (j.get("parallel") or {}).get("vram")
+    except Exception:
+        return None
+
+
 def host_backed():
+    v = snap()
+    if v:
+        return int(round(v[0]["host_backed_mb"] + v[0]["fx_given_back_mb"]))
     if not a.container:
         return None
     out = subprocess.run(["docker", "logs", "--tail", "4000", a.container], capture_output=True, text=True)
     txt = out.stdout + out.stderr
     last = None
-    for m in re.finditer(r"GPU0 VRAM (?:pressure \(.*?\)|free again): .*?\((\d+) MB (?:host-backed now|still host-backed)", txt):
-        last = int(m.group(1))
+    for mm in re.finditer(r"GPU0 VRAM (?:pressure \(.*?\)|free again): .*?\((\d+) MB (?:host-backed now|still host-backed)", txt):
+        last = int(mm.group(1))
     return last if last is not None else 0
+
+
+samples = []
+
+
+def sampler(stop):
+    while not stop.is_set():
+        v = snap()
+        if v:
+            samples.append((time.time(), v))
+        stop.wait(2.0)
 
 
 def hog_cmd(cmd):
@@ -143,7 +168,15 @@ for ph in a.plan.split(","):
         info["evicted_mb"] = host_backed()
     for k in range(int(cnt)):
         hb0 = host_backed()
+        v0 = snap()
+        stop = threading.Event()
+        samples.clear()
+        th_s = threading.Thread(target=sampler, args=(stop,))
+        th_s.start()
         res, t0, t1 = run_wave(wave_i, a.max_tokens)
+        stop.set()
+        th_s.join()
+        v1 = snap()
         hb1 = host_backed()
         wave_i += 1
         ok = [x for x in res if x and "error" not in x and x["first"] and x["completion"] > 50]
@@ -158,9 +191,9 @@ for ph in a.plan.split(","):
                "sum_tps": sum(rates), "agg_overlap_tps": ov / (dec1 - dec0) if dec1 > dec0 else None,
                "overlap_s": dec1 - dec0, "tokens": sum(x["completion"] for x in ok), "wall_s": t1 - t0,
                "evicted_before": hb0, "evicted_after": hb1, "info": info if k == 0 else None,
-               "errors": [x for x in res if x and "error" in x], "prompt": [x.get("prompt") for x in res if x], "cached": [x.get("cached") for x in res if x]}
+               "vram0": v0, "vram1": v1, "vram_min_free_mb": min([s[1][0]["free_mb"] for s in samples] or [None]), "vram_max_hb_mb": max([s[1][0]["host_backed_mb"] + s[1][0]["fx_given_back_mb"] for s in samples] or [None]), "errors": [x for x in res if x and "error" in x], "prompt": [x.get("prompt") for x in res if x], "cached": [x.get("cached") for x in res if x]}
         rows.append(row)
-        print(json.dumps({k2: v for k2, v in row.items() if k2 not in ("prompt", "cached")}), flush=True)
+        print(json.dumps({k2: v for k2, v in row.items() if k2 not in ("prompt", "cached", "vram0", "vram1")}), flush=True)
 if hogp:
     hog_cmd("quit")
 json.dump({"meta": log, "rows": rows}, open(a.out, "w"))

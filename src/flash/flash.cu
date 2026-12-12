@@ -4179,6 +4179,10 @@ size_t Worker::vram_move(bool to_host, size_t want) {
         off += c.bytes;
     }
     vmove_end();
+    if (moved) {
+        vst_[to_host ? 0 : 2].fetch_add(1, std::memory_order_relaxed);
+        vst_[to_host ? 1 : 3].fetch_add(moved, std::memory_order_relaxed);
+    }
     return moved;
 }
 
@@ -4263,6 +4267,7 @@ void Worker::vram_tick() {
     vlast_ = now;
     static const size_t low = (size_t)env_int("FLASH_VRAM_LOW_MB", 128) << 20, target = (size_t)env_int("FLASH_VRAM_TARGET_MB", 256) << 20;
     const size_t fr = free_bytes();
+    vfree_pub_.store((long long)fr, std::memory_order_relaxed);
     // what other processes took (their growth since the start): only that is given back, and it comes back as soon as
     // they give it up again (review H1: the engine's own graph / workspace growth used to move experts for good)
     // [q4-vram-cw] + the other workers of this process on this card (D3 C workers, stages): their bytes and graphs are own
@@ -5856,6 +5861,7 @@ size_t Worker::ec_fx_shed(size_t need) {
         freed += b;
     }
     vmove_end();
+    vst_[4].fetch_add(freed, std::memory_order_relaxed);
     fprintf(stderr, "[flash] GPU%d VRAM pressure: %.0f MB free, %.0f MB of dedicated expert-cache slots given back first (%d groups "
             "read from host memory again; %.0f MB of them given back now), %.0f MB free after\n", dev_, f0, freed / 1048576.0, out,
             fx_off_bytes_ / 1048576.0, free_bytes() / 1048576.0);
@@ -5885,6 +5891,7 @@ size_t Worker::ec_fx_regrow(size_t max_bytes) {
             sl.live = true;
         }
         fx_off_bytes_ -= b;
+        vst_[5].fetch_add(b, std::memory_order_relaxed);
         fprintf(stderr, "[flash] GPU%d VRAM free again: %.0f MB of dedicated expert-cache slots back (empty, refilled as the cache "
                 "admits; %.0f MB still given back), %.0f MB free\n", dev_, b / 1048576.0, fx_off_bytes_ / 1048576.0, free_bytes() / 1048576.0);
         return b;
