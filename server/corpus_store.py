@@ -31,8 +31,14 @@ def _ntok(ln):
     return ln.count(",") + 1
 
 
+def prev_generation(cp):
+    if not os.path.exists(cp) and os.path.exists(cp + ".bak"):
+        return read_good(cp + ".bak")
+    return read_good(cp)
+
+
 def load_newest(cp, budget):
-    lines = read_good(cp)[0] + read_good(cp + ".cur")[0]
+    lines = prev_generation(cp)[0] + read_good(cp + ".cur")[0]
     out, used = [], 0
     for ln in reversed(lines):
         ids = _parse(ln)
@@ -74,7 +80,7 @@ def rotate(cp, keep_tokens):
 def _rotate(cp, keep_tokens):
     if not os.path.exists(cp + ".cur"):
         return None
-    prev, d0 = read_good(cp)
+    prev, d0 = prev_generation(cp)
     cur, d1 = read_good(cp + ".cur")
     merged = prev + cur
     out, used = [], 0

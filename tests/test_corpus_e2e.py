@@ -12,7 +12,7 @@ import corpus_store  # noqa: E402
 
 NAMES = {"_corpus_keep_tokens", "_corpus_flush", "_corpus_writer", "_corpus_init", "_corpus_add", "_corpus_feed_once",
          "_lk_shadow_feed"}
-VARS = {"_corpus_buf", "_corpus_ready", "_LK_SHADOW", "_corpus_lock"}
+VARS = {"_corpus_buf", "_corpus_ready", "_LK_SHADOW", "_corpus_lock", "_corpus_io_lock"}
 
 
 def load_app_corpus():

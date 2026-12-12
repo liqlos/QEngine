@@ -447,21 +447,23 @@ def _corpus_keep_tokens():
 
 
 _corpus_lock = threading.Lock()
+_corpus_io_lock = threading.Lock()
 
 
 def _corpus_flush(final=False):
     cp = os.environ.get("QE_CORPUS_FILE")
     if not cp:
         return
-    with _corpus_lock:
-        buf, _corpus_buf[:] = _corpus_buf[:], []
-    if not corpus_store.append_cur(cp, buf):
+    with _corpus_io_lock:
         with _corpus_lock:
-            _corpus_buf[:0] = buf
-        return
-    if not final:
-        return
-    r = corpus_store.rotate(cp, _corpus_keep_tokens())
+            buf, _corpus_buf[:] = _corpus_buf[:], []
+        if not corpus_store.append_cur(cp, buf):
+            with _corpus_lock:
+                _corpus_buf[:0] = buf
+            return
+        if not final:
+            return
+        r = corpus_store.rotate(cp, _corpus_keep_tokens())
     if r is not None:
         print("[corpus-file] wrote %d answers to %s (dropped %d bad lines)" % (r[0], cp, r[1]), flush=True)
 
