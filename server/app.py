@@ -2359,10 +2359,10 @@ class Generator:
                 ids.extend(t)
         return ids
 
-    def remember(self, affinity, prompt, out):
+    def remember(self, affinity, prompt, out, conv=None):
         with self.seg_lock:
             lst = self.turns.setdefault(affinity, [])
-            lst.append((len(prompt), len(out), array.array("i", list(prompt) + list(out))))
+            lst.append((len(prompt), len(out), array.array("i", list(prompt) + list(out)), conv))
             del lst[:-16]
             self.turns.move_to_end(affinity)
             while sum(len(t[2]) for v in self.turns.values() for t in v) > 30_000_000:  # ~120 MB
@@ -2380,11 +2380,12 @@ class Generator:
         with self.seg_lock:
             cand = list(self.turns.get(job.affinity, []))
         best = None
-        for np_, no, po in cand:
+        for np_, no, po, _cv in cand:
             l = lcp_len(po, ids)
             if l >= np_ and (best is None or np_ > best[0]):
                 best = (np_, no, po, l)
         if best is None:
+            self.check_prompt_diverged(job, ids, cand)
             return
         np_, no, po, l = best
         if l < np_ + no:
@@ -2404,6 +2405,27 @@ class Generator:
             diag("REPLY_REPREFILLED", f"slot {job.slot} prompt {len(ids)} cached {job.reused} "
                  f"(src {job.src or 'live/snapshot'}): previous prompt {np_} + reply {no} matched "
                  f"but was computed again")
+    def check_prompt_diverged(self, job, ids, cand):
+        """Diagnostics: a later turn of a conversation whose previous prompt is not a prefix of this prompt in tokens
+        (the client changed the text, or the same text tokenized differently): PROMPT_DIVERGED with the first differing
+        index and whether the decoded text of the two prompts still agrees there (text_same: a tokenization difference)."""
+        conv = getattr(getattr(job.ids, "agent", None), "conv", None)
+        if conv is None or conv.turns < 2:
+            return
+        mine = [c for c in cand if c[3] == conv.id]
+        if not mine:
+            return
+        np_, no, po, _cv = mine[-1]
+        l = lcp_len(po, ids)
+        if np_ - l < 2:
+            return
+        dec = lambda t: self.tok.decode(list(t), skip_special_tokens=False)
+        lo = max(0, l - 8)
+        old, new = dec(po[lo:min(np_, l + 24)]), dec(ids[lo:l + 24])
+        text_same = dec(po[:np_]) == dec(ids[:np_])
+        diag("PROMPT_DIVERGED", f"slot {job.slot} prompt {len(ids)} cached {job.reused}: previous prompt {np_} diverges at "
+             f"{l} ({np_ - l} tokens before its end), text_same {text_same}: previous {old!r} now {new!r}")
+
     def remember_turn(self, prompt, out):
         """The engine's live state holds the tokens the model generated; re-tokenizing the reply
         when the client sends it back often gives other ids (merged whitespace, trimmed reasoning,
@@ -4183,7 +4205,8 @@ class Job:
                     not self.cut or getattr(self, "keep", None) is not None):
                 keep_out = self.det.ids if not self.cut else self.det.ids[:self.keep]
                 if not promoted:  # (the next turn renders a </think> the tokens don't have: not a changed reply)
-                    self.gen.remember(self.affinity, self.ids, keep_out)
+                    self.gen.remember(self.affinity, self.ids, keep_out,
+                                      getattr(getattr(getattr(self.ids, "agent", None), "conv", None), "id", None))
                 self.gen.remember_turn(self.ids, keep_out)
             if getattr(self, "det", None) is not None and not self.cancelled():
                 try:
