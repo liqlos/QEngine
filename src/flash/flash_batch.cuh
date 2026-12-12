@@ -5,6 +5,7 @@
 // (segments, drafts, sampling) serves every set of slots.
 #pragma once
 #include "../idle_probe.cuh"  // [q35-idle] QE_IDLE_PROBE_SITE (empty unless QE_IDLE_PROBE)
+#include "../lk_budget.h"
 
 namespace flash {
 static_assert(XROWS == PFM, "rbcur_ is sized PFM rows (flash_seq.cu)");
@@ -409,17 +410,16 @@ __global__ void k_lk_scan_c_b(const int* __restrict__ cd, const int* __restrict_
     // [pp-lookup] scan_cap comes from the host (FLASH_CORPUS_SCAN); 0 = the whole ring
     const int nc_all = cn[0];
     const int ring = cn[1];
-    const int total = ring > 0 ? ring : nc_all;
-    if (nc_all < 2 || total < 2) return;
-    const int nc = (scan_cap > 0 && total > scan_cap) ? scan_cap : total;
-    const int start = nc_all - nc;
+    const lkb::ScanWin win = lkb::scan_win(nc_all, ring, scan_cap);
+    if (!win.ok) return;
+    const int nc = win.nc, total = win.total;
     const int slot = segs[sg], n = hnb[slot];
     if (n < 1) return;
     const int* hd = hdb + (size_t)slot * hstride;
     const int last = hd[n - 1];
     unsigned long long key = 0ull;
     for (int jj = blockIdx.x * blockDim.x + threadIdx.x; jj < nc - 1; jj += gridDim.x * blockDim.x)
-        if (const int j = ring > 0 ? (start + jj + total) % total : start + jj; j + 1 < total && cd[j] == last && cd[j + 1] >= 0) {
+        if (const int j = lkb::scan_pos(win, ring, jj); j + 1 < total && cd[j] == last && cd[j + 1] >= 0) {
             int s = 1;
             while (s < 32 && j - s >= 0 && n - 1 - s >= 0 && cd[j - s] == hd[n - 1 - s]) s++;
             const unsigned long long k2 = ((unsigned long long)s << 32) | (unsigned)j;
