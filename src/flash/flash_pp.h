@@ -240,7 +240,8 @@ class PpEngine {
     // persistent decode state (bg_*), under bmu_
     struct BgSlot {
         bool member = false, park = false, leave = false, stop = false, inflight = false, bad = false, room_stop = false;
-        int lim = 0, rem = -1, ahead = 1, room = 0, pos = 0, group = -1;
+        int rem = -1, ahead = 1, room = 0, pos = 0, group = -1;
+        bool live_seen = false;
         int rows = 0;  // [pp-lookup] rows of its next step (0: k + 1)
         std::vector<int> toks, steps, lims, blks;
     };

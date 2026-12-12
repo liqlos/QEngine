@@ -1008,12 +1008,14 @@ bool PpEngine::bg_run(const std::vector<BgReq>& req, int k, const std::vector<in
             b.group = best;
         }
         b.ahead = std::max(1, r.ahead);
-        b.rows = std::max(0, r.rows);  // [pp-lookup] (0: k + 1, the plain step)
+        static const bool rows_live_run = env_int("FLASH_PP_ROWSLIVE", 0) != 0;
+        if (!(rows_live_run && b.live_seen && (b.inflight || !b.toks.empty() || !b.steps.empty())))
+            b.rows = std::max(0, r.rows);  // [pp-lookup] (0: k + 1, the plain step)
         b.room = std::max(b.room, r.room);
         if (!b.inflight && b.toks.empty()) {  // nothing ahead of the caller: its view of the slot is current
             b.rem = r.rem;
-            b.lim = r.lim;
             b.pos = r.pos;
+            b.live_seen = false;
             b.room = r.room;
             b.stop = b.bad = false;
         }
@@ -1138,11 +1140,11 @@ void PpEngine::bg_task(int s, int gi) {
                 BgSlot& b = bs_[x];
                 if (b.park || b.stop) continue;
                 g.cur.push_back(x);
-                g.curlim.push_back(b.lim);
-                // [pp-lookup] the segment's rows: the caller's (1 + its long lookup drafts), never more than its limit
-                // lets it accept, never fewer than k + 1
-                const int r0 = b.rows > 0 ? b.rows : bk_ + 1;
-                g.currows.push_back(std::max(std::min(r0, std::min(MAXP, b.lim + 1)), bk_ + 1));
+                // [pp-lookup] the segment's rows: the caller's (1 + its long lookup drafts), never more than the tokens
+                // still wanted let it accept, never fewer than k + 1
+                const lkb::SegRows sr = lkb::seg_rows(b.rows, b.rem, bk_, MAXP);
+                g.currows.push_back(sr.rows);
+                g.curlim.push_back(sr.lim);
                 b.inflight = true;
             }
         {  // one launch carries one group and at most MAXM rows: the longest segments shrink first (as brows_fit)
@@ -1236,6 +1238,7 @@ void PpEngine::bg_task(int s, int gi) {
             bool eos = false;
             for (int j = 0; j < c; j++) eos |= t[j] == EOS || t[j] == EOS + 2;
             lkb::bg_after_step(b, c, blks[i], bad, eos, k, MAXM, MAXP, nrun, lq, rows_live, bst_.stops, bst_.parks);
+            if (rows_live) b.live_seen = true;
         }
         bcv_.notify_all();
     }

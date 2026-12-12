@@ -40,6 +40,15 @@ inline void live_step(LiveSlot& s, int blk, int c, int kb, int maxm, int nrun, i
     s.rows = live_rows(blk, kb, maxm, std::max(1, nrun), rem_after, s.room - s.pos - c - 3, q);
 }
 
+struct SegRows { int rows, lim; };
+
+inline SegRows seg_rows(int want_rows, int rem, int k, int maxp) {
+    const int r0 = want_rows > 0 ? want_rows : k + 1;
+    const int remcap = rem > 0 ? rem - 1 : (1 << 20);
+    const int cr = std::max(std::min(r0, std::min(maxp, remcap + 1)), k + 1);
+    return {cr, std::min(cr - 1, remcap)};
+}
+
 template <class S, class C>
 inline void bg_after_step(S& b, int c, int blk, bool bad, bool eos, int k, int maxm, int maxp, int nrun, int q, bool live, C& stops, C& parks) {
     if (live) {
@@ -51,8 +60,6 @@ inline void bg_after_step(S& b, int c, int blk, bool bad, bool eos, int k, int m
     b.inflight = false;
     const int nr = std::max(k + 1, std::min(b.rows > 0 ? b.rows : k + 1, maxp));
     if (b.rem >= 0) b.rem = std::max(0, b.rem - c);
-    b.lim = b.rem > 0 ? std::min(k, b.rem - 1) : k;
-    if (live && b.rows > 0) b.lim = std::min(b.rows - 1, b.rem > 0 ? b.rem - 1 : INT_MAX);
     if (bad || eos || b.rem == 0) {
         b.stop = true;
         b.bad |= bad;
