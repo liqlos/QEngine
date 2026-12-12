@@ -190,6 +190,7 @@ def encode_test():
 
     class Ids(list):
         hint = 0
+        user_at = 0
 
     ns["Ids"] = Ids
     ns["SENT"] = "﷑"

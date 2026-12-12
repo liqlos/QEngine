@@ -387,6 +387,9 @@ def effort_tail(text):
         return text
     if head:
         i = head.find("<|im_end|>\n")
+        if i < 0:
+            EFFORT_STATS["kept"] += 1
+            return text
         rest = head[i + len("<|im_end|>\n"):]
         head = head[:i + len("<|im_end|>\n")]
     cut = min((j for j in (rest.find("<|im_start|>user"), rest.find("<|im_start|>assistant")) if j >= 0), default=len(rest))
@@ -490,7 +493,9 @@ def _corpus_flush(final=False):
     cp = os.environ.get("QE_CORPUS_FILE")
     if not cp:
         return
-    with _corpus_io_lock:
+    if not _corpus_io_lock.acquire(timeout=10):
+        return
+    try:
         with _corpus_lock:
             buf, _corpus_buf[:] = _corpus_buf[:], []
         if not corpus_store.append_cur(cp, buf):
@@ -500,6 +505,8 @@ def _corpus_flush(final=False):
         if not final:
             return
         r = corpus_store.rotate(cp, _corpus_keep_tokens())
+    finally:
+        _corpus_io_lock.release()
     if r is not None:
         print("[corpus-file] wrote %d answers to %s (dropped %d bad lines)" % (r[0], cp, r[1]), flush=True)
 
@@ -1219,6 +1226,7 @@ class Ids(list):
     with images, mm = (image embeddings, M-RoPE positions, position shift) for the engine."""
     hint = 0
     pin = 0
+    user_at = 0
     mm = None
     label = ""
     img = (0, 0)
@@ -1890,7 +1898,7 @@ class Generator:
         return {"prep": dict(PREP_STATS, thread_bytes=PREP_THREAD_BYTES, inflight=_prep_inflight),
                 "outbox": dict(off, enabled=outbox.ENABLED, items_per_wakeup=round(off["items"] / max(1, off["wakeups"]), 2)),
                 "env_pin": dict(PIN_STATS, enabled=ENV_PIN),
-                "finish_wait": {"pending": len(self.finish_wait), "enabled": FINISH_WAIT},
+                "finish_wait": {"pending": len(getattr(self, "finish_wait", ())), "enabled": FINISH_WAIT},
                 "switch_interval_s": sys.getswitchinterval(),
                 "engine_pin": par.get("pin", {}),
                 "effort_tail": dict(EFFORT_STATS, enabled=EFFORT_TAIL),
@@ -2158,8 +2166,9 @@ class Generator:
                     raise
                 except Exception as ex:  # undecodable base64 / not an image / URL not reachable / placeholder mismatch
                     raise InputError(f"image input: {ex}") from ex
-                hint, pin = ids.hint, ids.pin
+                hint, pin, user_at = ids.hint, ids.pin, ids.user_at
                 ids = Ids(exp)
+                ids.user_at = user_at
                 ids.hint, ids.pin, ids.mm, ids.label, ids.agent, ids.guard = hint, pin, (emb, rope3, delta), label, info, guard
                 ids.img = (len(images), emb.shape[0])
                 print(f"{len(images)} image(s): {emb.shape[0]} tokens, encoded in {time.time() - t0:.2f}s", flush=True)
@@ -2343,6 +2352,8 @@ class Generator:
                 # (harmony, segments at <|start|>: the system and developer messages end at the first user message)
                 if not ids.hint and EFFORT_TAIL and _EFFORT_SEG.match(seg):
                     ids.hint = len(ids)
+                if not ids.user_at and seg.startswith("<|im_start|>user"):
+                    ids.user_at = len(ids)
                 if not ids.hint and (seg.startswith("<|im_start|>user") or (sm == "<|start|>" and seg.startswith("<|start|>user"))):
                     ids.hint = len(ids)
                 ids.extend(t)
@@ -2472,7 +2483,7 @@ class Generator:
     def first_user_end(self, ids):
         """Position just past the first user message (0: unknown): a prefix match that reaches beyond it is the same
         conversation, not only a shared system prompt."""
-        start = self.system_end(ids)
+        start = (getattr(ids, "user_at", 0) or 0) or self.system_end(ids)
         for i in range(start, len(ids)):
             if ids[i] == self.im_end:
                 return i + 1
@@ -2804,7 +2815,7 @@ class Generator:
             with self.cv:
                 while not self.queue and not active and not self.ctrl and not prefills and not parked:
                     self.beat("idle")
-                    if self.finish_q:
+                    if self.finish_q or self.finish_wait:
                         break
                     if self.retry_q:  # (released at the top of the loop when idle)
                         break

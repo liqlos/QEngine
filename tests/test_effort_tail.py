@@ -85,4 +85,12 @@ app.EFFORT_TAIL = True
 two = [{"role": "system", "content": sysmsg}, {"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}, {"role": "user", "content": "c"}]
 t2 = app.effort_tail(tmpl.render(two, tools, reasoning_effort="high"))
 check(t2.count("Reasoning effort") == 1 and t2.index("Reasoning effort") < t2.index("<|im_start|>user"), "a longer conversation: one sentence before the first user turn")
+app.EFFORT_TAIL = True
+gs = types.SimpleNamespace(im_end=tok.token_to_id("<|im_end|>"), system_end=lambda i: G.system_end(s, i))
+for on in (True, False):
+    app.EFFORT_TAIL = on
+    ids_f = enc(app.effort_tail(tmpl.render(msgs, tools, reasoning_effort="high")))
+    pos = G.first_user_end(gs, ids_f)
+    check(pos > 0 and tok.decode(list(ids_f[ids_f.user_at:pos]), skip_special_tokens=False).startswith("<|im_start|>user\nfix the bug"), "first_user_end is the end of the first user message (tail %s)" % on)
+app.EFFORT_TAIL = True
 print("test_effort_tail: %d checks pass" % n)
