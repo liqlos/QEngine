@@ -9282,12 +9282,12 @@ int qe_par_info(void* p, char* buf, int n) {
     FE* e = (FE*)p;
     std::string j = e->par_json;
     if (e->ppb && j.size() > 1) {
-        char x[512];
+        char x[768];
         const PpEngine::BgStats b = e->ppb->bg_stats();
         snprintf(x, sizeof x, ", \"pipeline_prompts\": %lld, \"pipeline_tokens\": %lld, \"pipeline_ms\": %.0f, \"region_waits\": %lld, "
                  "\"decode_calls\": %lld, \"decode_group_steps\": %lld, \"decode_parks\": %lld, \"decode_stops\": %lld, \"decode_joins\": %lld, "
-                 "\"decode_leaves\": %lld, \"decode_settles\": %lld}", e->ppb_jobs, e->ppb_tok, e->ppb_ms, e->ppb_waits, b.calls, b.steps, b.parks,
-                 b.stops, b.joins, b.leaves, e->ppb_settles);
+                 "\"decode_leaves\": %lld, \"decode_settles\": %lld, \"decode_moves\": %lld, \"decode_group_sizes\": [%d, %d, %d]}", e->ppb_jobs, e->ppb_tok, e->ppb_ms, e->ppb_waits, b.calls, b.steps, b.parks,
+                 b.stops, b.joins, b.leaves, e->ppb_settles, b.moves, b.gsz[0], b.gsz[1], b.gsz[2]);
         j = j.substr(0, j.size() - 1) + x;
     }
     if (buf && n > 0) snprintf(buf, n, "%s", j.c_str());

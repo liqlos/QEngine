@@ -224,7 +224,7 @@ class PpEngine {
     // stop every group (steps in flight finish) and hand every member's buffer to fn; members cleared
     void bg_stop(const std::function<void(int, BgTake&)>& fn);
     std::function<void()> on_touch;  // set by the server: called before any other use of the stage threads
-    struct BgStats { long long calls = 0, steps = 0, parks = 0, stops = 0, joins = 0, leaves = 0; };
+    struct BgStats { long long calls = 0, steps = 0, parks = 0, stops = 0, joins = 0, leaves = 0, moves = 0; int gsz[4] = {0, 0, 0, 0}; };
     BgStats bg_stats() const;
 
   private:
