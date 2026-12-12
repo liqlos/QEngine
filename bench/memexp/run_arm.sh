@@ -22,7 +22,7 @@ trap 'cleanup; exit 143' TERM INT
 trap cleanup EXIT
 [ -e "$OUT/res.json" ] && OUT="${OUT}_$(date +%s)"; mkdir -p "$OUT/cache" "$OUT/corpus"
 if [ "${CORPUS_LINES:-0}" -gt 0 ]; then head -n "$CORPUS_LINES" ~/qe-corpus/replies.txt.keep-20261212 > "$OUT/corpus/replies.txt"; else : > "$OUT/corpus/replies.txt"; fi
-envs=(-e QE_MODEL=/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207 -e QE_CORPUS_FILE=/corpus/replies.txt
+envs=(-e QE_MODEL=/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 -e QE_CORPUS_FILE=/corpus/replies.txt
   -e FLASH_PAR=pp -e FLASH_PP_LAYERS=$LAYERS -e FLASH_MAX_SEQS=5 -e FLASH_BATCH_K1_N=0 -e FLASH_PP_LOOKUP=1 -e FLASH_MTP_K=2
   -e FLASH_CORPUS=33554432 -e FLASH_CORPUS_MIN=8 -e FLASH_CORPUS_SCAN=8388608 -e FLASH_KV_ARCHIVE_GB=12
   -e FLASH_EC_RECLAIM_S=900 -e FLASH_EVICT_MIN_IDLE_S=900 -e FLASH_LK_SHADOW=0 -e FLASH_RETURN_ORDER=0
