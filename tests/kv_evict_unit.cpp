@@ -113,6 +113,33 @@ static void fixed_cases() {
         e.hist.insert(e.hist.end(), 3, 9);
         EXPECT(kve::end_usable(e, 80));
     }
+    {  // a resident conversation whose archived rows were dropped (KV in RAM, host pressure) still resumes at its end state
+        Conv r;
+        r.hist.assign(80, 4);
+        sync_conv(r, 1 << 30, true, true);
+        kve::drop_rows(r);
+        EXPECT(r.kv_n == 0 && r.end && !kve::end_usable(r, 80));
+        EXPECT(kve::end_usable(r, 80, true) && kve::end_usable(r, 95, true) && !kve::end_usable(r, 79, true));
+        r.end = nullptr;
+        EXPECT(!kve::end_usable(r, 80, true));
+    }
+    {  // a fork resumed from the parent's end state keeps it as a checkpoint of its own; the parent keeps its own
+        Conv par2;
+        par2.hist.assign(80, 4);
+        sync_conv(par2, 1 << 30, true, true);
+        std::vector<int> ids2(80, 4);
+        Conv f;
+        kve::fork_from(f, par2, ids2.data(), 80);
+        EXPECT(f.ck.empty());
+        auto st = par2.end;
+        EXPECT(kve::adopt_end(f, par2, st, 80, 4));
+        EXPECT(f.ck.size() == 1 && f.ck[0] == st && st->kind == 4 && par2.end == st);
+        EXPECT(!kve::adopt_end(f, par2, st, 80, 4) && f.ck.size() == 1);
+        Conv g;
+        EXPECT(!kve::adopt_end(g, par2, st, 79, 4) && g.ck.empty());
+        auto other = std::make_shared<State>(*st);
+        EXPECT(!kve::adopt_end(g, par2, other, 80, 4) && g.ck.empty());
+    }
     // rows archived past a cut are not reused when the sequence regrows with other tokens
     Conv c;
     c.hist.assign(50, 3);

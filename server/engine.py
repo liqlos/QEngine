@@ -710,13 +710,16 @@ class Engine(SteeringMixin):  # + steer_info / set_steering / capture (server/st
 
     def mark_finished(self, slot, used):
         """The conversation in `slot` is over (its owner told the server): the engine may evict it before its idle floor.
-        Only when the slot still holds the conversation of that last use (its `used` tick) and is not generating."""
+        Only when the slot still holds the conversation of that last use (its `used` tick). None: that conversation is still
+        generating, ask again when the reply has ended."""
         if "qe_set_return" not in self.fns or "qe_slot_info" not in self.fns:
             return False
         b = (ctypes.c_longlong * 7)()
         self.lib.qe_slot_info(self.h, int(slot), b)
-        if b[3] or b[4] != used:
+        if b[4] != used:
             return False
+        if b[3]:
+            return None
         self.lib.qe_set_return(self.h, int(slot), -1.0)
         return True
 

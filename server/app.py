@@ -1784,6 +1784,7 @@ class Generator:
         self.retry_q = []  # (time, job, retry_gen): starts refused after admission (see _loop)
         self.sessions = collections.OrderedDict()
         self.finish_q = []
+        self.finish_wait = []
         self.retry_gen = 0  # +1 whenever a sequence or a prefill ends: the refused starts try again
         self.starting = None  # the job inside begin_start (hang monitor)
         self.engine.set_exit_hook(self._on_engine_exit)
@@ -2462,13 +2463,18 @@ class Generator:
         return True
 
     def drain_finish(self):
-        if not self.finish_q:
+        if not self.finish_q and not self.finish_wait:
             return
         with self.cv:
             q, self.finish_q = self.finish_q, []
+        q = self.finish_wait + q
+        self.finish_wait = []
         for slot, used in q:
             try:
-                if self.engine.mark_finished(slot, used):
+                r = self.engine.mark_finished(slot, used)
+                if r is None:
+                    self.finish_wait.append((slot, used))
+                elif r:
                     print(f"session end: slot {slot} marked finished (evictable before its idle floor)", flush=True)
             except Exception as ex:
                 print(f"session end: {ex!r}", flush=True)

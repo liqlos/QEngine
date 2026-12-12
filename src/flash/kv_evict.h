@@ -399,10 +399,22 @@ bool reachable(const C& c) {
 }
 // M: tokens of the conversation that match the prompt. The end state is usable when it lies within the match (pos <= M): a prompt
 // that agrees with the conversation up to the end state but not past it (the reply's last tokens re-rendered by the client, a
-// few tokens of history beyond the next prompt) still resumes there and computes only the rest, not back to an older checkpoint
+// few tokens of history beyond the next prompt) still resumes there and computes only the rest, not back to an older checkpoint.
+// resident: the rows are in the slot's region, so an archive trimmed by drop_rows (kv_n = 0) does not matter (as in ck_usable)
 template <class C>
-bool end_usable(const C& c, int M) {
-    return c.end && c.end->pos > 0 && c.end->pos <= M && c.kv_n >= c.end->pos;
+bool end_usable(const C& c, int M, bool resident = false) {
+    return c.end && c.end->pos > 0 && c.end->pos <= M && (resident || c.kv_n >= c.end->pos);
+}
+// a fork resumed from the parent's end state (not in its ck list) keeps that state as its own turn-end checkpoint, so a later
+// branch off the fork has a restore point at the fork's resume position
+template <class C, class P>
+bool adopt_end(C& d, const C& from, const P& st, int L, int keep, int keep8 = 0) {
+    if (!st || st != from.end || st->pos != L || L <= 0) return false;
+    for (const auto& x : d.ck)
+        if (x == st) return false;
+    st->kind = 4;
+    add_ck(d, st, keep, keep8);
+    return true;
 }
 // resident: the rows below a checkpoint are in the slot's region
 template <class C, class S>

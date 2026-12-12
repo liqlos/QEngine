@@ -3013,7 +3013,7 @@ struct FE {
                 b = Src{&c, M, nullptr, true};
                 brank = 3;
             }
-            if (kve::end_usable(c, M) && c.end->pos < n && better(c.end->pos, res ? 2 : 1)) {
+            if (kve::end_usable(c, M, res) && c.end->pos < n && better(c.end->pos, res ? 2 : 1)) {
                 b = Src{&c, c.end->pos, c.end, false};
                 brank = res ? 2 : 1;
             }
@@ -6362,6 +6362,7 @@ static int start_begin(void* p, const int* ids, int n, int k, unsigned long long
         if (y == x) e->sl[y].hist.resize(L);
         else e->sl[y].hist.assign(e->sl[x].hist.begin(), e->sl[x].hist.begin() + L);
         target = new_conv(&s);
+        kve::adopt_end(*target, *s.c, s.st, L, e->ckpt_keep, e->ckpt_tail);
         if (y == x) {  // the old conversation left the slot
             Conv* old = s.c;
             old->slot = -1;
