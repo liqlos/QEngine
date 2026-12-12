@@ -126,6 +126,13 @@ def version_info(lib=None):
     return _version_info(os.path.realpath(lib or os.path.join(ROOT, "build", "libqengine.so")))
 
 
+# The scheduler thread leaves the GIL on every engine call and takes it back afterwards; while the HTTP thread (request
+# preparation, JSON, SSE) holds it, that takes up to this interval. 5 ms (the interpreter default) stalls a step loop of
+# ~16 ms steps visibly; 1 ms measured: p99 of a loop iteration 39 -> 16 ms next to a thread that is busy half of the time.
+SWITCH_INTERVAL_S = env_float("QE_SWITCH_INTERVAL_S", 0.001)
+if SWITCH_INTERVAL_S > 0:
+    sys.setswitchinterval(SWITCH_INTERVAL_S)
+
 # QE_STEP_PROF=1: per-step host timing of the single-sequence decode loop (ctypes step call, metrics,
 # feed = detokenize + parser hand-off, check_done, the rest of the loop iteration), one JSON line per
 # request to $QE_STEP_PROF_FILE (default step_prof.jsonl) with the prompt ids, plus a log summary
@@ -3149,6 +3156,8 @@ def repetition_period(ids, max_period=200, min_span=600, min_reps=5):
         span = max(min_span, min_reps * p)
         if span + p > n:
             break
+        if ids[n - 1] != ids[n - 1 - p] or ids[n - span] != ids[n - span - p]:
+            continue
         if ids[n - span:] == ids[n - span - p:n - p]:
             return p
     return 0
