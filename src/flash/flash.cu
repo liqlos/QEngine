@@ -5746,11 +5746,19 @@ size_t Worker::release_failed_load(bool tp_rank) {
 }
 
 int Worker::ec_add_free(const char* why) {
-    if (!ec_on_ || !ec_n_ || p_.pp()) return 0;
+    const char* keep_env = env_str("FLASH_EC_KEEP_MB");
+    if (!ec_on_ || !ec_n_ || (p_.pp() && !keep_env)) return 0;
     CUDA_CHECK(cudaSetDevice(dev_));
     int unc = 0;  // cold groups without a device copy now
     for (int ci = 0; ci < ec_n_; ci++) unc += ec_slot_of_[ci] < 0 && !ec_pend_[ci];
-    const long long fr = (long long)free_bytes(), margin = (long long)(load_margin().total_mb * 1048576.0);
+    const LoadMargin lm0 = load_margin();
+    double keep_mb = lm0.user_mb;
+    if (keep_env) {
+        std::stringstream ss(keep_env);
+        int i = 0;
+        for (std::string x; std::getline(ss, x, ',') && i <= dev_; i++) keep_mb = atof(x.c_str());
+    }
+    const long long fr = (long long)free_bytes(), margin = (long long)((lm0.total_mb - lm0.user_mb + keep_mb) * 1048576.0);
     const long long avail = (long long)((double)(fr - margin) * card_share_);
     // (review M3b: capped by every cold group, not by those uncached now: the KV-tail slots a growing context takes back
     // hand their groups to the empty fx slots through the admissions, so this VRAM is not idle in a long conversation)

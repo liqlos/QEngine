@@ -6233,6 +6233,8 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
     for (Worker* w : e->W) w->ss_claim_n_ = 0, w->ss_claim_us_ = 0, w->ss_claim_max_us_ = 0, w->ss_claim_drop_ = 0;  // ([dyn-slots-r1fix] review L2: nor its claims)
     e->a_peak = e->claimed_n();
     e->dyn_serving = true;
+    if (e->ppb && env_str("FLASH_EC_KEEP_MB"))
+        for (Worker* w : e->W) w->ec_add_free("PP keep");
     for (Worker* w : e->W) w->set_serving();  // (the whole load done: the VRAM-pressure check and serving-time reclaims start)
     if (e->pph)
         for (Worker* w : e->pph->S) w->set_serving();
