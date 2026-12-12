@@ -6,6 +6,7 @@ import threading
 import types
 
 os.environ["QE_DIAG_LOG"] = os.path.join(tempfile.mkdtemp(), "diag.log")
+os.environ.setdefault("QE_EFFORT_TAIL", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server"))
 import app
 from tokenizers import Tokenizer

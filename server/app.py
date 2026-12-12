@@ -358,7 +358,7 @@ class Template:
                              **{k: v for k, v in kw.items() if v is not None})
 
 
-EFFORT_TAIL = env_int("QE_EFFORT_TAIL", 1) != 0
+EFFORT_TAIL = env_int("QE_EFFORT_TAIL", 0) != 0
 _EFFORT_HEAD = re.compile(r"\A<\|im_start\|>system\nReasoning effort is set to (xhigh|high|low|off)\.")
 _EFFORT_SEG = re.compile(r"\A<\|im_start\|>system\nReasoning effort is set to (?:xhigh|high|low|off)\.<\|im_end\|>\n\Z")
 EFFORT_STATS = {"moved": 0, "kept": 0}
