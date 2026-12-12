@@ -1,4 +1,5 @@
 import threading
+import weakref
 
 
 class Outbox:
@@ -46,7 +47,7 @@ class Outbox:
 
 
 _tl = threading.local()
-_boxes = {}
+_boxes = weakref.WeakKeyDictionary()
 _boxes_lock = threading.Lock()
 
 

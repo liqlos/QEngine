@@ -108,6 +108,11 @@ class Req:
         self.headers = {"content-length": str(n)}
 
 
+async def loop_wait(ev):
+    while not ev.is_set():
+        await asyncio.sleep(0.005)
+
+
 async def prep_test():
     ns = prep_ns()
     in_prep = ns["in_prep"]
@@ -148,6 +153,19 @@ async def prep_test():
     def boom():
         raise ValueError("bad")
 
+    started = threading.Event()
+
+    def slow():
+        started.set()
+        time.sleep(0.3)
+
+    task = asyncio.ensure_future(in_prep(Req(10**6), slow))
+    await loop_wait(started)
+    task.cancel()
+    await asyncio.sleep(0.05)
+    check(ns["_prep_inflight"] == 1, "a cancelled waiter keeps the counter while the worker still runs")
+    await asyncio.sleep(0.4)
+    check(ns["_prep_inflight"] == 0, "counter back to 0 once the worker finished")
     try:
         await in_prep(Req(10**6), boom)
         check(False, "exception propagates")

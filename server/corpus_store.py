@@ -1,4 +1,7 @@
 import os
+import threading
+
+LOCK = threading.RLock()
 
 
 def _parse(ln):
@@ -48,7 +51,12 @@ def append_cur(cp, buf):
         return True
     lines = "".join(",".join(str(t) for t in ids) + "\n" for ids in buf)
     try:
-        with open(cp + ".cur", "a") as fh:
+        with LOCK, open(cp + ".cur", "a+") as fh:
+            fh.seek(0)
+            data = fh.read()
+            if data and not data.endswith("\n"):
+                fh.truncate(data.rfind("\n") + 1)
+            fh.seek(0, os.SEEK_END)
             fh.write(lines)
             fh.flush()
             os.fsync(fh.fileno())
@@ -59,6 +67,11 @@ def append_cur(cp, buf):
 
 
 def rotate(cp, keep_tokens):
+    with LOCK:
+        return _rotate(cp, keep_tokens)
+
+
+def _rotate(cp, keep_tokens):
     if not os.path.exists(cp + ".cur"):
         return None
     prev, d0 = read_good(cp)

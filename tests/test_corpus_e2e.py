@@ -12,7 +12,7 @@ import corpus_store  # noqa: E402
 
 NAMES = {"_corpus_keep_tokens", "_corpus_flush", "_corpus_writer", "_corpus_init", "_corpus_add", "_corpus_feed_once",
          "_lk_shadow_feed"}
-VARS = {"_corpus_buf", "_corpus_ready", "_LK_SHADOW"}
+VARS = {"_corpus_buf", "_corpus_ready", "_LK_SHADOW", "_corpus_lock"}
 
 
 def load_app_corpus():
@@ -25,7 +25,8 @@ def load_app_corpus():
             keep.append(n)
     exit_hooks = []
     fake_atexit = types.SimpleNamespace(register=lambda f: exit_hooks.append(f))
-    fake_threading = types.SimpleNamespace(Thread=lambda target, daemon: types.SimpleNamespace(start=lambda: None))
+    import threading as _th
+    fake_threading = types.SimpleNamespace(Lock=_th.Lock, Thread=lambda target, daemon: types.SimpleNamespace(start=lambda: None))
     ns = {"os": os, "atexit": fake_atexit, "threading": fake_threading, "corpus_store": corpus_store}
     exec(compile(ast.Module(body=keep, type_ignores=[]), "app_corpus", "exec"), ns)
     return ns, exit_hooks

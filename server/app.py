@@ -443,17 +443,21 @@ _corpus_ready = False
 
 
 def _corpus_keep_tokens():
-    return int(os.environ.get("QE_CORPUS_KEEP_TOKENS", "0") or 0) or int(os.environ.get("FLASH_CORPUS", "0") or 0) or (1 << 62)
+    return int(os.environ.get("QE_CORPUS_KEEP_TOKENS", "0") or 0) or int(os.environ.get("FLASH_CORPUS", "0") or 0) or 4_000_000
+
+
+_corpus_lock = threading.Lock()
 
 
 def _corpus_flush(final=False):
     cp = os.environ.get("QE_CORPUS_FILE")
     if not cp:
         return
-    buf = list(_corpus_buf)
-    del _corpus_buf[:]
+    with _corpus_lock:
+        buf, _corpus_buf[:] = _corpus_buf[:], []
     if not corpus_store.append_cur(cp, buf):
-        _corpus_buf[:0] = buf
+        with _corpus_lock:
+            _corpus_buf[:0] = buf
         return
     if not final:
         return
@@ -491,11 +495,14 @@ def _corpus_init(gen):
     cp = os.environ.get("QE_CORPUS_FILE")
     if not cp:
         return
-    budget = int(0.7 * int(os.environ.get("FLASH_CORPUS", "0") or 0)) or (1 << 62)
+    budget = int(0.7 * int(os.environ.get("FLASH_CORPUS", "0") or 0)) or _corpus_keep_tokens()
     total = 0
-    for ids in corpus_store.load_newest(cp, budget):
-        gen.engine.add_corpus(ids)
-        total += 1
+    try:
+        for ids in corpus_store.load_newest(cp, budget):
+            gen.engine.add_corpus(ids)
+            total += 1
+    except Exception as e:
+        print("[corpus-file] load failed after %d answers: %r" % (total, e), flush=True)
     print("[corpus-file] loaded %d answers" % total, flush=True)
     threading.Thread(target=_corpus_writer, daemon=True).start()
     atexit.register(lambda: _corpus_flush(True))
@@ -508,7 +515,8 @@ def _corpus_add(job, gen, ids):
     _lk_shadow_feed(job, gen, ids)
     gen.engine.add_corpus(ids)
     if os.environ.get("QE_CORPUS_FILE"):
-        _corpus_buf.append(list(ids))
+        with _corpus_lock:
+            _corpus_buf.append(list(ids))
 
 
 def _corpus_feed_once(job, gen):
@@ -4256,10 +4264,21 @@ async def in_prep(req, fn, *a, **k):
         from concurrent.futures import ThreadPoolExecutor
         _prep_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qe-prep")
     _prep_inflight += 1
-    try:
-        return await asyncio.get_running_loop().run_in_executor(_prep_pool, functools.partial(fn, *a, **k))
-    finally:
+    loop = asyncio.get_running_loop()
+    cf = _prep_pool.submit(functools.partial(fn, *a, **k))
+
+    def dec():
+        global _prep_inflight
         _prep_inflight -= 1
+
+    def done(_):
+        try:
+            loop.call_soon_threadsafe(dec)
+        except RuntimeError:
+            pass
+
+    cf.add_done_callback(done)
+    return await asyncio.wrap_future(cf)
 
 
 def bad_input(ex):
