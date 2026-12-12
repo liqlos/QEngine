@@ -9,11 +9,15 @@ STATS = {"items": 0, "wakeups": 0, "batches": 0}
 
 class Outbox:
     def __init__(self, loop):
-        self.loop = loop
+        self._loop = weakref.ref(loop)
         self.lock = threading.Lock()
         self.items = []
         self.scheduled = False
         self.wakeups = 0
+
+    @property
+    def loop(self):
+        return self._loop()
 
     def put(self, q, item):
         local = _tl

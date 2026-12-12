@@ -37,8 +37,16 @@ def prev_generation(cp):
     return read_good(cp)
 
 
+def _join(prev, cur):
+    if cur and len(prev) >= len(cur) and prev[-len(cur):] == cur:
+        return list(prev)
+    if prev and len(cur) > len(prev) and cur[-len(prev):] == prev:
+        return list(cur)
+    return prev + cur
+
+
 def load_newest(cp, budget):
-    lines = prev_generation(cp)[0] + read_good(cp + ".cur")[0]
+    lines = _join(prev_generation(cp)[0], read_good(cp + ".cur")[0])
     out, used = [], 0
     for ln in reversed(lines):
         ids = _parse(ln)
@@ -82,7 +90,7 @@ def _rotate(cp, keep_tokens):
         return None
     prev, d0 = prev_generation(cp)
     cur, d1 = read_good(cp + ".cur")
-    merged = prev + cur
+    merged = _join(prev, cur)
     out, used = [], 0
     for ln in reversed(merged):
         n = _ntok(ln) + 1

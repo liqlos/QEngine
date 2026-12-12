@@ -2595,13 +2595,19 @@ class Generator:
             self.cv.notify()
         return True
 
+    def finish_retick(self, slot, before, after):
+        if before == after:
+            return
+        with self.cv:
+            self.finish_q = [(sl, after if sl == slot and u == before else u) for sl, u in self.finish_q]
+            self.finish_wait = [(sl, after if sl == slot and u == before else u) for sl, u in self.finish_wait]
+
     def drain_finish(self):
         if not self.finish_q and not self.finish_wait:
             return
         with self.cv:
-            q, self.finish_q = self.finish_q, []
-        q = self.finish_wait + q
-        self.finish_wait = []
+            q = self.finish_wait + self.finish_q
+            self.finish_q, self.finish_wait = [], []
         for slot, used in q:
             try:
                 r = self.engine.mark_finished(slot, used)
@@ -4214,12 +4220,15 @@ class Job:
                 except Exception as ex:
                     print(f"return hint: {ex!r}", flush=True)
             self.done.set()
+            used_before = self.gen.engine.slot_used(self.slot)
             self.gen.engine.release(self.slot)
+            used_after = self.gen.engine.slot_used(self.slot)
+            self.gen.finish_retick(self.slot, used_before, used_after)
             key = self.p.get("qe_session")
             if key:
                 x = self.gen.sessions.get(key)
                 if x is not None and self.slot in x:
-                    x[self.slot] = self.gen.engine.slot_used(self.slot)
+                    x[self.slot] = used_after
             if getattr(self, "client_gone", False):
                 self.gen.cancel_note(self, f"it generated ({getattr(self, 'n', 0)} tokens out)")
             # [pp-lookup] feed the corpus for STREAMING replies too: the block above leaves keep_out None when the

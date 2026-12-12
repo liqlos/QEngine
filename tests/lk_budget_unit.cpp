@@ -170,7 +170,8 @@ int main() {
                 for (int circ = 0; circ < 2; circ++) {
                     const int head = rg.head(circ), ring = rg.size_word(circ);
                     EXPECT(rg.pos <= rg.fill && rg.fill <= cap);
-                    if (!circ || !rg.wrapped) EXPECT(head == rg.fill && ring == 0);
+                    if (!rg.wrapped) EXPECT(head == rg.fill && ring == 0);
+                    else if (!circ) EXPECT(head == rg.pos && ring == 0);
                     else EXPECT(head == rg.pos && ring == rg.fill);
                     for (int scan : {0, 1, 2, 5, cap / 2, cap, cap * 3}) {
                         const lkb::ScanWin win = lkb::scan_win(head, ring, scan);
@@ -212,7 +213,7 @@ int main() {
         EXPECT(rg.begin(10) == 6); rg.end(10);
         EXPECT(rg.pos == 17 && rg.fill == 17 && !rg.wrapped);
         EXPECT(rg.begin(5) == 0 && rg.wrapped); rg.end(5);
-        EXPECT(rg.pos == 6 && rg.fill == 17 && rg.head() == 6 && rg.size_word() == 17 && rg.head(false) == 17 && rg.size_word(false) == 0);
+        EXPECT(rg.pos == 6 && rg.fill == 17 && rg.head() == 6 && rg.size_word() == 17 && rg.head(false) == 6 && rg.size_word(false) == 0);
         EXPECT(rg.begin(19) == 0); rg.end(19);
         EXPECT(rg.pos == 20 && rg.fill == 20 && rg.head() == 20);
     }

@@ -42,3 +42,12 @@ state[(1, 10)] = False
 drain(g)
 assert g.finish_wait == [], "the slot was reused: the pending entry is dropped"
 print("test_finish_pending: ok")
+
+fr = next(m for n in ast.parse(src).body if isinstance(n, ast.ClassDef) and n.name == "Generator"
+          for m in n.body if isinstance(m, ast.FunctionDef) and m.name == "finish_retick")
+ns2 = {}
+exec(compile(ast.Module(body=[fr], type_ignores=[]), "fr", "exec"), ns2)
+g2 = types.SimpleNamespace(finish_q=[(1, 10), (2, 20)], finish_wait=[(1, 10), (3, 30)], cv=threading.Condition())
+ns2["finish_retick"](g2, 1, 10, 11)
+assert g2.finish_q == [(1, 11), (2, 20)] and g2.finish_wait == [(1, 11), (3, 30)], (g2.finish_q, g2.finish_wait)
+print("ok")

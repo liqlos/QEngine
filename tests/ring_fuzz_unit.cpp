@@ -38,10 +38,11 @@ static unsigned long long ref_key(const std::vector<int>& cd, const lkb::Ring& r
         for (int p = rg.pos; p < rg.fill; p++) chron.push_back(cd[p]), phys.push_back(p);
         for (int p = 0; p < rg.pos; p++) chron.push_back(cd[p]), phys.push_back(p);
     } else {
-        for (int p = 0; p < rg.fill; p++) chron.push_back(cd[p]), phys.push_back(p);
+        const int lim = rg.wrapped ? rg.pos : rg.fill;
+        for (int p = 0; p < lim; p++) chron.push_back(cd[p]), phys.push_back(p);
     }
     const int tot = (int)chron.size();
-    if (tot < 2 || (!wrapped && rg.fill < 2)) return 0;
+    if (tot < 2 || (!wrapped && (rg.wrapped ? rg.pos : rg.fill) < 2)) return 0;
     (void)total;
     const int nc = (scan_cap > 0 && tot > scan_cap) ? scan_cap : tot;
     const int n = (int)hd.size();

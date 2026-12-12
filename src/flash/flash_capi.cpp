@@ -9309,7 +9309,7 @@ int qe_par_info(void* p, char* buf, int n) {
                  "\"decode_leaves\": %lld, \"decode_settles\": %lld, \"decode_moves\": %lld, \"decode_group_sizes\": [%d, %d, %d], "
                  "\"lookup_steps\": %llu, \"lookup_picked\": %llu, \"lookup_offered\": %llu, \"lookup_accepted\": %llu, \"lookup_rows\": %llu}", e->ppb_jobs, e->ppb_tok, e->ppb_ms, e->ppb_waits, b.calls, b.steps, b.parks,
                  b.stops, b.joins, b.leaves, e->ppb_settles, b.moves, b.gsz[0], b.gsz[1], b.gsz[2],
-                 e->ppb_lk.steps, e->ppb_lk.lookup, e->ppb_lk.offered, e->ppb_lk.accepted, e->ppb_lk.rows);
+                 g_lkst.steps, g_lkst.lookup_steps, g_lkst.drafts_offered, g_lkst.drafts_accepted, g_lkst.rows);
         j = j.substr(0, j.size() - 1) + x;
     }
     if (j.size() > 1 && j.back() == '}') {

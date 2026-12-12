@@ -31,7 +31,7 @@ struct Ring {
         pos += n + 1;
         fill = std::max(fill, pos);
     }
-    int head(bool circ = true) const { return wrapped && circ ? pos : fill; }
+    int head(bool = true) const { return wrapped ? pos : fill; }
     int size_word(bool circ = true) const { return wrapped && circ ? fill : 0; }
 };
 
