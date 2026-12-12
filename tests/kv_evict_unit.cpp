@@ -1278,10 +1278,18 @@ int main() {
     fixed_cases();
     return_order_cases();
     evict_floor_cases();
-    std::mt19937 rng(12345);
+    const unsigned long long fuzz_seed = getenv("KV_FUZZ_SEED") ? strtoull(getenv("KV_FUZZ_SEED"), nullptr, 10) : 12345;
+    const int fuzz_runs = getenv("KV_FUZZ_RUNS") ? atoi(getenv("KV_FUZZ_RUNS")) : 400;
+    std::mt19937 rng((unsigned)fuzz_seed);
     auto R = [&](int n) { return (int)(rng() % (unsigned)n); };
     long long ops = 0, drops = 0, forks = 0, cuts = 0, refused = 0;
-    for (int run = 0; run < 400; run++) {
+    for (int run = 0; run < fuzz_runs; run++) {
+        if (getenv("KV_FUZZ_SEED")) {
+            kve::sw::protect_div = R(4) != 0;
+            kve::sw::end_within = R(4) != 0;
+            kve::sw::end_resident = R(4) != 0;
+            kve::sw::adopt_end = R(4) != 0;
+        }
         std::list<Conv> convs;
         unsigned long long tick = 0;
         std::vector<std::vector<int>> prompts(1, std::vector<int>{1, 2, 3});  // earlier prompts: a request repeats or extends one
@@ -1315,7 +1323,7 @@ int main() {
                     int M = 0;
                     while (M < (int)t.size() && M < n && t[M] == ids[M]) M++;
                     if (c.res && M == (int)t.size() && M < n && M > L) { src = &c; st = nullptr; live = true; L = M; }
-                    if (kve::end_usable(c, M) && c.end->pos < n && c.end->pos > L) { src = &c; st = c.end; live = false; L = c.end->pos; }
+                    if (!(c.res && !kve::sw::end_within) && kve::end_usable(c, M, c.res) && c.end->pos < n && c.end->pos > L) { src = &c; st = c.end; live = false; L = c.end->pos; }
                     for (auto& s : c.ck)
                         if (kve::ck_usable(c, *s, M, c.res) && s->pos < n && s->pos > L) { src = &c; st = s; live = false; L = s->pos; }
                 }
@@ -1336,6 +1344,9 @@ int main() {
                     } else {
                         Conv d;
                         kve::fork_from(d, *src, ids.data(), L);
+                        if (kve::adopt_end(d, *src, st, L, 3)) {
+                            if (std::find(d.ck.begin(), d.ck.end(), st) == d.ck.end() || st->pos != L) { fails++; fprintf(stderr, "FAIL: adopt_end left the fork without its state\n"); }
+                        }
                         d.hist.assign(ids.begin(), ids.begin() + L);
                         d.res = true;
                         convs.push_back(std::move(d));

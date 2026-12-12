@@ -1025,27 +1025,14 @@ bool PpEngine::bg_run(const std::vector<BgReq>& req, int k, const std::vector<in
     {
         static const int GM = std::max(1, std::min(N + 1, env_int("FLASH_PPB_GROUPS", N)));
         static const bool rebal = env_int("FLASH_PPB_REBALANCE", 1) != 0;
-        while (rebal && GM > 1) {
-            int big = 0, small = 0;
-            for (int gi = 1; gi < GM; gi++) {
-                if (bg_[gi].mem.size() > bg_[big].mem.size()) big = gi;
-                if (bg_[gi].mem.size() < bg_[small].mem.size()) small = gi;
-            }
-            if (bg_[big].mem.size() < bg_[small].mem.size() + 2) break;
-            BgGroup& gb = bg_[big];
-            int pick = -1;
-            for (int x : gb.mem) {
-                const BgSlot& b = bs_[x];
-                if (b.inflight || b.leave || !b.steps.empty()) continue;
-                if (std::find(gb.cur.begin(), gb.cur.end(), x) != gb.cur.end()) continue;
-                pick = x;
-            }
-            if (pick < 0) break;
-            gb.mem.erase(std::remove(gb.mem.begin(), gb.mem.end(), pick), gb.mem.end());
-            bg_[small].mem.push_back(pick);
-            bs_[pick].group = small;
-            bst_.moves++;
-        }
+        if (rebal)
+            bst_.moves += lkb::rebalance(GM, [&](int gi) -> std::vector<int>& { return bg_[gi].mem; },
+                [&](int x, int gi) {
+                    const BgSlot& b = bs_[x];
+                    if (b.inflight || b.leave || !b.steps.empty()) return false;
+                    return std::find(bg_[gi].cur.begin(), bg_[gi].cur.end(), x) == bg_[gi].cur.end();
+                },
+                [&](int x, int to) { bs_[x].group = to; });
         for (int gi = 0; gi < 4 && gi <= N; gi++) bst_.gsz[gi] = (int)bg_[gi].mem.size();
     }
     for (int gi = 0; gi <= N; gi++) {

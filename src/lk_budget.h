@@ -39,6 +39,29 @@ LKB_HD inline int scan_pos(const ScanWin& w, int ring, int jj) {
     return ring > 0 ? (w.start + jj + w.total) % w.total : w.start + jj;
 }
 
+template <class Mem, class Movable, class OnMove>
+inline int rebalance(int gm, Mem mem, Movable movable, OnMove on_move) {
+    int moves = 0;
+    while (gm > 1) {
+        int big = 0, small = 0;
+        for (int gi = 1; gi < gm; gi++) {
+            if (mem(gi).size() > mem(big).size()) big = gi;
+            if (mem(gi).size() < mem(small).size()) small = gi;
+        }
+        if (mem(big).size() < mem(small).size() + 2) break;
+        int pick = -1;
+        for (int x : mem(big))
+            if (movable(x, big)) pick = x;
+        if (pick < 0) break;
+        std::vector<int>& gb = mem(big);
+        gb.erase(std::remove(gb.begin(), gb.end(), pick), gb.end());
+        mem(small).push_back(pick);
+        on_move(pick, small);
+        moves++;
+    }
+    return moves;
+}
+
 inline int cap(int maxm, int nrun, int kb) {
     const int n = std::max(1, nrun);
     return std::max(kb, maxm - (n - 1) * (kb + 1) - 1);
