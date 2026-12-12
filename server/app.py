@@ -1164,6 +1164,7 @@ class Ids(list):
     """Prompt token ids plus the end of the system part (see Generator.encode) and, for prompts
     with images, mm = (image embeddings, M-RoPE positions, position shift) for the engine."""
     hint = 0
+    pin = 0
     mm = None
     label = ""
     img = (0, 0)
@@ -2005,6 +2006,7 @@ class Generator:
                 with open(os.path.join(d, f"{time.time():.3f}.txt"), "w") as f:
                     f.write(mk.restore(text) if mk is not None else text)
             ids = self.encode(text)
+            ids.pin = self.env_pin(text, ids)
             if getattr(self.profile, "is_dsv4", False):  # [dsv4-rel6-xprefix] the shared part: the system message with the tools
                 ids.hint = 0 if (self.args.tier_reset or self.args.no_prefix_share) else \
                     self.tmpl.system_hint(r_msgs, r_tools, kw, ids, self.encode)
@@ -2049,9 +2051,9 @@ class Generator:
                     raise
                 except Exception as ex:  # undecodable base64 / not an image / URL not reachable / placeholder mismatch
                     raise InputError(f"image input: {ex}") from ex
-                hint = ids.hint
+                hint, pin = ids.hint, ids.pin
                 ids = Ids(exp)
-                ids.hint, ids.mm, ids.label, ids.agent, ids.guard = hint, (emb, rope3, delta), label, info, guard
+                ids.hint, ids.pin, ids.mm, ids.label, ids.agent, ids.guard = hint, pin, (emb, rope3, delta), label, info, guard
                 ids.img = (len(images), emb.shape[0])
                 print(f"{len(images)} image(s): {emb.shape[0]} tokens, encoded in {time.time() - t0:.2f}s", flush=True)
             return ids
@@ -2318,6 +2320,37 @@ class Generator:
             if ids[i:i + len(pat)] == pat:
                 return i
         return 0
+
+    PIN_MARKERS = ("Today's date:", "Here is some useful information about the environment", "<env>")
+
+    def env_pin(self, text, ids):
+        """[prod-envpin] Position where the shared part of the system prompt ends: the first of the date line / the
+        environment block (OpenCode: the agent's worktree path, written twice, differs per session and sits at the end of
+        the system text), so sessions that differ only there still share a pinned prefix. 0: no marker in the system part,
+        or the tokens before it do not line up with the whole prompt's (the pin stays at the first user turn)."""
+        if not isinstance(ids, Ids) or not ids.hint or any(getattr(self.profile, f, False) for f in ("is_glm", "is_dsv4", "is_gptoss", "is_inkling")):
+            return 0
+        end = text.find(self.im_start_user_text)
+        head = text if end < 0 else text[:end]
+        cut = min((i for i in (head.find(m) for m in self.PIN_MARKERS) if i >= 0), default=-1)
+        if cut <= 0:
+            return 0
+        try:
+            enc = self.tok.encode(head, add_special_tokens=False)
+            t = next((i for i, o in enumerate(enc.offsets) if o[0] >= cut), -1)
+        except Exception:
+            return 0
+        if t <= 0 or t < ids.hint // 2 or t >= ids.hint or enc.offsets[t - 1][1] > cut:
+            return 0
+        if list(ids[:t]) != list(enc.ids[:t]):
+            return 0
+        return t
+
+    im_start_user_text = "<|im_start|>user"
+
+    def pin_end(self, ids):
+        """The position the engine pins the system prompt up to (start_begin's hint): env_pin's, else system_end's."""
+        return (getattr(ids, "pin", 0) or 0) or self.system_end(ids)
 
     def first_user_end(self, ids):
         """Position just past the first user message (0: unknown): a prefix match that reaches beyond it is the same
@@ -3244,7 +3277,7 @@ class Job:
         e.set_steering(*p.get("steering_sel", STEER_DEFAULT))  # this request's steering (keys the cached prefixes)
         if hasattr(e, "set_session"):
             e.set_session(p.get("qe_session"), g.first_user_end(self.ids))
-        self.slot = e.start_begin(self.ids, g.args.mtp_k, self.affinity, g.system_end(self.ids),
+        self.slot = e.start_begin(self.ids, g.args.mtp_k, self.affinity, g.pin_end(self.ids),
                                   getattr(self.ids, "mm", None))
         flag = getattr(self.cancelled, "flag", None)
         if flag is not None and hasattr(e, "set_abort_flag"):  # [srv-disconnect] DSV4: the cancel stops a prefill inside its call
