@@ -2998,9 +2998,9 @@ struct FE {
                 b = Src{&c, M, nullptr, true};
                 brank = 3;
             }
-            if (!res && kve::end_usable(c, M) && M < n && better(M, 1)) {
-                b = Src{&c, M, c.end, false};
-                brank = 1;
+            if (kve::end_usable(c, M) && c.end->pos < n && better(c.end->pos, res ? 2 : 1)) {
+                b = Src{&c, c.end->pos, c.end, false};
+                brank = res ? 2 : 1;
             }
             for (auto& s : c.ck)
                 if (kve::ck_usable(c, *s, M, res) && s->pos < n && better(s->pos, res ? 2 : 0)) {
