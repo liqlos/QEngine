@@ -6456,8 +6456,10 @@ static int start_begin(void* p, const int* ids, int n, int k, unsigned long long
         if (e->log) fprintf(stderr, "[qflash] archive: slot %d starts from the pinned system prefix (%d tokens, %.1f ms)\n", y, L,
                             pf.ms_restore);
     } else {
+        const double tn = FE::now_ms();
         y = acquire_slot(e, n, {});
         if (y < 0) return e->hold = nullptr, -1;
+        pf.ms_pool = FE::now_ms() - tn;
         e->bind(y);
         e->job = [&](int r) { e->W[r]->reset_slot(y); e->W[r]->dfl_forget(y); };  // ([q35-dfl-ctx])
         e->run("acquire_slot");
