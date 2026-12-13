@@ -43,6 +43,6 @@ echo "[mx] $ARM ready=$ready start_s=$(( $(date +%s) - t0 ))"
 if [ "$ready" != 1 ]; then docker logs "$NAME" > "$OUT/engine.log" 2>&1; exit 1; fi
 nvidia-smi --query-gpu=index,memory.used,memory.free --format=csv,noheader > "$OUT/vram_start.txt"
 python3 "$HERE/memexp.py" --base http://127.0.0.1:$PORT --prompts "$PROMPTS" --conc "$CONC" --max-tokens "$MAXTOK" \
-  --tag "$ARM" --stats http://127.0.0.1:${SPORT:-18161}/api/stats --hog "$HERE/hog" --container "$NAME" --plan "$PLAN" --evict-mb "$EVICT" --burn "$BURN" --hog-extra-mb "$HOGMB" --out "$OUT/res.json" | tee "$OUT/res.txt"
+  --tag "$ARM" --stats http://127.0.0.1:${SPORT:-18161}/api/stats --card ${CARD:-0} --hog "$HERE/hog" --container "$NAME" --plan "$PLAN" --evict-mb "$EVICT" --burn "$BURN" --hog-extra-mb "$HOGMB" --out "$OUT/res.json" | tee "$OUT/res.txt"
 docker logs "$NAME" > "$OUT/engine.log" 2>&1
 nvidia-smi --query-gpu=index,memory.used,memory.free --format=csv,noheader > "$OUT/vram_end.txt"

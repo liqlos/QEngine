@@ -1,4 +1,4 @@
-import argparse, json, re, statistics, subprocess, threading, time
+import os, argparse, json, re, statistics, subprocess, threading, time
 import requests
 
 ap = argparse.ArgumentParser()
@@ -7,6 +7,7 @@ ap.add_argument("--prompts", required=True)
 ap.add_argument("--conc", type=int, default=5)
 ap.add_argument("--max-tokens", type=int, default=1200)
 ap.add_argument("--hog", default="")
+ap.add_argument("--card", type=int, default=0)
 ap.add_argument("--container", default="")
 ap.add_argument("--plan", default="base:4,hog:4,base:4")
 ap.add_argument("--evict-mb", type=int, default=0)
@@ -100,7 +101,7 @@ def snap():
 def host_backed():
     v = snap()
     if v:
-        return int(round(v[0]["host_backed_mb"] + v[0]["fx_given_back_mb"]))
+        return int(round(v[a.card]["host_backed_mb"] + v[a.card]["fx_given_back_mb"]))
     if not a.container:
         return None
     out = subprocess.run(["docker", "logs", "--tail", "4000", a.container], capture_output=True, text=True)
@@ -131,7 +132,7 @@ def hog_cmd(cmd):
 
 hogp = None
 if a.hog:
-    hogp = subprocess.Popen([a.hog, "0"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    hogp = subprocess.Popen([a.hog, str(a.card)], env=dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID"), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
     hogp.stdout.readline()
     hog_cmd("mem 0")
 rows = []
@@ -191,7 +192,7 @@ for ph in a.plan.split(","):
                "sum_tps": sum(rates), "agg_overlap_tps": ov / (dec1 - dec0) if dec1 > dec0 else None,
                "overlap_s": dec1 - dec0, "tokens": sum(x["completion"] for x in ok), "wall_s": t1 - t0,
                "evicted_before": hb0, "evicted_after": hb1, "info": info if k == 0 else None,
-               "vram0": v0, "vram1": v1, "vram_min_free_mb": min([s[1][0]["free_mb"] for s in samples] or [None]), "vram_max_hb_mb": max([s[1][0]["host_backed_mb"] + s[1][0]["fx_given_back_mb"] for s in samples] or [None]), "errors": [x for x in res if x and "error" in x], "prompt": [x.get("prompt") for x in res if x], "cached": [x.get("cached") for x in res if x]}
+               "vram0": v0, "vram1": v1, "vram_min_free_mb": min([s[1][a.card]["free_mb"] for s in samples] or [None]), "vram_max_hb_mb": max([s[1][a.card]["host_backed_mb"] + s[1][a.card]["fx_given_back_mb"] for s in samples] or [None]), "errors": [x for x in res if x and "error" in x], "prompt": [x.get("prompt") for x in res if x], "cached": [x.get("cached") for x in res if x]}
         rows.append(row)
         print(json.dumps({k2: v for k2, v in row.items() if k2 not in ("prompt", "cached", "vram0", "vram1")}), flush=True)
 if hogp:
