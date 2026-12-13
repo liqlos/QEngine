@@ -801,6 +801,11 @@ void Worker::batch_body(int nseg, int k, int m) {
     // would need a ring per slot, so MTP then.
     static const bool dfl_pp_on = env_int("FLASH_DFLASH_PP", 0) != 0;
     const bool dfl_step = dfl_pp_on && dfl_ && nseg == 1 && k > 0 && m > 1;
+    if (dfl_ && !dfl_step) {
+        static int g = 0;
+        if (++g <= 8)
+            fprintf(stderr, "[dflpp-gate] skip %d: nseg %d k %d m %d last %d\n", g, nseg, k, m, (int)p_.last());
+    }
     if (dfl_step) dfl_batch(m - 1, k, nseg, bseg_d_);
     if (blk_ && k > 0 && !dfl_step) {  // lookup drafts replace the MTP drafts of segments whose history repeats
         const size_t hs = (size_t)max_ctx_ + 64;

@@ -1307,6 +1307,20 @@ void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs) {
     dfl_block(otok_, bacc_, posd_, nullptr);
     k_dfl_next_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_, dfl_->tok + 1, kd, nseg, segs);
     KCHK("dfl batch");
+    // [w64-dflpp] FLASH_DFLASH_DEBUG=1: what the batched path feeds the drafter and what it drafts
+    static const bool dbg = env_int("FLASH_DFLASH_DEBUG", 0) != 0;
+    if (dbg) {
+        static int calls = 0;
+        if (++calls <= 6 || calls % 50 == 0) {
+            int p0 = 0, slot = 0, h[4] = {0, 0, 0, 0}, tg = -1;
+            CUDA_CHECK(cudaMemcpy(&p0, posd_, 4, cudaMemcpyDeviceToHost));
+            CUDA_CHECK(cudaMemcpy(&slot, segs, 4, cudaMemcpyDeviceToHost));
+            CUDA_CHECK(cudaMemcpy(h, svt_ + (size_t)slot * (MAXM + 1), 16, cudaMemcpyDeviceToHost));
+            CUDA_CHECK(cudaMemcpy(&tg, dfl_->ring.tag, 4, cudaMemcpyDeviceToHost));
+            fprintf(stderr, "[dflbatch] call %d pos0 %d kv %d ctx_pos %d cur_slot %d dfl_slot %d chain %d %d %d %d tag0 %d\n",
+                    calls, p0, kv, dfl_->ctx_pos, cur_slot_, dfl_slot_, h[0], h[1], h[2], h[3], tg);
+        }
+    }
 }
 
 void Worker::dfl_next(int kv, int kd) {
