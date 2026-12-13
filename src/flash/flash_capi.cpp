@@ -517,6 +517,13 @@ struct Slot {
     int blk = 0;
     int blk_last = 0;         // drafts of its last batched step when that step verified long lookup drafts (else 0)
     bool blk_full = false;    // ... and all of them were accepted
+    int blk_acc = 0;          // [w64-cost] accepted drafts of that step (the cost policy scores widths by these)
+    int cuse = -1;            // [w64-cost] the candidate the cost policy ran last (-1: none yet)
+    int cuse_rows = 0;        // [w64-cost] and the drafts that step planned
+    float cutil[4] = {-1.f, -1.f, -1.f, -1.f};  // [w64-cost] utility EMA per candidate width
+    float ema = -1.f;         // [w64-ema] EMA of the emitted tokens of its long lookup steps (-1: none yet)
+    int esteps = 0;           // [w64-ema] long steps it has seen (the update cadence)
+    int eacc = 0;             // [w64-ema] emitted tokens of its last long step
     bool fault = false;       // the NaN guard failed this reply (FE::fault): its conversation is dropped, qe_release frees it
     // [q4-archive-nan] a prompt that faulted after resuming from a state / archived or pinned KV: what it read, dropped on its
     // release (FE::drop_source) so a retry does not resume from the same bytes again
@@ -797,7 +804,8 @@ struct FE {
     // mode B persistent decode (PpEngine::bg_*): the groups stop and every slot's buffered steps become its history (the
     // tokens wait in ppb_out for the slot's next step call). Called before anything else uses the stages (on_touch) or
     // reads a slot's history (drain).
-    struct PpbLk { unsigned long long steps = 0, lookup = 0, offered = 0, accepted = 0, rows = 0, match = 0, match_max = 0; } ppb_lk;
+    // [lkdrop] elig: applied steps with k > 0; wide: of those, the ones whose limit ran past k (a plan wider than k + 1 row)
+    struct PpbLk { unsigned long long steps = 0, lookup = 0, offered = 0, accepted = 0, rows = 0, match = 0, match_max = 0, elig = 0, wide = 0; } ppb_lk;
     int ppb_kb = 0;
     bool ppb_settling = false;
     long long ppb_settles = 0;
@@ -815,6 +823,10 @@ struct FE {
             const bool lks = ppb_kb > 0 && t.lims[i] > ppb_kb;
             q.count_step(lks, t.lims[i], m);
             ppb_lk.steps++;
+            if (ppb_kb > 0) {  // [lkdrop] the eligible steps of lookup_share, and those that ran wider than k + 1 rows
+                ppb_lk.elig++;
+                if (lks) ppb_lk.wide++;
+            }
             ppb_lk.rows += (unsigned long long)(t.lims[i] + 1);
             if (i < t.blks.size()) {
                 const unsigned long long l = (unsigned long long)std::max(0, t.blks[i]);
@@ -824,6 +836,7 @@ struct FE {
             if (lks) {  // [w64-aimd] the same feedback the batched paths publish (FLASH_BLK_L0 / lkb::aimd_width read it)
                 q.blk_last = t.lims[i];
                 q.blk_full = m - 1 >= t.lims[i];
+                q.blk_acc = m - 1;
                 ppb_lk.lookup++;
                 ppb_lk.offered += (unsigned long long)t.lims[i];
                 ppb_lk.accepted += (unsigned long long)std::max(0, std::min(t.lims[i], m - 1));
@@ -7855,6 +7868,15 @@ namespace {
 struct LkStats {
     unsigned long long steps = 0, lookup_steps = 0, drafts_offered = 0, drafts_accepted = 0;
     unsigned long long rows = 0, match_sum = 0, match_max = 0, uploads = 0, upload_bytes = 0;
+    // [lkdrop] why a step ran k + 1 rows although its slot had a long match (q.blk > kb): one counter per guard that
+    // dropped it, plus the quantities the guard compared. Bumped once per hit by brows()/brows_fit() and by the two
+    // fits_now() call sites; nothing here is read by the planner.
+    unsigned long long d_blk_hi = 0, d_blk_kb = 0, d_nolk = 0, d_bhist = 0;
+    long long d_bhist_delta = 0;  // sum of bhist - (hist.size() + 1) over the stale-history drops: how far off it was
+    unsigned long long d_fits = 0, d_fits_need = 0, d_fits_room = 0;
+    unsigned long long d_cap = 0, d_cap_rows = 0, d_quantum = 0, d_room = 0, d_l0cap = 0, d_precut = 0;
+    unsigned long long d_fit = 0, d_fit_rows = 0;
+    unsigned long long elig = 0, wide = 0;  // applied steps with kb > 0, and of those the ones dispatched wider than k + 1 rows
 };
 LkStats g_lkst;
 void lkstats_maybe_log(FE* e) {
@@ -7873,6 +7895,17 @@ void lkstats_maybe_log(FE* e) {
     w.match_sum = g_lkst.match_sum - prev.match_sum;
     w.uploads = g_lkst.uploads - prev.uploads;
     w.upload_bytes = g_lkst.upload_bytes - prev.upload_bytes;
+    // [lkdrop] the drop counters of this window (the same window the [lkstats] line below covers)
+    const unsigned long long d_blk_hi = g_lkst.d_blk_hi - prev.d_blk_hi, d_blk_kb = g_lkst.d_blk_kb - prev.d_blk_kb;
+    const unsigned long long d_nolk = g_lkst.d_nolk - prev.d_nolk, d_bhist = g_lkst.d_bhist - prev.d_bhist;
+    const long long d_bhist_delta = g_lkst.d_bhist_delta - prev.d_bhist_delta;
+    const unsigned long long d_fits = g_lkst.d_fits - prev.d_fits, d_fits_need = g_lkst.d_fits_need - prev.d_fits_need;
+    const unsigned long long d_fits_room = g_lkst.d_fits_room - prev.d_fits_room;
+    const unsigned long long d_cap = g_lkst.d_cap - prev.d_cap, d_cap_rows = g_lkst.d_cap_rows - prev.d_cap_rows;
+    const unsigned long long d_quantum = g_lkst.d_quantum - prev.d_quantum, d_room = g_lkst.d_room - prev.d_room;
+    const unsigned long long d_l0cap = g_lkst.d_l0cap - prev.d_l0cap, d_precut = g_lkst.d_precut - prev.d_precut;
+    const unsigned long long d_fit = g_lkst.d_fit - prev.d_fit, d_fit_rows = g_lkst.d_fit_rows - prev.d_fit_rows;
+    const unsigned long long elig = g_lkst.elig - prev.elig, wide = g_lkst.wide - prev.wide;
     prev = g_lkst;
     const double share = w.steps ? (double)w.lookup_steps / w.steps : 0.0;
     const double acc = w.drafts_offered ? (double)w.drafts_accepted / w.drafts_offered : 0.0;
@@ -7896,6 +7929,14 @@ void lkstats_maybe_log(FE* e) {
                     "rows/step=%.2f match_mean=%.1f match_max=%llu uploads=%llu upload_mb=%.1f\n",
             ch, chh, pk, wcpk, w.steps, share, w.drafts_offered, w.drafts_accepted, acc,
             rows_per_step, match_mean, g_lkst.match_max, w.uploads, w.upload_bytes / 1048576.0);
+    // [lkdrop] one extra line, one counter per guard that dropped a long match to k + 1 rows (the [lkstats] line above
+    // is unchanged: parsers depend on it). Windowed like [lkstats]; elig/wide count applied steps.
+    const double wide_share = elig ? (double)wide / elig : 0.0;
+    fprintf(stderr, "[lkdrop] blk_hi=%llu blk_kb=%llu nolk=%llu bhist=%llu bhist_delta=%lld fits=%llu fits_need=%llu fits_room=%llu "
+                    "cap=%llu cap_rows=%llu quantum=%llu room=%llu l0cap=%llu precut=%llu fit=%llu fit_rows=%llu "
+                    "elig=%llu wide=%llu wide_share=%.3f\n",
+            d_blk_hi, d_blk_kb, d_nolk, d_bhist, d_bhist_delta, d_fits, d_fits_need, d_fits_room,
+            d_cap, d_cap_rows, d_quantum, d_room, d_l0cap, d_precut, d_fit, d_fit_rows, elig, wide, wide_share);
 }
 }  // namespace
 static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, const std::vector<int>& idx, int kb, const int* slots, int n,
@@ -8012,6 +8053,8 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         }
         if (pplk) {  // [pp-lookup] what lkstats prints, counted per applied step (ppb_apply)
             g_lkst.steps += e->ppb_lk.steps;
+            g_lkst.elig += e->ppb_lk.elig;  // [lkdrop] (the two share counters, windowed like the rest)
+            g_lkst.wide += e->ppb_lk.wide;
             g_lkst.lookup_steps += e->ppb_lk.lookup;
             g_lkst.drafts_offered += e->ppb_lk.offered;
             g_lkst.drafts_accepted += e->ppb_lk.accepted;
@@ -8095,6 +8138,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             if (lkrows) {  // (as the TP batched path: FLASH_BLK_L0 grows the next step's rows from these)
                 q.blk_last = lims[j];
                 q.blk_full = m - 1 >= lims[j];
+                q.blk_acc = m - 1;
             }
             at += m;
         }
@@ -8106,6 +8150,10 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         q.remain = rem[j];
         if (pplk) {  // [pp-lookup] the numbers the policy and the A/B are judged by
             g_lkst.steps++;
+            if (kb > 0) {  // [lkdrop] eligible steps, and those whose row plan was wider than k + 1
+                g_lkst.elig++;
+                if (rows[j] > kb + 1) g_lkst.wide++;
+            }
             g_lkst.rows += (unsigned long long)rows[j];
             g_lkst.match_sum += (unsigned long long)lkm[j];
             if ((unsigned long long)lkm[j] > g_lkst.match_max) g_lkst.match_max = (unsigned long long)lkm[j];
@@ -8243,7 +8291,17 @@ static int brows(FE* e, const Slot& q, int kb, int& lim, int nrun) {
         // accepted): no extra batch graph shapes; fewer only at the context end
         return 1 + std::max(lim, std::min(full, e->ctx - (int)q.hist.size() - 2));
     }
-    if (e->W[0]->blk_hi() <= 0 || q.blk <= kb || q.nolk || q.bhist != (int)q.hist.size() + 1) return kb + 1;
+    if (e->W[0]->blk_hi() <= 0 || q.blk <= kb || q.nolk || q.bhist != (int)q.hist.size() + 1) {
+        // [lkdrop] which of the four dropped the match this step would have sized its rows from (the plan stays k + 1)
+        if (e->W[0]->blk_hi() <= 0) g_lkst.d_blk_hi++;
+        else if (q.blk <= kb) g_lkst.d_blk_kb++;
+        else if (q.nolk) g_lkst.d_nolk++;
+        else {
+            g_lkst.d_bhist++;
+            g_lkst.d_bhist_delta += (long long)q.bhist - (long long)((int)q.hist.size() + 1);
+        }
+        return kb + 1;
+    }
     // FLASH_BLK_L0 > 0: the first long-lookup step of a run verifies L0 drafts, each fully accepted one doubles it (up
     // to what the match found): a copy that breaks off early costs few rows (every row pulls experts for the batch)
     static const int l0 = env_int("FLASH_BLK_L0", 0);
@@ -8258,6 +8316,43 @@ static int brows(FE* e, const Slot& q, int kb, int& lim, int nrun) {
     static const int wmin = std::max(1, env_int("FLASH_LK_WMIN", 8));
     static const int wmax = std::max(wmin, std::min(MAXP - 1, env_int("FLASH_LK_WMAX", 48)));
     static const int wdef = std::max(wmin, std::min(wmax, env_int("FLASH_LK_WDEF", 16)));  // (measured optimum: 16 on a cold single request)
+    // [w64-cost] the width policy the profile actually supports: an extra row is worth its cost only while the
+    // tokens it brings per millisecond beat the marginal row (a step costs 10.71 + 0.424 * rows ms,
+    // docs/SM86-PROFILE.md). So instead of reacting to the acceptance ratio, score the candidate widths by
+    // achieved tokens per ms and keep the best; every 5th long step probes the next candidate so the estimate
+    // cannot go stale. FLASH_LK_COST=1 enables it (off by default: fixed 16 measured best on both fixtures).
+    static const bool cost = env_int("FLASH_LK_COST", 0) != 0;
+    static const int cand[4] = {8, 16, 32, 48};
+    if (cost && q.blk > kb) {
+        auto& mq = const_cast<Slot&>(q);  // (brows() is const for the plan; the policy owns its fields)
+        if (mq.cuse >= 0 && q.blk_acc > 0) {  // score the width the last long step actually ran
+            const float util = (float)q.blk_acc / (10.71f + 0.424f * (float)(mq.cuse_rows + 1));
+            mq.cutil[mq.cuse] = mq.cutil[mq.cuse] < 0 ? util : 0.7f * mq.cutil[mq.cuse] + 0.3f * util;
+        }
+        static unsigned long long cstep = 0;
+        if (mq.cuse < 0 || (++cstep % 5) == 0) mq.cuse = (mq.cuse + 1) % 4;  // probe
+        else {
+            int best = 0;
+            for (int i = 1; i < 4; i++) if (mq.cutil[i] > mq.cutil[best]) best = i;
+            mq.cuse = best;
+        }
+        if (L > cand[mq.cuse]) L = cand[mq.cuse];
+        mq.cuse_rows = L;
+    }
+    // [w64-ema] adaptive width from the EMA of the ACCEPTED LENGTH: the rule the serving engines that ship one
+    // actually use (SGLang: target_steps = clamp(round(EMA(accept_len)) + 1), alpha 0.2, warm-up ~10, update
+    // every 5), applied on the host - which is exactly what pipeline parallelism allows, since vLLM documents
+    // its adaptive verification as unsupported under PP (cost curves live on the last rank). Sampled on long
+    // steps only: a plain k+1 step would drag the EMA down to the plan. FLASH_LK_WMIN2 defaults to 16, the
+    // measured knee, so on a cold request the policy is a no-op and it can only widen where the context repeats.
+    static const bool ema_on = env_int("FLASH_LK_EMA", 0) != 0;
+    static const int ema_wmin = std::max(1, env_int("FLASH_LK_WMIN2", 16));
+    if (ema_on && q.blk > kb && q.blk_last > kb) {
+        auto& mq = const_cast<Slot&>(q);  // (the policy owns three fields; brows() is const for the plan)
+        mq.eacc = q.blk_acc + 1;          // emitted tokens of the last long step (accepted drafts + the bonus token)
+        const int w = lkb::ema_width(mq.ema, mq.eacc, kb, ema_wmin, wmax, 0.2f, 10, 5, &mq.esteps);
+        if (L > w) L = w;
+    }
     if (aimd) {  // (lkb::aimd_width: the policy and its unit test live in src/lk_budget.h / tests/lk_budget_unit.cpp)
         const int w = lkb::aimd_width(q.blk_last, q.blk_full, wmin, wmax, wdef);
         if (L > w) L = w;
@@ -8267,20 +8362,41 @@ static int brows(FE* e, const Slot& q, int kb, int& lim, int nrun) {
     // segment by what is left after every other slot's k + 1 rows.
     {
         const int cap = lkb::cap(MAXM, nrun, kb);
-        if (L > cap) L = cap;
+        if (L > cap) {  // [lkdrop] the launch's row budget took rows away: count the hits and the rows it cut
+            g_lkst.d_cap++;
+            g_lkst.d_cap_rows += (unsigned long long)(L - cap);
+            L = cap;
+        }
     }
     // (review M1) draft counts in steps of 4: few total-row shapes, so few cached batch graphs (the copy continues
     // past the cut almost always; the next step takes the rest)
     static const int lq = std::max(1, env_int("FLASH_BLK_Q", 4));  // (1: any count)
     const int l0cap = l0 > 0 ? (q.blk_full ? std::max(l0, 2 * q.blk_last) : l0) : 0;
     const int room = std::min(q.remain > 0 ? q.remain - 1 : INT_MAX, e->ctx - (int)q.hist.size() - 2);  // (near the context end: fewer drafts, never an early end)
-    L = lkb::draft_rows(L, kb, INT_MAX, room, l0cap, lq);
-    if (L <= kb) return kb + 1;
+    const int Lpre = L;
+    L = lkb::draft_rows(Lpre, kb, INT_MAX, room, l0cap, lq);
+    if (L <= kb) {  // [lkdrop] which limit dropped the plan under k + 1 drafts (the same call without FLASH_BLK_Q isolates it)
+        if (Lpre <= kb) g_lkst.d_precut++;  // already at k + 1 before these limits (the row budget above or the width policy)
+        else if (lkb::draft_rows(Lpre, kb, INT_MAX, room, l0cap, 1) > kb) g_lkst.d_quantum++;
+        else if (room <= kb) g_lkst.d_room++;  // the reply's limit or the context end
+        else g_lkst.d_l0cap++;                 // FLASH_BLK_L0
+        return kb + 1;
+    }
     lim = L;
     return 1 + std::max(kb, L);
 }
 // the rows of all segments within MAXM: the longest lookup segments shrink first (down to kb + 1)
-static void brows_fit(std::vector<int>& rows, std::vector<int>& lims, int kb) { lkb::fit(rows, lims, kb, MAXM); }
+static void brows_fit(std::vector<int>& rows, std::vector<int>& lims, int kb) {
+    int sum0 = 0;
+    for (int r : rows) sum0 += r;  // [lkdrop] per segment, not per row: the sum is what lkb::fit spends of MAXM
+    lkb::fit(rows, lims, kb, MAXM);
+    int sum1 = 0;
+    for (int r : rows) sum1 += r;
+    if (sum1 < sum0) {  // [lkdrop] MAXM shrank at least one long segment (down to kb + 1)
+        g_lkst.d_fit++;
+        g_lkst.d_fit_rows += (unsigned long long)(sum0 - sum1);
+    }
+}
 // [qfn-bdec4-ahead] after a batched step of every listed slot in one launch: queue the next one now, so the GPU runs it
 // while the caller handles these tokens (the c=1 lookahead of spec_step_impl for batched steps). Not after an end token,
 // at a reply's limit, when a stop string may begin in this step (qe_set_no_ahead; [q4-stop-ahead]: a slot with stop
@@ -8308,6 +8424,10 @@ static void bahead(FE* e, const int* slots, int n, int kb, const int* out, const
         if (e->W[0]->batch_lookup() && q.bhist != (int)q.hist.size() + 1) return;
         rows[i] = brows(e, q, kb, lims[i], n);
         if (rows[i] > kb + 1 && !e->fits_now(slots[i], (int)q.hist.size() + rows[i] + 1)) {  // (review L2: k + 1 rows instead)
+            // [lkdrop] the region cannot hold the rows (nothing grows or moves for drafts): what was needed, what it holds
+            g_lkst.d_fits++;
+            g_lkst.d_fits_need += (unsigned long long)((int)q.hist.size() + rows[i] + 1);
+            g_lkst.d_fits_room += (unsigned long long)q.cap * (unsigned long long)e->period;
             rows[i] = kb + 1;
             lims[i] = q.remain > 0 ? std::min(kb, q.remain - 1) : kb;
             fcap(e, q, lims[i]);
@@ -8462,7 +8582,12 @@ void qe_step_batch(void* p, const int* slots, int n, int* out, int* cnt) {
         // is evicted for drafts; else k + 1 rows)
         int lim0;
         const int r0 = brows(e, q, kb, lim0, n);
-        if (r0 > kb + 1 && !e->fits_now(slots[i], hn + r0 + 1)) q.blk = 0;
+        if (r0 > kb + 1 && !e->fits_now(slots[i], hn + r0 + 1)) {  // [lkdrop] the region cannot hold the rows
+            g_lkst.d_fits++;
+            g_lkst.d_fits_need += (unsigned long long)(hn + r0 + 1);
+            g_lkst.d_fits_room += (unsigned long long)q.cap * (unsigned long long)e->period;
+            q.blk = 0;
+        }
         const int need = hn + (q.blk || !q.fz.empty() ? r0 : kb + 1) + 1;
         if (need > e->ctx || !e->room_or_pause(slots[i], need, std::vector<int>(slots, slots + n))) {
             if (q.paused) continue;  // paused for a sequence worth more: no tokens until it resumes

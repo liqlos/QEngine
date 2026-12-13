@@ -268,6 +268,345 @@ int main() {
                     }
     }
 
+    // [w64-batch] the row ceiling of one launch: the mandatory plain rows of every slot plus the 14 paid marginal rows
+    // of the measured optimum, never above MAXM
+    {
+        EXPECT(lkb::row_ceiling(64, 1, 2) == 17);   // 3 plain rows + 14 = the measured optimum (W16)
+        EXPECT(lkb::row_ceiling(65, 1, 2) == 17);
+        EXPECT(lkb::row_ceiling(64, 4, 2) == 26);   // 4 * 3 mandatory + one launch's 14
+        EXPECT(lkb::row_ceiling(32, 8, 2) == 32);   // 8 * 3 + 14 = 38, but the launch cannot spend more than MAXM
+        EXPECT(lkb::row_ceiling(14, 4, 2) == 14);   // MAXM is hard, even below the plain rows
+        EXPECT(lkb::row_ceiling(64, 1, 4) == 19);   // a longer plain plan moves the mandatory rows, not the paid ones
+        EXPECT(lkb::row_ceiling(64, 1, 1) == 16);
+        EXPECT(lkb::row_ceiling(64, 1, 0) == 16);   // kb is clamped to at least one draft
+        EXPECT(lkb::row_ceiling(0, 1, 2) == 17);    // no hard budget: the measured cost ceiling
+        EXPECT(lkb::row_ceiling(-5, 1, 2) == 17);
+        EXPECT(lkb::row_ceiling(64, 0, 2) == 17);   // no slots: one slot
+        EXPECT(lkb::row_ceiling(64, -3, 2) == 17);
+        int prev = 0;
+        for (int maxm = -3; maxm <= 80; maxm++) {
+            const int c = lkb::row_ceiling(maxm, 3, 2);
+            EXPECT(c >= 0 && (maxm <= 0 || c <= maxm));
+            if (maxm > 0) EXPECT(c >= prev);
+            if (maxm > 0) prev = c;
+        }
+        for (int nrun = 1; nrun <= 8; nrun++) EXPECT(lkb::row_ceiling(64, nrun, 2) == std::min(64, nrun * 3 + 14));
+        const int big = lkb::row_ceiling(INT_MAX, 1 << 20, 1 << 20);  // nonsense geometry: no overflow, no negative
+        EXPECT(big > 0 && big <= INT_MAX);
+    }
+
+    // [w64-batch] no match or a match at or below the plain plan: kb drafts (the plain plan), never a long step
+    {
+        EXPECT(lkb::batch_width(0, 2, 4, 64, 0, 0, 8, 48) == 2);
+        EXPECT(lkb::batch_width(-5, 2, 4, 64, 0, 0, 8, 48) == 2);
+        EXPECT(lkb::batch_width(2, 2, 4, 64, 0, 0, 8, 48) == 2);   // match == kb
+        EXPECT(lkb::batch_width(3, 4, 4, 64, 0, 0, 8, 48) == 4);   // match shorter than kb
+        EXPECT(lkb::batch_width(0, -3, 1, 64, 0, 0, 8, 48) == 1);  // kb clamped to one draft
+    }
+
+    // [w64-batch] one slot with a long match: the match itself, bounded by wmax and the budget; a match one token past
+    // kb still buys one row past the plain plan (kb + 1 drafts)
+    {
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 0, 8, 48) == 40);   // cap(64,1,2) = 63: the match is the bound
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 0, 8, 16) == 16);   // wmax
+        EXPECT(lkb::batch_width(100, 2, 1, 64, 0, 0, 8, 48) == 48);  // match above wmax
+        EXPECT(lkb::batch_width(12, 2, 1, 64, 0, 0, 8, 48) == 12);
+        EXPECT(lkb::batch_width(3, 2, 1, 64, 0, 0, 8, 48) == 3);     // kb + 1 drafts
+        EXPECT(lkb::batch_width(3, 2, 1, 64, 0, 0, 1, 48) == 3);     // wmin below kb + 1 is the floor
+        EXPECT(lkb::batch_width(3, 2, 1, 64, 0, 0, 100, 48) == 3);   // wmin above the match cannot lift the width
+        EXPECT(lkb::batch_width(40, 2, 1, 24, 0, 0, 8, 48) == 23);   // cap(24,1,2) = 23
+    }
+
+    // [w64-batch] the fair share of the launch: 4 slots of a 64-row launch get 13 drafts each (56 rows), a tighter MAXM
+    // gives less, and a MAXM that only fits the plain plan gives every slot kb (the [w64] complaint was 4 x 16 = 68 > 64)
+    {
+        EXPECT(lkb::cap(64, 4, 2) == 13);
+        int sum = 0;
+        for (int i = 0; i < 4; i++) sum += 1 + lkb::batch_width(40, 2, 4, 64, 0, 0, 8, 48);
+        EXPECT(sum == 56 && sum <= 64);
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 0, 8, 48) == 13);
+        EXPECT(lkb::batch_width(40, 2, 4, 40, 0, 0, 8, 48) == 7);    // cap(40,4,2) = 7
+        EXPECT(lkb::batch_width(40, 2, 4, 24, 0, 0, 8, 48) == 3);    // cap(24,4,2) = 3
+        EXPECT(lkb::batch_width(40, 2, 4, 14, 0, 0, 8, 48) == 2);    // cap(14,4,2) = kb: no long step fits
+        EXPECT(lkb::batch_width(40, 2, 4, 200, 0, 0, 8, 48) == 40);  // MAXM above the match: the match is the bound
+        EXPECT(4 * (1 + 16) == 68 && 68 > 64);                       // why 4 wide slots cannot be planned at 16
+        // only two of the four slots have a long match: they are the only wide ones, and the launch still fits
+        // (2 * (1 + 7) + 2 * (1 + 2) = 22 <= 40; the two plain slots cost 3 rows each)
+        int two = 2 * (1 + lkb::batch_width(40, 2, 4, 40, 0, 0, 8, 48));
+        two += 2 * (1 + lkb::batch_width(0, 2, 4, 40, 0, 0, 8, 48));
+        EXPECT(two == 22 && two <= 40);
+    }
+
+    // [w64-batch] rows_used above the cost ceiling: every slot sheds its share of the overage, so an over-wide step
+    // lands at or under the ceiling on the next step
+    {
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 17, 0, 8, 48) == 40);        // exactly at the ceiling: nothing to shed
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 18, 0, 8, 48) == 39);
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 33, 0, 8, 48) == 24);        // 40 - (33 - 17)
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 64, 0, 8, 48) == 8);         // far above: down to wmin
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 64, 0, 8, 48, 0) == 40);     // row_ceiling = 0 disables the cost gate
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 33, 0, 8, 48) == 9);         // 13 - ceil((33 - 17) / 4)
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 64, 0, 8, 48) == 8);         // floor at wmin
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 33, 0, 8, 48, 32) == 12);    // a fixture whose ceiling is 32: shed one
+    }
+
+    // [w64-batch] back-off: three fallbacks in a row halve the width (again every three), down to wmin
+    {
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 0, 8, 48) == 40);
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 1, 8, 48) == 40);   // one or two fallbacks: still plan wide
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 2, 8, 48) == 40);
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 3, 8, 48) == 20);   // three: half
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 6, 8, 48) == 10);   // six: half again
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 9, 8, 48) == 8);    // nine: 40 / 16 = 2 -> floor wmin
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 3, 8, 48) == 8);    // 13 / 2 = 6 -> floor wmin
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 3, 1, 48) == 6);    // wmin 1: the halved width itself
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 3, 100, 48) == 13); // wmin above the fair share cannot lift it
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 64, 0, 1, 48) == 3);   // the overage cannot cut below kb + 1 drafts
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 64, 0, 0, 48) == 3);
+        EXPECT(lkb::batch_width(40, 2, 1, 64, 0, 12, 1, 48) == 3);   // 40 / 16 = 2 -> floor kb + 1
+        EXPECT(lkb::batch_width(40, 4, 1, 64, 64, 0, 1, 48) == 5);   // kb = 4: the floor is kb + 1 = 5
+    }
+
+    // [w64-batch] nonsense env: wmax at or below kb disables the long step, wmin above the allowed width does not lift
+    // it, and no combination yields a zero, negative or over-budget width
+    {
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 0, 8, 2) == 2);   // wmax == kb
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 0, 8, 1) == 2);
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 0, 100, 48) == 13);
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 0, 0, 48) == 13);
+        EXPECT(lkb::batch_width(40, 2, 4, 64, 0, 0, -7, 48) == 13);
+        EXPECT(lkb::batch_width(3, 2, 4, 64, 0, 0, 0, 48) == 3);
+        for (int kb : {-2, 0, 1, 2, 4, 8})
+            for (int wmin : {-8, 0, 1, 8, 100, INT_MAX})
+                for (int wmax : {-8, 0, 1, 2, 3, 8, 48, INT_MAX})
+                    for (int match : {-1, 0, 1, 2, 3, 16, 40, INT_MAX})
+                        for (int used : {-5, 0, 17, 33, 64})
+                            for (int fb : {0, 3, 9})
+                                for (int nrun : {0, 1, 4, 8})
+                                    for (int maxm : {0, 14, 24, 64}) {
+                                        const int k = std::max(1, kb);
+                                        const int w = lkb::batch_width(match, kb, nrun, maxm, used, fb, wmin, wmax);
+                                        EXPECT(w >= k);
+                                        EXPECT(w <= lkb::cap(maxm, nrun, k));
+                                        if (w > k) {
+                                            EXPECT(w >= k + 1 && w <= wmax && w <= match);
+                                            EXPECT(w <= lkb::cap(maxm, nrun, k));
+                                        }
+                                    }
+    }
+
+    // [w64-batch] monotone: a smaller MAXM, more slots, more overage or more fallbacks never widen a slot; a longer
+    // match never narrows it
+    {
+        for (int nrun : {1, 2, 4, 8}) {
+            int prev = INT_MAX;
+            for (int maxm = 80; maxm >= 0; maxm--) {
+                const int w = lkb::batch_width(40, 2, nrun, maxm, 0, 0, 8, 48);
+                EXPECT(w <= prev);
+                prev = w;
+            }
+        }
+        int prev = 0;
+        for (int nrun = 0; nrun <= 10; nrun++) {   // 0 = one slot
+            const int w = lkb::batch_width(40, 2, nrun, 64, 0, 0, 8, 48);
+            if (nrun > 0) EXPECT(w <= prev);
+            prev = w;
+        }
+        prev = 0;
+        for (int match = 0; match <= 40; match++) {
+            const int w = lkb::batch_width(match, 2, 4, 64, 0, 0, 8, 48);
+            EXPECT(w >= prev);
+            prev = w;
+        }
+        prev = INT_MAX;
+        for (int used = -5; used <= 70; used++) {
+            const int w = lkb::batch_width(40, 2, 4, 64, used, 0, 8, 48);
+            EXPECT(w <= prev);
+            prev = w;
+        }
+        prev = INT_MAX;
+        for (int fb = 0; fb <= 20; fb++) {
+            const int w = lkb::batch_width(40, 2, 4, 64, 0, fb, 8, 48);
+            EXPECT(w <= prev);
+            prev = w;
+        }
+    }
+
+    // [w64-batch] the composed plan: rows = 1 + the batch_width drafts, lim = rows - 1; the plain plan is kb + 1 rows
+    {
+        const lkb::BatchPlan p0 = lkb::batch_seg_rows(0, 2, 4, 64, 0, 0, 8, 48);
+        EXPECT(p0.rows == 3 && p0.lim == 2);
+        const lkb::BatchPlan p1 = lkb::batch_seg_rows(40, 2, 1, 64, 0, 0, 8, 48);
+        EXPECT(p1.rows == 41 && p1.lim == 40);
+        const lkb::BatchPlan p4 = lkb::batch_seg_rows(40, 2, 4, 64, 0, 0, 8, 48);
+        EXPECT(p4.rows == 14 && p4.lim == 13);
+        const lkb::BatchPlan pq = lkb::batch_seg_rows(40, 2, 4, 64, 0, 0, 8, 48, -1, 4);
+        EXPECT(pq.rows == 13 && pq.lim == 12);   // 13 drafts in steps of 4 -> 12
+        const lkb::BatchPlan pmin = lkb::batch_seg_rows(3, 2, 4, 64, 0, 0, 8, 48, -1, 4);
+        EXPECT(pmin.rows == 3 && pmin.lim == 2);  // q = 4 rounds the minimal long step back to the plain plan
+        const lkb::BatchPlan pc = lkb::batch_seg_rows(40, 2, 1, 64, 33, 0, 8, 48);
+        EXPECT(pc.rows == 25 && pc.lim == 24);    // the over-ceiling shrink
+        const lkb::BatchPlan pr = lkb::batch_seg_rows(40, 2, 4, 64, 0, 0, 8, 48, 0);
+        EXPECT(pr.rows == 14 && pr.lim == 13);    // row_cap = 0 disables the cost gate
+        // the composed plan by the default cost ceiling: at the ceiling no shrink, one row over it shrinks by one
+        const int rc = lkb::row_ceiling(64, 1, 2);
+        EXPECT(rc == 17);
+        EXPECT(lkb::batch_seg_rows(40, 2, 1, 64, rc, 0, 8, 48).rows == 41);
+        EXPECT(lkb::batch_seg_rows(40, 2, 1, 64, rc + 1, 0, 8, 48).rows == 40);
+        // the invariant, in the form that holds for a tight budget and a tiny wmax: rows == kb + 1 <=> match <= kb
+        // (the plain plan); a long plan is > kb + 1 exactly when the budget and wmax allow a long step at all
+        for (int kb : {1, 2, 4})
+            for (int match : {-1, 0, 1, 2, 3, 4, 8, 16, 40})
+                for (int maxm : {12, 24, 64})
+                    for (int wmax : {2, 3, 8, 48})
+                        for (int nrun : {1, 4}) {
+                            const int k = std::max(1, kb);
+                            const lkb::BatchPlan p = lkb::batch_seg_rows(match, kb, nrun, maxm, 0, 0, 8, wmax);
+                            EXPECT(p.rows == p.lim + 1 && p.rows >= k + 1);
+                            EXPECT(p.rows == 1 + lkb::batch_width(match, k, nrun, maxm, 0, 0, 8, wmax));
+                            if (match <= k) EXPECT(p.rows == k + 1 && p.lim == k);
+                            const bool fits = lkb::cap(maxm, nrun, k) > k && wmax > k;
+                            if (match > k && fits) EXPECT(p.rows > k + 1 && p.lim > k);
+                        }
+    }
+
+    // [w64-ema] the window follows the EMA of the accepted length, SGLang's rule on the host: the first sample
+    // initialises the EMA (ema < 0), warmup updates it on every call, afterwards one call in update_every updates and
+    // every other call returns the width of the frozen EMA; the width is clamp(round(ema), wmin, wmax) and kb means the
+    // plain plan (no long step)
+    {
+        float e = -1.0f;
+        EXPECT(lkb::ema_width(e, 16, 2, 8, 48) == 16);          // not initialised: the first sample is the EMA
+        EXPECT(e == 16.0f);
+        int st = 0;
+        EXPECT(lkb::ema_width(e, 16, 2, 8, 48, 0.2f, 10, 5, &st) == 16);   // warmup call: updates, the sample is a no-op
+        EXPECT(st == 1 && e == 16.0f);
+        e = -1.0f; st = 0;
+        EXPECT(lkb::ema_width(e, 16, 2, 8, 48, 0.2f, 10, 5, &st) == 16);   // call 1: the first sample is the EMA itself
+        EXPECT(st == 1 && e == 16.0f);
+        for (int i = 2; i <= 10; i++) {                          // warmup: every call updates, so the EMA converges early
+            const int w = lkb::ema_width(e, 40, 2, 8, 48, 0.2f, 10, 5, &st);
+            EXPECT(st == i);                                     // the caller's counter counts every call
+            EXPECT(w == (int)(e + 0.5f));                        // and the width is the rounded EMA
+        }
+        const float e10 = e;
+        EXPECT(e10 > 36.7f && e10 < 36.9f);                      // 40 - 24 * 0.8^9 = 36.78
+        for (int i = 11; i <= 14; i++) {                         // calls 11..14 are not update turns
+            const int w = lkb::ema_width(e, 1, 2, 8, 48, 0.2f, 10, 5, &st);
+            EXPECT(st == i && e == e10);                         // the EMA is untouched, so the width is the previous one
+            EXPECT(w == 37);                                     // 36.78 -> 37
+        }
+        EXPECT(lkb::ema_width(e, 1, 2, 8, 48, 0.2f, 10, 5, &st) == 30);   // call 15 updates: 36.78 + 0.2 * (1 - 36.78)
+        EXPECT(st == 15 && e < e10);
+        for (int i = 16; i <= 19; i++)                           // and the next cadence starts over
+            EXPECT(lkb::ema_width(e, 48, 2, 8, 48, 0.2f, 10, 5, &st) == 30);
+        EXPECT(st == 19);
+        { float q = -1.0f;                                       // no counter: no cadence, so every call updates
+          EXPECT(lkb::ema_width(q, 16, 2, 8, 48) == 16);
+          EXPECT(lkb::ema_width(q, 40, 2, 8, 48) == 21);         // 16 + 0.2 * 24 = 20.8
+          EXPECT(q > 20.7f && q < 20.9f); }
+        { float z = -1.0f; int zs = 0;                           // warmup 0: only the initialisation is ungated
+          EXPECT(lkb::ema_width(z, 16, 2, 8, 48, 0.2f, 0, 5, &zs) == 16);
+          EXPECT(lkb::ema_width(z, 40, 2, 8, 48, 0.2f, 0, 5, &zs) == 16);   // call 2: not an update turn
+          EXPECT(z == 16.0f && zs == 2);
+          for (int i = 3; i <= 5; i++) (void)lkb::ema_width(z, 40, 2, 8, 48, 0.2f, 0, 5, &zs);
+          EXPECT(zs == 5 && z > 20.7f && z < 20.9f); }         // call 5 is the first update after the initialisation
+
+        float h = -1.0f;                                         // rounding: half up, so 15.5 is 16
+        EXPECT(lkb::ema_width(h, 16, 2, 1, 48, 0.5f) == 16);
+        EXPECT(lkb::ema_width(h, 15, 2, 1, 48, 0.5f) == 16);     // 15.5
+        EXPECT(lkb::ema_width(h, 15, 2, 1, 48, 0.5f) == 15);     // 15.25
+        EXPECT(lkb::ema_width(h, 15, 2, 1, 48, 0.5f) == 15);     // 15.125
+        { float g = -1.0f;
+          EXPECT(lkb::ema_width(g, 17, 2, 1, 48, 0.5f) == 17);
+          EXPECT(lkb::ema_width(g, 16, 2, 1, 48, 0.5f) == 17); }  // 16.5 -> 17
+
+        { float c = -1.0f; EXPECT(lkb::ema_width(c, 1000, 2, 8, 48) == 48);   // wmax, and the EMA is held there
+          EXPECT(c == 48.0f); }
+        { float c = -1.0f; EXPECT(lkb::ema_width(c, 3, 2, 8, 48) == 8);       // wmin: the window probes past the EMA
+          EXPECT(c == 3.0f); }
+        { float c = -1.0f; EXPECT(lkb::ema_width(c, 1000, 2, 1, 8) == 8); }    // a narrower wmax
+        { float f = -1.0f; EXPECT(lkb::ema_width(f, 1, 4, 1, 48) == 4); }      // kb is the plain plan, not a long step
+        { float f = -1.0f; EXPECT(lkb::ema_width(f, 4, 4, 1, 48) == 4); }
+        { float f = -1.0f; EXPECT(lkb::ema_width(f, 5, 4, 1, 48) == 5); }      // one draft past the plain plan
+        { float f = -1.0f; EXPECT(lkb::ema_width(f, -9, 4, 1, 48) == 4); }     // a negative sample is clamped to 0
+        { float f = -1.0f; EXPECT(lkb::ema_width(f, 1 << 30, 4, 1, 48) == 48); }
+
+        // trajectory 1: a slot that accepts 16, 16, 17, 15 stays at 16 - 17 lifts the EMA to 16.2 and the 15 brings it
+        // back to 15.96, both inside the width of 16, so a stable slot does not hunt
+        float t1 = -1.0f;
+        const int a1[4] = {16, 16, 17, 15};
+        int w1[4] = {0, 0, 0, 0};
+        for (int i = 0; i < 4; i++) w1[i] = lkb::ema_width(t1, a1[i], 2, 8, 48);
+        for (int i = 0; i < 4; i++) EXPECT(w1[i] == 16);
+        EXPECT(t1 > 15.9f && t1 < 16.1f);
+        printf("[w64-ema] accepts 16,16,17,15 -> widths %d %d %d %d (ema %.2f; kb 2, wmin 8, wmax 48)\n",
+               w1[0], w1[1], w1[2], w1[3], t1);
+
+        // trajectory 2: a slot that once ran at 16 and then accepts 3, 3, 4 decays toward the plain plan (13, 11, 10);
+        // a slot that stops accepting anything at all (accept_len 1 = the bonus token only) lands on kb = 2, no long step
+        float t2 = -1.0f;
+        (void)lkb::ema_width(t2, 16, 2, 1, 48);
+        const int b1 = lkb::ema_width(t2, 3, 2, 1, 48);
+        const int b2 = lkb::ema_width(t2, 3, 2, 1, 48);
+        const int b3 = lkb::ema_width(t2, 4, 2, 1, 48);
+        EXPECT(b1 == 13 && b2 == 11 && b3 == 10);
+        EXPECT(b1 < 16 && b2 < b1 && b3 < b2);                   // decaying, not oscillating
+        int last = b3, n_low = 0;
+        while (last > 2 && n_low < 64) { last = lkb::ema_width(t2, 1, 2, 1, 48); n_low++; }
+        EXPECT(last == 2 && n_low < 64);                         // the plain plan
+        printf("[w64-ema] seeded 16, accepts 3,3,4 -> widths %d %d %d, then accept_len 1 x %d -> %d (kb 2, wmin 1)\n",
+               b1, b2, b3, n_low, last);
+
+        // trajectory 3: one 40-token match between two 2s does not take the window to wmax and back - alpha 0.2 lifts
+        // the EMA by a fifth of the gap (10), and the next 2 brings it down to 8 instead of slamming it shut
+        float t3 = -1.0f;
+        const int s1 = lkb::ema_width(t3, 2, 2, 2, 48);
+        const int s2 = lkb::ema_width(t3, 40, 2, 2, 48);
+        const int s3 = lkb::ema_width(t3, 2, 2, 2, 48);
+        EXPECT(s1 == 2);                                         // the EMA starts at the sample: the plain plan
+        EXPECT(s2 == 10);                                        // 2 + 0.2 * 38 = 9.6
+        EXPECT(s2 < 48);                                         // never wmax on one sample
+        EXPECT(s3 == 8);                                         // 9.6 + 0.2 * (2 - 9.6) = 8.08
+        float u = -1.0f;                                         // unsmoothed (alpha 1) it would jump 2 -> 40 -> 2:
+        EXPECT(lkb::ema_width(u, 2, 2, 2, 48, 1.0f) == 2);       // that oscillation is what the EMA is there for
+        EXPECT(lkb::ema_width(u, 40, 2, 2, 48, 1.0f) == 40);
+        EXPECT(lkb::ema_width(u, 2, 2, 2, 48, 1.0f) == 2);
+        printf("[w64-ema] accepts 2,40,2 -> widths %d %d %d (alpha 1: 2 40 2)\n", s1, s2, s3);
+
+        // a longer sample never narrows the window, for one update from a fixed EMA
+        {
+            int prev = 0;
+            for (int x = 0; x <= 48; x++) {
+                float e0 = 8.0f;
+                const int w = lkb::ema_width(e0, x, 2, 1, 48, 0.5f);
+                EXPECT(w >= prev);
+                prev = w;
+            }
+        }
+
+        // nonsense input grid: alpha 0, 1, negative and huge; wmin > wmax; kb < 0; accept_len 0, negative and huge;
+        // the width stays a positive draft count, never below the plain plan and never above wmax, and the stored
+        // EMA stays finite and inside [0, wmax]
+        for (float alpha : {-1.0f, 0.0f, 0.2f, 1.0f, 2.0f, 1e9f})
+            for (int kb : {-7, 0, 1, 2, 4, 8, 100})
+                for (int wmin : {-8, 0, 1, 2, 8, 100, INT_MAX})
+                    for (int wmax : {-8, 0, 1, 2, 3, 8, 48, INT_MAX})
+                        for (int al : {-5, 0, 1, 2, 3, 16, 1 << 20, INT_MAX}) {
+                            const int kk = std::max(1, kb), lo = std::max(1, wmin), hi = std::max(lo, wmax);
+                            float eg = -1.0f;
+                            int sx = 0;
+                            for (int i = 0; i < 6; i++) {
+                                const int w = lkb::ema_width(eg, al, kb, wmin, wmax, alpha, 3, 2, &sx);
+                                EXPECT(sx == i + 1);
+                                EXPECT(w >= kk);
+                                EXPECT(w <= std::max(kk, hi));
+                                EXPECT(w == kk || (w >= kk + 1 && w <= hi));
+                                EXPECT(eg >= 0.0f && eg <= (float)hi);
+                            }
+                        }
+    }
+
     if (fails) return 1;
     printf("lk_budget_unit: ok\n");
     return 0;

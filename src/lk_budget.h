@@ -112,6 +112,108 @@ inline int aimd_width(int last, bool full, int wmin, int wmax, int wdef = 16) {
     return std::max(lo, L / 2);                             // some accepted: halve, down to wmin
 }
 
+// [w64-ema] the long-lookup window of a slot's next step from the EMA of the accepted length (accept_len = the drafts
+// the step accepted + 1, the bonus token), the third and simplest policy after AIMD on the acceptance and a bandit on
+// tokens/ms both measured worse than a fixed 16 (docs/REVIEW-AIMD.md). The accepted length IS tokens per step: a step
+// costs 10.71 + 0.424 * rows ms on 2x3090 (docs/SM86-PROFILE.md 2.3, R2 = 0.93), so tokens/step / step_ms =
+// acc / (10.71 + 0.424 * (width + 1)), and rows past the accepted length are verified and rejected (measured -0.285
+// accepted tokens/row past 17 rows, docs/SM86-PROFILE.md 3.2) while rows below it leave accepted tokens on the table:
+// aiming the window at the EMA therefore puts the step on the measured knee in whichever regime the slot is in (17 rows
+// cold, 33 warm, one engine and one build: docs/SM86-PROFILE.md 3.3), where a fixed 16 is right in only one of them.
+// This is SGLang's adaptive rule (clamp(round(EMA(accept_len)) + 1), alpha 0.2, warmup 10, update every 5 batches,
+// docs/REF-SPEC-POLICY.md 2.6) moved to the host, where our plan already is; vLLM cannot do it under pipeline
+// parallelism at all (its cost curves exist only on the last rank). The warmup and the cadence are exactly what our
+// AIMD arm lacked: a width that moves every step never converges inside a 38-42 step reply (docs/SM86-PROFILE.md 3.4).
+// Contract: ema is the slot's own state (ema < 0 = not initialised, and then the first sample becomes the EMA whatever
+// the cadence says); *steps is the caller's counter and the caller owns the cadence (NULL = no counter, so every call
+// updates); a call within warmup updates on every call, then one call in update_every does, and any other call leaves
+// the EMA alone and returns the previous width. The result is kb (the plain plan: no long step) or a long width in
+// [kb + 1, wmax] for the caller's rows = width + 1; alpha, accept_len and the bounds are clamped and the stored EMA is
+// held in [0, wmax], so no nonsense env and no single off-the-charts match can produce a zero, negative or out-of-range
+// width (and one long match cannot lock the window open past wmax).
+inline int ema_width(float& ema, int accept_len, int kb, int wmin, int wmax,
+                     float alpha = 0.2f, int warmup = 10, int update_every = 5, int* steps = nullptr) {
+    const int k = std::max(1, kb);                          // the drafts of the plain plan (its rows are k + 1)
+    const int lo = std::max(1, wmin);                       // a long step is at least one draft
+    const int hi = std::max(lo, wmax);                      // and never wider than wmax, nor than that floor
+    const int wm = std::max(0, warmup);                     // a negative warmup is no warmup at all
+    const int ue = std::max(1, update_every);               // a cadence of 0 or less updates every call
+    const float a = std::min(1.0f, std::max(0.0f, alpha));  // a nonsense alpha neither freezes nor overshoots the EMA
+    const float x = (float)std::max(0, accept_len);         // a nonsense accept_len cannot make a negative sample
+    const float capf = (float)hi;                           // the stored EMA never rises above wmax
+    int n = 1;                                              // no counter: every call is an update turn
+    if (steps) {
+        if (*steps < INT_MAX) (*steps)++;                   // the caller's counter, one per call, never overflowed
+        n = *steps;
+    }
+    const bool warm = steps == nullptr || n <= wm;           // warmup: every call updates, so the EMA converges early
+    const bool due = !warm && (n - wm) % ue == 0;            // afterwards one call in update_every updates
+    if (ema < 0.0f) ema = x;                                // not initialised: the first sample is the EMA itself
+    else if (warm || due) ema += a * (x - ema);             // ema = ema + alpha * (sample - ema)
+    ema = std::min(std::max(0.0f, ema), capf);              // held in [0, wmax]: a nonsense sample cannot poison the slot
+    const int r = ema >= capf ? hi : (int)(ema + 0.5f);     // round half up (at the cap it is wmax itself, not its float)
+    const int w = std::min(std::max(r, lo), hi);            // clamp(round(ema), wmin, wmax)
+    return w > k ? w : k;                                   // a width <= kb means 'no long step': the plain kb drafts
+}
+
+// [w64-batch] the row ceiling of one launch: the rows it may spend before an extra row stops paying. The plain plans
+// of its slots (nrun * (kb + 1) rows) are mandatory; past them the profile prices a row at 0.424 ms and the break-even
+// is ~0.4 accepted tokens/row at 16 drafts (17 rows, b * acc / t_step, docs/SM86-PROFILE.md 3.2), so the paid marginal work of
+// one launch is the 14 rows of the measured optimum (17 rows at nrun = 1, kb = 2: 1 anchor + 2 plain drafts + 14
+// lookup rows). Hence min(maxm, nrun * (kb + 1) + 14): the slack is paid per launch (the 0.424 ms/row price is one
+// step's), not per slot, while MAXM stays hard. (The warm/copying regime that measured 33 rows is not modelled here:
+// a caller that knows its fixture can pass another row_ceiling to batch_width instead.)
+inline int row_ceiling(int maxm, int nrun, int kb) {
+    const int n = std::max(1, nrun);
+    const int k = std::max(1, kb);
+    const int plain = n > INT_MAX / (k + 1) ? INT_MAX : n * (k + 1);   // launch geometry is small; a nonsense caller cannot overflow
+    const int paid = plain > INT_MAX - 14 ? INT_MAX : plain + 14;      // the mandatory rows plus the paid marginal rows
+    return maxm > 0 ? std::min(maxm, paid) : paid;                     // and never more than the launch may spend
+}
+
+// [w64-batch] the long-lookup drafts of one slot in a launch that shares MAXM rows between nrun slots. The width is
+// min(match, wmax, lkb::cap) - the fair share is what keeps every other slot at k + 1 - and is then paid for: a batch
+// whose last step spent more rows than row_ceiling sheds this slot's share of the overage (0.424 ms/row, and past 17
+// rows the measured slope is -0.285 accepted tokens/row, so those rows lose), and after 3 fallbacks in a row the width
+// halves (again every 3) down to wmin, because a batch that cannot fit wide rows should stop planning them (measured
+// lookup_share 0.375 at W32 against 1.000 at W16: at W32 five steps in eight ran no long step at all). A match longer
+// than the plain plan is never widened by less than one draft past it (one row past the plain kb + 1 rows): a long step
+// that does not beat the plain one only buys the lookup's extra shape. The default row_ceiling = 17 is the single-slot
+// measured one: a batched call site passes lkb::row_ceiling(maxm, nrun, kb) instead (batch_seg_rows does it for you).
+inline int batch_width(int match, int kb, int nrun, int maxm, int rows_used, int fell_back, int wmin, int wmax, int row_ceiling = 17) {
+    const int k = std::max(1, kb);                                          // the drafts of the plain plan (rows = k + 1)
+    const int n = std::max(1, nrun);                                        // the slots of the launch
+    if (match <= k || wmax <= k) return k;                                  // (a) no match, or a width cap that fits no long step
+    const int capw = cap(maxm, n, k);                                       // (b) this slot's fair share of MAXM
+    if (capw <= k) return k;                                                // the budget fits no row past the plain plan
+    const int hi = std::min(match, std::min(wmax, capw));                   // (c) never more than the match, wmax or the budget
+    const int floorw = std::min(hi, std::max(k + 1, std::max(1, wmin)));    // (e) one draft past plain, at least wmin, never above hi
+    int w = hi;
+    if (row_ceiling > 0 && rows_used > row_ceiling) {                        // (c) the batch already spends rows that do not pay:
+        const int over = rows_used - row_ceiling;                           // shed this slot's fair share of them (round up),
+        w -= (over - 1) / n + 1;                                            // so an over-wide launch comes back toward the ceiling
+    }
+    w = std::max(w, floorw);                                                // (e) a long step stays one row past the plain plan
+    if (fell_back >= 3) w = std::max(floorw, w >> std::min(fell_back / 3, 8));  // (d) 3 fallbacks in a row halve it (to 1/256), down to wmin
+    return std::min(w, hi);                                                 // never above the fair share, wmax or the match
+}
+
+// [w64-batch] the rows and the accept limit of one segment, from the same inputs as batch_width: the cost ceiling comes
+// from lkb::row_ceiling(maxm, nrun, kb) (row_cap overrides it, 0 disables it), lkb::draft_rows applies the usual clamps
+// and the quantum q (a long step needs a whole q of drafts, so q > 1 can round a minimal long width back to the plain
+// plan), rows = 1 + drafts, lim = rows - 1 (the last verified row stays pending).
+struct BatchPlan { int rows, lim; };
+
+inline BatchPlan batch_seg_rows(int match, int kb, int nrun, int maxm, int rows_used, int fell_back, int wmin, int wmax,
+                                int row_cap = -1, int q = 1) {
+    const int k = std::max(1, kb);
+    const int rc = row_cap >= 0 ? row_cap : row_ceiling(maxm, nrun, k);     // row_cap = 0 disables the cost ceiling
+    const int w = batch_width(match, k, nrun, maxm, rows_used, fell_back, wmin, wmax, rc);
+    const int L = draft_rows(w, k, INT_MAX, INT_MAX, 0, std::max(1, q));    // (rows = 1 + drafts, never below k)
+    const int rows = 1 + L;
+    return {rows, rows - 1};
+}
+
 // [pp-lookup] the rows of a slot's next step from the match the last step found: 0 = the plain k + 1
 inline int live_rows(int blk, int kb, int maxm, int nrun, int rem_after, int room_left, int q) {
     if (blk <= kb) return 0;
