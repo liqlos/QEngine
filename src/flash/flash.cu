@@ -6,6 +6,7 @@
 #include "../drv_gate.h"
 #define QE_FLASH_DEV_TU  // [q35-int6-rev L4] the one TU whose c_grp_bytes is set (flash.h)
 #include "flash.h"
+#include "vram_idle.h"
 #include "pp_plan.h"
 #include "../slot_policy.h"
 #include "../lk_budget.h"
@@ -4253,7 +4254,17 @@ long long Worker::card_peer_bytes(long long* slack) const {
     return b;
 }
 
-void Worker::vram_tick() {
+void Worker::vram_idle_tick() {
+    if (!vready_ || !vadapt_) return;
+    CUDA_CHECK(cudaSetDevice(dev_));
+    const unsigned long long m0 = vcnt_[1].load() + vcnt_[3].load() + vcnt_[4].load() + vcnt_[5].load();
+    vram_tick(true);
+    const unsigned long long m1 = vcnt_[1].load() + vcnt_[3].load() + vcnt_[4].load() + vcnt_[5].load();
+    vidle_[0].fetch_add(1, std::memory_order_relaxed);
+    if (m1 > m0) vidle_[1].fetch_add(m1 - m0, std::memory_order_relaxed);
+}
+
+void Worker::vram_tick(bool idle) {
     if (!vadapt_) return;
     // ownership of the expert-group moves: taken by a thread that drives the workers (tl_serving), or when nobody owns
     // them; any other caller leaves them to the owner (so vram_regrow / vram_reclaim's owner checks can fail, R6-L2)
@@ -4289,8 +4300,10 @@ void Worker::vram_tick() {
         // [q4-i59 M3a] the dedicated expert-cache slots (colder groups, no copy) first, then the resident chunks
         if (want > 0) {
             const size_t m = ec_fx_shed((size_t)want);
-            if ((long long)m < want) vram_reclaim((size_t)(want - (long long)m), nullptr);
+            const size_t m2 = (long long)m < want ? vram_reclaim((size_t)(want - (long long)m), nullptr) : 0;
+            if (m + m2) vlast_reclaim_ = now;
         }
+        vabove_ = 0;
         return;
     }
     // back: what is host-backed beyond what the others still hold (all of it once they are down to 64 MB), as far as
@@ -4306,9 +4319,21 @@ void Worker::vram_tick() {
         fl = std::max(0LL, std::min(fl, vlend_free_ - std::max(0LL, grew)));
     }
     if (host > 0 && (long long)fr > fl) {
+        if (vabove_ <= 0) vabove_ = now;
         const long long keep_host = og > (64LL << 20) ? og : 0;
-        const long long back = std::min<long long>({host - keep_host, (long long)fr - fl, 256LL << 20});
+        long long back = std::min<long long>({host - keep_host, (long long)fr - fl, 256LL << 20});
+        if (idle) {
+            static const qe_vidle::Rule rule = [] {
+                qe_vidle::Rule r;
+                r.hold_s = env_int("FLASH_VRAM_IDLE_HOLD_MS", 2000) / 1e3;
+                r.step = (size_t)std::max(1, env_int("FLASH_VRAM_IDLE_STEP_MB", 128)) << 20;
+                return r;
+            }();
+            back = (long long)qe_vidle::regrow_cap(rule, now, vlast_reclaim_, vabove_, back);
+        }
         if (back > 0) vram_regrow((size_t)back);
+    } else {
+        vabove_ = 0;
     }
 }
 

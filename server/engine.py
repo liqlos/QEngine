@@ -112,6 +112,8 @@ SIGS = {
     "qe_mem_guard": (None, [c_void_p]),
     "qe_mem_pressure": (None, [c_void_p]),
     "qe_vram_lend": (c_i64, [c_void_p, c_int, c_i64]),
+    "qe_vram_idle_ms": (c_int, [c_void_p]),
+    "qe_vram_idle": (c_int, [c_void_p]),
     "qe_fault_count": (c_i64, [c_void_p]),
     "qe_prefill_cancel": (None, [c_void_p, c_int]),
     "qe_slot_fault": (c_int, [c_void_p, c_int, c_char_p, c_int]),
@@ -666,6 +668,16 @@ class Engine(SteeringMixin):  # + steer_info / set_steering / capture (server/st
         """Host memory pressure check of the archive (gives memory back below MemAvailable - margin)."""
         if "qe_mem_guard" in self.fns:
             self.lib.qe_mem_guard(self.h)
+
+    def vram_idle_ms(self):
+        if "qe_vram_idle_ms" not in self.fns:
+            return 0
+        return int(self.lib.qe_vram_idle_ms(self.h))
+
+    def vram_idle(self):
+        if "qe_vram_idle" not in self.fns:
+            return -1
+        return int(self.lib.qe_vram_idle(self.h))
 
     def vram_lend(self, dev, nbytes):
         """[q35-vision] room for the on-demand vision encoder on CUDA device dev: the engine moves its coldest resident expert

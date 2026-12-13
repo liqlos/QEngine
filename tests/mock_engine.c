@@ -24,7 +24,7 @@ typedef struct {
     int* seq;
     int** replies;
     int* rlen;
-    int nrep, next, cur, rpos, limit;
+    int nrep, next, cur, rpos, limit, busy;
     FILE* log;
 #ifdef MOCK_GRAMMAR
     unsigned* mask;
@@ -105,6 +105,7 @@ int qe_start3(void* e, const int* ids, int n, int k, unsigned long long affinity
     }
     m->k = k;
     m->limit = 0;
+    m->busy = 1;
     m->cur = m->next++ % m->nrep;
 #ifdef MOCK_GRAMMAR
     m->stepc = 1;
@@ -207,6 +208,7 @@ int qe_last_reused(void* e) { return ((Mock*)e)->reused; }
 int qe_last_slot(void* e) { (void)e; return 0; }
 void qe_release(void* e, int slot) {
     (void)slot;
+    ((Mock*)e)->busy = 0;
 #ifdef MOCK_BAN
     ((Mock*)e)->nban = 0;  // (the engines: qe_release and the next qe_start_begin clear it)
 #endif
@@ -218,6 +220,17 @@ void qe_release(void* e, int slot) {
 #else
     (void)e;
 #endif
+}
+
+int qe_vram_idle_ms(void* e) {
+    (void)e;
+    const char* v = getenv("QE_MOCK_VRAM_IDLE_MS");
+    return v ? atoi(v) : 0;
+}
+int qe_vram_idle(void* e) {
+    Mock* m = e;
+    if (m->log) fprintf(m->log, "V %d\n", m->busy), fflush(m->log);
+    return 1;
 }
 
 #ifndef MOCK_TIER0

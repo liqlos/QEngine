@@ -2796,6 +2796,23 @@ class Generator:
         active = []
         idle_persist = self.args.persist_idle
         idle_since = None  # start of the idle time before the idle disk persist
+        vi_fn = getattr(e, "vram_idle_ms", None)
+        try:
+            vi_s = max(0, int(vi_fn())) / 1000.0 if vi_fn is not None else 0.0
+        except Exception:
+            vi_s = 0.0
+        vi_wait = min(1.0, vi_s) if vi_s > 0 else 1.0
+
+        def vram_idle():
+            if vi_s <= 0 or self.queue or self.ctrl:
+                return
+            self.cv.release()
+            try:
+                e.vram_idle()
+            except Exception:
+                pass
+            finally:
+                self.cv.acquire()
         last_snap = 0.0
         # prompts being prefilled chunk by chunk: at most two, the newest first; a short prompt
         # (little left to compute) may be started while a long one is in progress and runs to
@@ -2930,7 +2947,7 @@ class Generator:
                         if not self.queue and not self.ctrl:
                             self.ctrl.append((e.persist, None))
                             self.dirty = False
-                    elif not self.cv.wait(1.0) and time.time() - last_mg > 1.0:
+                    elif not self.cv.wait(vi_wait) and (vram_idle() or time.time() - last_mg > 1.0):
                         # idle: the host memory check still runs (another process may grow meanwhile)
                         last_mg = time.time()
                         self.cv.release()
