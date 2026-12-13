@@ -2651,25 +2651,26 @@ long long kv_ram_tokens() {
 
 // [w64] one-time opt-in to the dynamic shared memory of the grouped MoE down-projection (64 KiB at 64 rows);
 // the attribute is per instantiation, so every FX/WF pair the build can launch is listed here
-static void dn_g_attrs() {
-    static const bool once = [] {
-        const auto set = [](const void* f, size_t b) {
-            cudaFuncSetAttribute(f, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)b);
-        };
-        set((const void*)k_moe_dn_g<true, 0>, dn_g_smem<true, 0>());
-        set((const void*)k_moe_dn_g<false, 0>, dn_g_smem<false, 0>());
-        set((const void*)k_moe_dn_g<true, 1>, dn_g_smem<true, 1>());
-        set((const void*)k_moe_dn_g<false, 1>, dn_g_smem<false, 1>());
-        set((const void*)k_moe_dn_g<true, 4>, dn_g_smem<true, 4>());
-        set((const void*)k_moe_dn_g<false, 4>, dn_g_smem<false, 4>());
-        set((const void*)k_moe_dn_g<true, 5>, dn_g_smem<true, 5>());
-        set((const void*)k_moe_dn_g<false, 5>, dn_g_smem<false, 5>());
-        return true;
-    }();
-    (void)once;
+static void dn_g_attrs(int dev) {
+    // [w64] the latch is per device: a process runs one Worker per GPU and the attribute does not follow the
+    // device, so a process-wide once left every card but the first launching k_moe_dn_g with 0 dynamic bytes
+    static char done[64];
+    if (dev < 0 || dev >= 64 || done[dev]) return;
+    done[dev] = 1;
+    const auto set = [](const void* f, size_t b) {
+        cudaFuncSetAttribute(f, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)b);
+    };
+    set((const void*)k_moe_dn_g<true, 0>, dn_g_smem<true, 0>());
+    set((const void*)k_moe_dn_g<false, 0>, dn_g_smem<false, 0>());
+    set((const void*)k_moe_dn_g<true, 1>, dn_g_smem<true, 1>());
+    set((const void*)k_moe_dn_g<false, 1>, dn_g_smem<false, 1>());
+    set((const void*)k_moe_dn_g<true, 4>, dn_g_smem<true, 4>());
+    set((const void*)k_moe_dn_g<false, 4>, dn_g_smem<false, 4>());
+    set((const void*)k_moe_dn_g<true, 5>, dn_g_smem<true, 5>());
+    set((const void*)k_moe_dn_g<false, 5>, dn_g_smem<false, 5>());
 }
 void Worker::alloc_full(Layer& L) {
-    dn_g_attrs();
+    dn_g_attrs(dev_);
     if (kvs_) {  // KV streaming: device K / V = block cache (P blocks) + expert-cache tail, host rows of the whole pool
         L.kc = (uint8_t*)dalloc((size_t)srows_ * NKV * kv_hb());
         L.vc = (uint8_t*)dalloc((size_t)srows_ * NKV * kv_hb());
@@ -3747,7 +3748,7 @@ void Worker::alloc_state() {
         hd_ = (int*)dalloc((size_t)(max_ctx_ + 64) * 4);
         hn_d_ = (int*)dalloc(4);
         lkbest_ = (unsigned long long*)dalloc(8);
-        lk_ = (int*)dalloc(64 * 4);
+        lk_ = (int*)dalloc((size_t)kLkWords * 4);  // [w64] count + up to 64 drafts
         lkrg_ = (int*)dalloc(2 * 4);
         // FLASH_LK_REGION=1: region-aware policy: tool call / code nmin 3, L = clamp(l, 4, 16);
         // text nmin 12, L = clamp(l / 2, 4, 8); FLASH_LK_RP=8 comma values override (beta x4)
@@ -8496,6 +8497,9 @@ void Worker::moe(Layer& L, int m) {
             return;
         }
         const int nt = (m + 7) / 8;
+        // [w64] the non-grouped kernels tile the rows in 8-row groups with at most 4 tiles: with MAXM = 64 a wide step
+        // would silently leave the rows above the 32nd at the previous layer, so refuse it instead
+        CHECK(nt <= 4, "FLASH_MOE_G=0 / FLASH_ROUTE=2 MoE paths handle at most 32 rows (m = %d); keep grouped routing", m);
         if (nt == 1) k_moe_gu<1, WF><<<dim3(2 * GRP / 16, maxj), 128, 0, st_>>>(jobs_, njobs_, jw_, xh_, acth_, m);
         else if (nt == 2) k_moe_gu<2, WF><<<dim3(2 * GRP / 16, maxj), 128, 0, st_>>>(jobs_, njobs_, jw_, xh_, acth_, m);
         else if (nt == 3) k_moe_gu<3, WF><<<dim3(2 * GRP / 16, maxj), 128, 0, st_>>>(jobs_, njobs_, jw_, xh_, acth_, m);
@@ -12486,7 +12490,7 @@ void Worker::lk_scan_emit() {
             *lkdiff_ = 0;
         }
         allgather_small(reinterpret_cast<const float*>(lk_), kLkWords, lkall_, comm_, p_.rank, ctr_, st_);
-        k_lk_agree<<<1, 32, 0, st_>>>(lkall_, kLkWords, p_.ngpu, lk_, lkdiff_);
+        k_lk_agree<<<1, 128, 0, st_>>>(lkall_, kLkWords, p_.ngpu, lk_, lkdiff_);  // [w64] one thread per word
     }
 }
 

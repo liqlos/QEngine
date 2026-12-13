@@ -685,7 +685,7 @@ void Worker::bdump(int li, int part, int m, int rps) {  // (rps: rows of segment
 void Worker::trunk_b(int m, const int* toks, int nseg, const int* srow) {
     const int rps = bsrow_h_[1];  // (bdump: segment 0's rows)
     ll_idx_ = 0;
-    curpos_ = posd_;
+    curpos_ = rpos_;  // [w64-dflpp] the tap ring is indexed by the batched rows' real positions (k_bmeta)
     k_step_bump_b<<<1, 32, 0, st_>>>(stepcs_, bseg_d_, nseg);
     if (p_.first()) k_embed<<<m, 256, 0, st_>>>(embed_, toks, R_);
     else CUDA_CHECK(cudaMemcpyAsync(R_, pp_din_, (size_t)m * RW * 4, cudaMemcpyDeviceToDevice, st_));  // previous stage's rows
@@ -768,7 +768,9 @@ void Worker::batch_body(int nseg, int k, int m) {
     const int* srow = bseg_d_ + 2 * MAXM;
     CUDA_CHECK(cudaMemcpyAsync(kvrb_d_, kvrb_h_, slots_.size() * 4, cudaMemcpyHostToDevice, st_));
     comm_begin_unit(ctr_, st_);
-    k_bmeta<<<1, 32, 0, st_>>>(bseg_d_, nseg, srow, svp_, svt_, kvrb_d_, rpos_, rbase_, rslot_, bvt_, bpn_, rjb_, bseg_d_ + kBsegFo);
+    // [w64] one thread per row (MAXM rows): with 32 threads the rows above the block kept the previous step's
+    // position / KV base / slot / token (silently wrong at k >= 32, i.e. exactly the wide steps)
+    k_bmeta<<<1, MAXM, 0, st_>>>(bseg_d_, nseg, srow, svp_, svt_, kvrb_d_, rpos_, rbase_, rslot_, bvt_, bpn_, rjb_, bseg_d_ + kBsegFo);
     if (!layer_here(PLE_LAYER)) {
         // pipeline stage without the n-gram embedding layer: no rows needed
     } else if (ngp_.flags) {  // staged rows (table not pinned): ids -> host -> rows
@@ -800,7 +802,8 @@ void Worker::batch_body(int nseg, int k, int m) {
     // the plan's k (the next step's row plan is the driver's: a longer chain needs a channel for the count). C > 1
     // would need a ring per slot, so MTP then.
     static const bool dfl_pp_on = env_int("FLASH_DFLASH_PP", 0) != 0;
-    const bool dfl_step = dfl_pp_on && dfl_ && nseg == 1 && k > 0 && m > 1;
+    static const bool dfl_in_graph = env_int("FLASH_DFLASH_PP", 0) == 1;  // 2: the step runs after the graph
+    const bool dfl_step = dfl_pp_on && dfl_in_graph && dfl_ && nseg == 1 && k > 0 && m > 1;
     if (dfl_ && !dfl_step) {
         static int g = 0;
         if (++g <= 8)
@@ -967,7 +970,28 @@ void Worker::batch_launch(const int* slots, const int* bases, const int* lims, i
     bgap_tla_ = bgap_now();
     // [q4-stop-ahead] the speculative rows after this step (the next step's verify drafts) to the host, in stream order
     // (outside the graph; read after batch_finish's sync, before anything is launched ahead)
-    // [w64-dflpp] the drafter's host-side position marker advances with the step, as the single sequence
+    // [w64-dflpp] FLASH_DFLASH_PP=2: the drafter step runs OUTSIDE the captured graph, so its host-side
+    // per-step protocol (slot bind, catch-up, the position marker) advances exactly as the single-sequence
+    // path does; inside the graph the captured launch replays frozen host state
+    const int dfl_ppv = env_int("FLASH_DFLASH_PP", 0);
+    if (dfl_ && p_.last() && nseg == 1 && k > 0 && m > 1 && dfl_ppv >= 2) {
+        cur_slot_ = slots[0];
+        if (dfl_ppv >= 3) {
+            // [w64-dflpp] no host round trip: the base is the driver's own (bases[0]) and the block's position comes
+            // from the device (svp_ + 2 * slot), so binding at the base rebuilds exactly this step's rows
+            spos_ = bases[0];
+        } else {
+            int pv[2] = {0, 0};
+            CUDA_CHECK(cudaMemcpyAsync(pv, rpos_, 4, cudaMemcpyDeviceToHost, st_));
+            CUDA_CHECK(cudaMemcpyAsync(pv + 1, svp_ + (size_t)2 * slots[0], 4, cudaMemcpyDeviceToHost, st_));
+            CUDA_CHECK(cudaStreamSynchronize(st_));
+            spos_ = pv[1];
+        }
+        dfl_tr_step(m);
+        dfl_bind(cur_slot_, spos_);   // drops the rows of the drafts the step rejected (positions >= the anchor)
+        dfl_catchup();                // fills rows the drafter never built (skipped steps, slot switch)
+        dfl_batch(m - 1, std::min(m - 1, 7), nseg, bseg_d_, slots[0]);
+    }    // [w64-dflpp] the drafter's host-side position marker advances with the step, as the single sequence
     // path does (dfl_bind / dfl_catchup read it: a frozen value keeps stale ring rows trusted)
     if (dfl_ && p_.last() && nseg == 1) dfl_->ctx_pos = bases[0] + m;
     bwatch_last_ = bwatch_ && p_.last() && drh_;

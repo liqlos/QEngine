@@ -1362,20 +1362,12 @@ __global__ void k_dfl_from_vtok(int* __restrict__ svt, const int* __restrict__ v
 
 void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
     if (!dfl_ || nseg != 1) return;
-    // [w64-dflpp] FLASH_DFLASH_PP_NEXT=1: reuse the proven single-sequence step (dfl_next) with the batched step's
-    // position and accepted index, then move its chain into the slot. Otherwise the same three calls inline.
-    static const bool via_next = env_int("FLASH_DFLASH_PP_NEXT", 0) != 0;
-    if (via_next) {
-        k_dfl_cp1<<<1, 1, 0, st_>>>(mposd_, posd_);
-        k_dfl_cp1<<<1, 1, 0, st_>>>(acc_, bacc_);
-        dfl_next(kv, kd);
-        k_dfl_from_vtok<<<1, 32, 0, st_>>>(svt_, vtok_, kd + 1, slot);
-        KCHK("dfl batch next");
-        return;
-    }
-    dfq::k_tap_gather<<<kv + 1, 256, 0, st_>>>(dfl_->tring, posd_, dfl_->tap);
-    dfl_ctx(kv + 1, posd_, 0);
-    dfl_block(otok_, bacc_, posd_, nullptr);
+    // [w64-dflpp] the step's positions are the batched rows' own (rpos_: row base from k_bmeta) and the block is
+    // anchored at the emitted token (svp_[2*slot]: k_accept_b already advanced it past the accepted rows); posd_
+    // belongs to the single-sequence path and is never written by a batched step
+    dfq::k_tap_gather<<<kv + 1, 256, 0, st_>>>(dfl_->tring, rpos_, dfl_->tap);
+    dfl_ctx(kv + 1, rpos_, 0);
+    dfl_block(otok_, bacc_, svp_ + 2 * slot, nullptr);
     dfl_dbg("batch");
     k_dfl_next_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_, dfl_->tok + 1, kd, nseg, segs);
     KCHK("dfl batch");
@@ -1384,7 +1376,7 @@ void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
     if (dbg) {
         static int calls = 0;
         if (++calls <= 6 || calls % 50 == 0) {
-            int p0 = 0, slot = 0, h[4] = {0, 0, 0, 0}, tg = -1;
+            int p0 = 0, sl = 0, h[4] = {0, 0, 0, 0}, tg = -1;
             CUDA_CHECK(cudaMemcpy(&p0, posd_, 4, cudaMemcpyDeviceToHost));
             CUDA_CHECK(cudaMemcpy(&slot, segs, 4, cudaMemcpyDeviceToHost));
             CUDA_CHECK(cudaMemcpy(h, svt_ + (size_t)slot * (MAXM + 1), 16, cudaMemcpyDeviceToHost));

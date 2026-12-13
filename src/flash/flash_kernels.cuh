@@ -7352,7 +7352,10 @@ __global__ void k_lk_emit(const int* __restrict__ hd, const int* __restrict__ hn
     lk[0] = L;
     out[0] = L;
     out[31] = s;  // raw match length (statistics / policy tuning)
-    for (int i = 0; i < L; i++) { lk[1 + i] = hd[j + 1 + i]; out[1 + i] = hd[j + 1 + i]; }
+    for (int i = 0; i < L; i++) {
+        lk[1 + i] = hd[j + 1 + i];
+        if (i < 31) out[1 + i] = hd[j + 1 + i];  // [w64] the host copy holds 32 words: the match length lives at out[31]
+    }
 }
 // guard: count non-finite values of the lm_head input (m rows of h values) into a host-mapped counter (blocks that saw
 // one) and flag the rows (host-mapped, row index clamped to rows - 1): which sequence of a batch to fail
@@ -7373,8 +7376,8 @@ __global__ void k_lk_cond(cudaGraphConditionalHandle h, const int* __restrict__ 
 }
 // next verify rows = [last emitted token, the L lookup drafts]
 __global__ void k_vtok_lk(int* __restrict__ vtok, const int* __restrict__ lk, int L) { QE_IDLE_PROBE_SITE;
-    const int i = threadIdx.x;
-    if (i < L) vtok[1 + i] = lk[1 + i];
+    // [w64] k (the verify rows) can now reach MAXP - 1: one thread per draft would stop at 32
+    for (int i = threadIdx.x; i < L; i += blockDim.x) vtok[1 + i] = lk[1 + i];
 }
 // ------------------------------------------------------------------ prefill (C rows per chunk)
 // HC down for C rows: k_hcd with the block's weights held in registers across 32-row token groups
