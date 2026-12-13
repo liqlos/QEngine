@@ -1,0 +1,434 @@
+{
+ "name": "w64_w16",
+ "image": "qengine:w64-dev",
+ "env": [
+  "FLASH_PAR=pp",
+  "FLASH_PP_LAYERS=23,17",
+  "FLASH_MAX_SEQS=4",
+  "FLASH_BATCH_K1_N=0",
+  "FLASH_MTP_K=2",
+  "FLASH_KV_ARCHIVE_GB=10",
+  "FLASH_PREFIX_GB=0.5",
+  "FLASH_PP_LOOKUP=1",
+  "FLASH_CORPUS=33554432",
+  "FLASH_CORPUS_MIN=8",
+  "FLASH_CORPUS_SCAN=8388608",
+  "QE_CORPUS_FILE=/corpus/replies.txt",
+  "FLASH_LK_STATS=1",
+  "FLASH_LK_STATS_EVERY=8",
+  "FLASH_BLK_HI=12",
+  "FLASH_BLK_LMAX=16"
+ ],
+ "args": "--max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0",
+ "gpus": "0,1",
+ "ready": true,
+ "why": "",
+ "stamp": "2026-12-13T19:47:30",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": [
+  {
+   "scenario": "edit",
+   "concurrency": 1,
+   "requests": [
+    {
+     "ttft_s": 0.296,
+     "gen_s": 0.565,
+     "out_tokens": 400,
+     "prompt_tokens": 2179,
+     "tok_s": 706.53,
+     "e2e_s": 0.861,
+     "sample": "def step_1_0(rows, limit=None):     \"\"\"Normalise batch 1.0: trim, drop empty, ke",
+     "text": "def step_1_0(rows, limit=None):\n    \"\"\"Normalise batch 1.0: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_1(rows, limit=None):\n    \"\"\"Normalise batch 1.1: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_2(rows, limit=None):\n    \"\"\"Normalise batch 1.2: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_3(rows, limit=None):\n    \"\"\"Normalise batch 1.3: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_4(rows, limit=None):\n    \"\"\"Normalise batch 1.4: trim,"
+    },
+    {
+     "ttft_s": 0.295,
+     "gen_s": 0.564,
+     "out_tokens": 400,
+     "prompt_tokens": 2179,
+     "tok_s": 707.4,
+     "e2e_s": 0.86,
+     "sample": "def step_1_0(rows, limit=None):     \"\"\"Normalise batch 1.0: trim, drop empty, ke",
+     "text": "def step_1_0(rows, limit=None):\n    \"\"\"Normalise batch 1.0: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_1(rows, limit=None):\n    \"\"\"Normalise batch 1.1: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_2(rows, limit=None):\n    \"\"\"Normalise batch 1.2: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_3(rows, limit=None):\n    \"\"\"Normalise batch 1.3: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_4(rows, limit=None):\n    \"\"\"Normalise batch 1.4: trim,"
+    }
+   ],
+   "wall_s": 1.72,
+   "out_tokens": 800,
+   "agg_tok_s": 464.9,
+   "per_stream_tok_s": 707.0,
+   "ttft_p50_s": 0.295
+  },
+  {
+   "scenario": "edit",
+   "concurrency": 4,
+   "requests": [
+    {
+     "ttft_s": 0.49,
+     "gen_s": 0.63,
+     "out_tokens": 400,
+     "prompt_tokens": 2179,
+     "tok_s": 633.24,
+     "e2e_s": 1.121,
+     "sample": "def step_1_0(rows, limit=None):     \"\"\"Normalise batch 1.0: trim, drop empty, ke",
+     "text": "def step_1_0(rows, limit=None):\n    \"\"\"Normalise batch 1.0: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_1(rows, limit=None):\n    \"\"\"Normalise batch 1.1: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_2(rows, limit=None):\n    \"\"\"Normalise batch 1.2: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_3(rows, limit=None):\n    \"\"\"Normalise batch 1.3: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_4(rows, limit=None):\n    \"\"\"Normalise batch 1.4: trim,"
+    },
+    {
+     "ttft_s": 0.502,
+     "gen_s": 0.619,
+     "out_tokens": 400,
+     "prompt_tokens": 2179,
+     "tok_s": 645.08,
+     "e2e_s": 1.12,
+     "sample": "def step_1_0(rows, limit=None):     \"\"\"Normalise batch 1.0: trim, drop empty, ke",
+     "text": "def step_1_0(rows, limit=None):\n    \"\"\"Normalise batch 1.0: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_1(rows, limit=None):\n    \"\"\"Normalise batch 1.1: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_2(rows, limit=None):\n    \"\"\"Normalise batch 1.2: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_3(rows, limit=None):\n    \"\"\"Normalise batch 1.3: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_4(rows, limit=None):\n    \"\"\"Normalise batch 1.4: trim,"
+    }
+   ],
+   "wall_s": 1.12,
+   "out_tokens": 800,
+   "agg_tok_s": 713.6,
+   "per_stream_tok_s": 639.2,
+   "ttft_p50_s": 0.496
+  },
+  {
+   "scenario": "edit2",
+   "concurrency": 1,
+   "requests": [
+    {
+     "ttft_s": 0.291,
+     "gen_s": 0.578,
+     "out_tokens": 400,
+     "prompt_tokens": 2163,
+     "tok_s": 690.29,
+     "e2e_s": 0.869,
+     "sample": "```python def step_1_0(rows, limit=None):     \"\"\"Normalise batch 1.0: trim, drop",
+     "text": "```python\ndef step_1_0(rows, limit=None):\n    \"\"\"Normalise batch 1.0: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_1(rows, limit=None):\n    \"\"\"Normalise batch 1.1: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_2(rows, limit=None):\n    \"\"\"Normalise batch 1.2: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_3(rows, limit=None):\n    \"\"\"Normalise batch 1.3: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_4(rows, limit=None):\n    \"\"\"Normalise batch 1.4"
+    },
+    {
+     "ttft_s": 0.284,
+     "gen_s": 0.582,
+     "out_tokens": 400,
+     "prompt_tokens": 2163,
+     "tok_s": 685.81,
+     "e2e_s": 0.866,
+     "sample": "```python def step_1_0(rows, limit=None):     \"\"\"Normalise batch 1.0: trim, drop",
+     "text": "```python\ndef step_1_0(rows, limit=None):\n    \"\"\"Normalise batch 1.0: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_1(rows, limit=None):\n    \"\"\"Normalise batch 1.1: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_2(rows, limit=None):\n    \"\"\"Normalise batch 1.2: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_3(rows, limit=None):\n    \"\"\"Normalise batch 1.3: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_4(rows, limit=None):\n    \"\"\"Normalise batch 1.4"
+    }
+   ],
+   "wall_s": 1.73,
+   "out_tokens": 800,
+   "agg_tok_s": 461.1,
+   "per_stream_tok_s": 688.0,
+   "ttft_p50_s": 0.287
+  },
+  {
+   "scenario": "edit2",
+   "concurrency": 4,
+   "requests": [
+    {
+     "ttft_s": 0.491,
+     "gen_s": 0.608,
+     "out_tokens": 400,
+     "prompt_tokens": 2163,
+     "tok_s": 656.44,
+     "e2e_s": 1.099,
+     "sample": "```python def step_1_0(rows, limit=None):     \"\"\"Normalise batch 1.0: trim, drop",
+     "text": "```python\ndef step_1_0(rows, limit=None):\n    \"\"\"Normalise batch 1.0: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_1(rows, limit=None):\n    \"\"\"Normalise batch 1.1: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_2(rows, limit=None):\n    \"\"\"Normalise batch 1.2: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_3(rows, limit=None):\n    \"\"\"Normalise batch 1.3: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_4(rows, limit=None):\n    \"\"\"Normalise batch 1.4"
+    },
+    {
+     "ttft_s": 0.479,
+     "gen_s": 0.601,
+     "out_tokens": 400,
+     "prompt_tokens": 2163,
+     "tok_s": 664.09,
+     "e2e_s": 1.08,
+     "sample": "```python def step_1_0(rows, limit=None):     \"\"\"Normalise batch 1.0: trim, drop",
+     "text": "```python\ndef step_1_0(rows, limit=None):\n    \"\"\"Normalise batch 1.0: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_1(rows, limit=None):\n    \"\"\"Normalise batch 1.1: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_2(rows, limit=None):\n    \"\"\"Normalise batch 1.2: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_3(rows, limit=None):\n    \"\"\"Normalise batch 1.3: trim, drop empty, keep the input order.\"\"\"\n    out = []\n    for r in rows:\n        if not r:\n            continue\n        v = r.strip()\n        if limit is not None and len(v) > limit:\n            v = v[:limit]\n        out.append(v.lower())\n    return out\n\n\ndef step_1_4(rows, limit=None):\n    \"\"\"Normalise batch 1.4"
+    }
+   ],
+   "wall_s": 1.1,
+   "out_tokens": 800,
+   "agg_tok_s": 727.9,
+   "per_stream_tok_s": 660.3,
+   "ttft_p50_s": 0.485
+  },
+  {
+   "scenario": "repeat",
+   "concurrency": 1,
+   "requests": [
+    {
+     "ttft_s": 0.252,
+     "gen_s": 0.082,
+     "out_tokens": 19,
+     "prompt_tokens": 1751,
+     "tok_s": 220.62,
+     "e2e_s": 0.334,
+     "sample": "The user message is empty. Please provide a message or question so I can help yo",
+     "text": "The user message is empty. Please provide a message or question so I can help you."
+    },
+    {
+     "ttft_s": 0.243,
+     "gen_s": 0.085,
+     "out_tokens": 19,
+     "prompt_tokens": 1751,
+     "tok_s": 210.62,
+     "e2e_s": 0.329,
+     "sample": "The user message is empty. Please provide a message or question so I can help yo",
+     "text": "The user message is empty. Please provide a message or question so I can help you."
+    }
+   ],
+   "wall_s": 0.66,
+   "out_tokens": 38,
+   "agg_tok_s": 57.3,
+   "per_stream_tok_s": 215.6,
+   "ttft_p50_s": 0.247
+  },
+  {
+   "scenario": "repeat",
+   "concurrency": 4,
+   "requests": [
+    {
+     "ttft_s": 0.406,
+     "gen_s": 0.099,
+     "out_tokens": 19,
+     "prompt_tokens": 1751,
+     "tok_s": 182.25,
+     "e2e_s": 0.505,
+     "sample": "The user message is empty. Please provide a message or question so I can assist ",
+     "text": "The user message is empty. Please provide a message or question so I can assist you."
+    },
+    {
+     "ttft_s": 0.417,
+     "gen_s": 0.088,
+     "out_tokens": 19,
+     "prompt_tokens": 1751,
+     "tok_s": 204.62,
+     "e2e_s": 0.505,
+     "sample": "The user message is empty. Please provide a message or question so I can help yo",
+     "text": "The user message is empty. Please provide a message or question so I can help you."
+    }
+   ],
+   "wall_s": 0.51,
+   "out_tokens": 38,
+   "agg_tok_s": 75.1,
+   "per_stream_tok_s": 193.4,
+   "ttft_p50_s": 0.411
+  },
+  {
+   "scenario": "fresh",
+   "concurrency": 1,
+   "requests": [
+    {
+     "ttft_s": 0.091,
+     "gen_s": 1.16,
+     "out_tokens": 400,
+     "prompt_tokens": 69,
+     "tok_s": 343.92,
+     "e2e_s": 1.251,
+     "sample": "```python \"\"\"Thread-safe LRU cache with per-key locking, statistics, and key ite",
+     "text": "```python\n\"\"\"Thread-safe LRU cache with per-key locking, statistics, and key iteration.\"\"\"\n\nfrom __future__ import annotations\n\nimport threading\nfrom collections import OrderedDict\nfrom dataclasses import dataclass, field\nfrom typing import Any, Generic, Iterator, TypeVar\n\nK = TypeVar(\"K\")\nV = TypeVar(\"V\")\n\n\n@dataclass\nclass CacheStats:\n    \"\"\"Counters tracking cache activity.\"\"\"\n\n    hits: int = 0\n    misses: int = 0\n    evictions: int = 0\n    sets: int = 0\n    deletes: int = 0\n\n    def snapshot(self) -> CacheStats:\n        \"\"\"Return a copy of the current statistics.\"\"\"\n        return CacheStats(\n            hits=self.hits,\n            misses=self.misses,\n            evictions=self.evictions,\n            sets=self.sets,\n            deletes=self.deletes,\n        )\n\n\nclass _KeyLock:\n    \"\"\"Thin wrapper around a threading.Lock for a single cache key.\"\"\"\n\n    __slots__ = (\"lock\",)\n\n    def __init__(self) -> None:\n        self.lock: threading.Lock = threading.Lock()\n\n\nclass LRUCache(Generic[K, V]):\n    \"\"\"Thread-safe Least-Recently-Used cache with fixed capacity.\n\n    Parameters\n    ----------\n    capacity:\n        Maximum number of entries the cache may hold.\n    \"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        if capacity <= 0:\n            raise ValueError(\"capacity must be a positive integer\")\n        self._capacity: int = capacity\n        self._store: OrderedDict[K, V] = OrderedDict()\n        self._key_locks: dict[K, _KeyLock] = {}\n        self._mutex: threading.Lock = threading.Lock()\n        self._stats: CacheStats = CacheStats()\n\n   "
+    },
+    {
+     "ttft_s": 0.087,
+     "gen_s": 0.562,
+     "out_tokens": 400,
+     "prompt_tokens": 69,
+     "tok_s": 709.68,
+     "e2e_s": 0.649,
+     "sample": "```python \"\"\"Thread-safe LRU cache with per-key locking, statistics, and key ite",
+     "text": "```python\n\"\"\"Thread-safe LRU cache with per-key locking, statistics, and key iteration.\"\"\"\n\nfrom __future__ import annotations\n\nimport threading\nfrom collections import OrderedDict\nfrom dataclasses import dataclass, field\nfrom typing import Any, Generic, Iterator, TypeVar\n\nK = TypeVar(\"K\")\nV = TypeVar(\"V\")\n\n\n@dataclass\nclass CacheStats:\n    \"\"\"Counters tracking cache activity.\"\"\"\n\n    hits: int = 0\n    misses: int = 0\n    evictions: int = 0\n    sets: int = 0\n    deletes: int = 0\n\n    def snapshot(self) -> CacheStats:\n        \"\"\"Return a copy of the current statistics.\"\"\"\n        return CacheStats(\n            hits=self.hits,\n            misses=self.misses,\n            evictions=self.evictions,\n            sets=self.sets,\n            deletes=self.deletes,\n        )\n\n\nclass _KeyLock:\n    \"\"\"Thin wrapper around a reentrant lock for a single cache key.\"\"\"\n\n    __slots__ = (\"lock\",)\n\n    def __init__(self) -> None:\n        self.lock: threading.Lock = threading.Lock()\n\n\nclass LRUCache(Generic[K, V]):\n    \"\"\"Thread-safe Least-Recently-Used cache with fixed capacity.\n\n    Parameters\n    ----------\n    capacity : int\n        Maximum number of entries the cache may hold.\n    \"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        if capacity <= 0:\n            raise ValueError(\"capacity must be a positive integer\")\n        self._capacity: int = capacity\n        self._store: OrderedDict[K, V] = OrderedDict()\n        self._key_locks: dict[K, _KeyLock] = {}\n        self._mutex: threading.Lock = threading.Lock()\n        self._stats: CacheStats = CacheStats()"
+    }
+   ],
+   "wall_s": 1.9,
+   "out_tokens": 800,
+   "agg_tok_s": 421.0,
+   "per_stream_tok_s": 526.8,
+   "ttft_p50_s": 0.089
+  },
+  {
+   "scenario": "fresh",
+   "concurrency": 4,
+   "requests": [
+    {
+     "ttft_s": 0.152,
+     "gen_s": 0.665,
+     "out_tokens": 400,
+     "prompt_tokens": 69,
+     "tok_s": 600.01,
+     "e2e_s": 0.817,
+     "sample": "```python \"\"\"Thread-safe LRU cache with per-key locking, statistics, and key ite",
+     "text": "```python\n\"\"\"Thread-safe LRU cache with per-key locking, statistics, and key iteration.\"\"\"\n\nfrom __future__ import annotations\n\nimport threading\nfrom collections import OrderedDict\nfrom dataclasses import dataclass, field\nfrom typing import Any, Generic, Iterator, TypeVar\n\nK = TypeVar(\"K\")\nV = TypeVar(\"V\")\n\n\n@dataclass\nclass CacheStats:\n    \"\"\"Counters tracking cache activity.\"\"\"\n\n    hits: int = 0\n    misses: int = 0\n    evictions: int = 0\n    sets: int = 0\n    deletes: int = 0\n\n    def snapshot(self) -> CacheStats:\n        \"\"\"Return a copy of the current statistics.\"\"\"\n        return CacheStats(\n            hits=self.hits,\n            misses=self.misses,\n            evictions=self.evictions,\n            sets=self.sets,\n            deletes=self.deletes,\n        )\n\n\nclass _KeyLock:\n    \"\"\"Thin wrapper around a reentrant lock for a single cache key.\"\"\"\n\n    __slots__ = (\"lock\",)\n\n    def __init__(self) -> None:\n        self.lock: threading.Lock = threading.Lock()\n\n\nclass ThreadSafeLRUCache(Generic[K, V]):\n    \"\"\"Fixed-capacity LRU cache safe for concurrent access.\n\n    Parameters\n    ----------\n    capacity:\n        Maximum number of entries the cache may hold.\n    \"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        if capacity <= 0:\n            raise ValueError(\"capacity must be a positive integer\")\n        self._capacity: int = capacity\n        self._store: OrderedDict[K, V] = OrderedDict()\n        self._key_locks: dict[K, _KeyLock] = {}\n        self._stats: CacheStats = CacheStats()\n        self._mutex: threading.Lock = threading.Lock()"
+    },
+    {
+     "ttft_s": 0.162,
+     "gen_s": 0.69,
+     "out_tokens": 400,
+     "prompt_tokens": 69,
+     "tok_s": 578.12,
+     "e2e_s": 0.853,
+     "sample": "```python \"\"\"Thread-safe LRU cache with per-key locking, statistics, and key ite",
+     "text": "```python\n\"\"\"Thread-safe LRU cache with per-key locking, statistics, and key iteration.\"\"\"\n\nfrom __future__ import annotations\n\nimport threading\nfrom collections import OrderedDict\nfrom dataclasses import dataclass, field\nfrom typing import Any, Generic, Iterator, TypeVar\n\nK = TypeVar(\"K\")\nV = TypeVar(\"V\")\n\n\n@dataclass\nclass CacheStats:\n    \"\"\"Counters tracking cache activity.\"\"\"\n\n    hits: int = 0\n    misses: int = 0\n    evictions: int = 0\n    sets: int = 0\n    deletes: int = 0\n\n    def snapshot(self) -> CacheStats:\n        \"\"\"Return a copy of the current statistics.\"\"\"\n        return CacheStats(\n            hits=self.hits,\n            misses=self.misses,\n            evictions=self.evictions,\n            sets=self.sets,\n            deletes=self.deletes,\n        )\n\n\nclass _KeyLock:\n    \"\"\"Thin wrapper around a reentrant lock for a single cache key.\"\"\"\n\n    __slots__ = (\"lock\",)\n\n    def __init__(self) -> None:\n        self.lock: threading.Lock = threading.Lock()\n\n\nclass ThreadSafeLRUCache(Generic[K, V]):\n    \"\"\"Fixed-capacity LRU cache safe for concurrent access.\n\n    Parameters\n    ----------\n    capacity:\n        Maximum number of entries the cache may hold.\n    \"\"\"\n\n    def __init__(self, capacity: int) -> None:\n        if capacity <= 0:\n            raise ValueError(\"capacity must be a positive integer\")\n        self._capacity: int = capacity\n        self._data: OrderedDict[K, V] = OrderedDict()\n        self._key_locks: dict[K, _KeyLock] = {}\n        self._stats: CacheStats = CacheStats()\n        self._mutex: threading.Lock = threading.Lock()"
+    }
+   ],
+   "wall_s": 0.85,
+   "out_tokens": 800,
+   "agg_tok_s": 937.3,
+   "per_stream_tok_s": 589.1,
+   "ttft_p50_s": 0.157
+  },
+  {
+   "scenario": "tool",
+   "concurrency": 1,
+   "requests": [
+    {
+     "ttft_s": 0.105,
+     "gen_s": 1.231,
+     "out_tokens": 370,
+     "prompt_tokens": 132,
+     "tok_s": 299.68,
+     "e2e_s": 1.337,
+     "sample": "{\"steps\": [{\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_",
+     "text": "{\"steps\": [{\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_quoted_fields\"}, \"why\": \"Run the failing test to see the error message and traceback.\"}, {\"tool\": \"read_file\", \"args\": {\"path\": \"tests/test_parse.py\", \"offset\": 0, \"limit\": 100}, \"why\": \"Read the test file to understand what test_quoted_fields expects.\"}, {\"tool\": \"search_files\", \"args\": {\"query\": \"parse\", \"path\": \"src/\"}, \"why\": \"Find the source file containing the parse function being tested.\"}, {\"tool\": \"read_file\", \"args\": {\"path\": \"src/parse.py\", \"offset\": 0, \"limit\": 100}, \"why\": \"Read the parse implementation to find the bug.\"}, {\"tool\": \"edit_file\", \"args\": {\"path\": \"src/parse.py\", \"old\": \"PLACEHOLDER\", \"new\": \"PLACEHOLDER\"}, \"why\": \"Fix the bug in the parse function based on what the test expects.\"}, {\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_quoted_fields\"}, \"why\": \"Re-run the test to confirm the fix works.\"}], \"final\": \"I cannot actually execute tools \u2014 I'm a language model without runtime access to your filesystem or test runner. The JSON above outlines the correct sequence of tool calls to diagnose and fix the failure. To proceed, either: (1) give me the actual tool results so I can reason about them, or (2) share the contents of `tests/test_parse.py` and the relevant source file so I can identify the bug and propose a concrete fix.\"}"
+    },
+    {
+     "ttft_s": 0.11,
+     "gen_s": 0.951,
+     "out_tokens": 384,
+     "prompt_tokens": 132,
+     "tok_s": 402.64,
+     "e2e_s": 1.062,
+     "sample": "{\"steps\": [{\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_",
+     "text": "{\"steps\": [{\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_quoted_fields\"}, \"why\": \"Run the failing test to see the error message and traceback.\"}, {\"tool\": \"read_file\", \"args\": {\"path\": \"tests/test_parse.py\", \"offset\": 0, \"limit\": 100}, \"why\": \"Read the test file to understand what test_quoted_fields expects.\"}, {\"tool\": \"search_files\", \"args\": {\"query\": \"parse\", \"path\": \".\"}, \"why\": \"Find the source file containing the parse function being tested.\"}, {\"tool\": \"read_file\", \"args\": {\"path\": \"parse.py\", \"offset\": 0, \"limit\": 100}, \"why\": \"Read the parse implementation to find the bug.\"}, {\"tool\": \"edit_file\", \"args\": {\"path\": \"parse.py\", \"old\": \"BUGGY_CODE_HERE\", \"new\": \"FIXED_CODE_HERE\"}, \"why\": \"Fix the bug in the parse function that causes the test to fail.\"}, {\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_quoted_fields\"}, \"why\": \"Re-run the test to confirm the fix works.\"}], \"final\": \"I cannot provide exact old/new strings for edit_file without seeing the actual code. The steps above outline the diagnostic workflow: 1) run the test to get the error, 2) read the test to understand expectations, 3) find and read the source, 4) identify the bug (likely in quoted-field handling in a CSV/parse function), 5) apply the fix, 6) re-run to confirm. Please provide the actual file contents or error output so I can give precise edit_file arguments.\"}"
+    }
+   ],
+   "wall_s": 2.4,
+   "out_tokens": 754,
+   "agg_tok_s": 314.3,
+   "per_stream_tok_s": 351.2,
+   "ttft_p50_s": 0.107
+  },
+  {
+   "scenario": "tool",
+   "concurrency": 4,
+   "requests": [
+    {
+     "ttft_s": 0.276,
+     "gen_s": 0.772,
+     "out_tokens": 388,
+     "prompt_tokens": 132,
+     "tok_s": 501.34,
+     "e2e_s": 1.048,
+     "sample": "{\"steps\": [{\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_",
+     "text": "{\"steps\": [{\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_quoted_fields\"}, \"why\": \"Run the failing test to see the error message and traceback.\"}, {\"tool\": \"read_file\", \"args\": {\"path\": \"tests/test_parse.py\", \"offset\": 0, \"limit\": 100}, \"why\": \"Read the test file to understand what test_quoted_fields expects.\"}, {\"tool\": \"search_files\", \"args\": {\"query\": \"parse\", \"path\": \".\"}, \"why\": \"Find the source file containing the parse function being tested.\"}, {\"tool\": \"read_file\", \"args\": {\"path\": \"src/parse.py\", \"offset\": 0, \"limit\": 100}, \"why\": \"Read the parse implementation to find the bug.\"}, {\"tool\": \"edit_file\", \"args\": {\"path\": \"src/parse.py\", \"old\": \"PLACEHOLDER\", \"new\": \"PLACEHOLDER\"}, \"why\": \"Fix the bug in the parse function based on the error and code review.\"}, {\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_quoted_fields\"}, \"why\": \"Re-run the test to confirm the fix works.\"}], \"final\": \"I cannot actually execute tools \u2014 I'm a language model without runtime access to your filesystem or test runner. The JSON above outlines the correct sequence of tool calls to diagnose and fix the failure: (1) run the test to capture the error, (2) read the test to understand expectations, (3) locate and read the source, (4) edit the bug, (5) re-run to confirm. To proceed, either give me the actual file contents and error output, or run this in an environment where these tools are available.\"}"
+    },
+    {
+     "ttft_s": 0.286,
+     "gen_s": 0.901,
+     "out_tokens": 397,
+     "prompt_tokens": 132,
+     "tok_s": 439.74,
+     "e2e_s": 1.187,
+     "sample": "{\"steps\": [{\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_",
+     "text": "{\"steps\": [{\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_quoted_fields\"}, \"why\": \"Run the failing test to see the error message and traceback.\"}, {\"tool\": \"read_file\", \"args\": {\"path\": \"tests/test_parse.py\", \"offset\": 0, \"limit\": 100}, \"why\": \"Read the test file to understand what test_quoted_fields expects.\"}, {\"tool\": \"search_files\", \"args\": {\"query\": \"parse\", \"path\": \".\"}, \"why\": \"Find the source file containing the parse function being tested.\"}, {\"tool\": \"read_file\", \"args\": {\"path\": \"src/parse.py\", \"offset\": 0, \"limit\": 100}, \"why\": \"Read the parse implementation to find the bug.\"}, {\"tool\": \"edit_file\", \"args\": {\"path\": \"src/parse.py\", \"old\": \"PLACEHOLDER\", \"new\": \"PLACEHOLDER\"}, \"why\": \"Fix the bug in the parse function based on the error and code review.\"}, {\"tool\": \"run_tests\", \"args\": {\"node_id\": \"tests/test_parse.py::test_quoted_fields\"}, \"why\": \"Re-run the test to confirm the fix works.\"}], \"final\": \"I cannot actually execute tools \u2014 I'm a language model, not a coding agent with live tool access. The JSON above shows the *plan* I would follow: (1) run the failing test to capture the error, (2) read the test and source files, (3) identify the bug (likely a missing strip of quotes or incorrect delimiter handling in the CSV/parse function), (4) apply a targeted edit, and (5) re-run the test. To proceed, please give me the actual file contents or error output and I'll pinpoint and fix the issue.\"}"
+    }
+   ],
+   "wall_s": 1.19,
+   "out_tokens": 785,
+   "agg_tok_s": 660.9,
+   "per_stream_tok_s": 470.5,
+   "ttft_p50_s": 0.281
+  }
+ ],
+ "stats0": {},
+ "stats1": {},
+ "lkstats": [
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=7111 corpusf=7111 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=7111 corpusf=7111 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0"
+ ],
+ "log_tail": [
+  "[lkstats] corpus=6339 corpusf=6339 picks=458 corpus_picks=3 steps=8 lookup_share=0.500 offered=64 accepted=33 accept_rate=0.516 rows/step=10.00 match_mean=8.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6339 corpusf=6339 picks=464 corpus_picks=4 steps=8 lookup_share=0.375 offered=48 accepted=30 accept_rate=0.625 rows/step=8.25 match_mean=21.3 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6339 corpusf=6339 picks=464 corpus_picks=0 steps=8 lookup_share=0.125 offered=16 accepted=2 accept_rate=0.125 rows/step=4.75 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6339 corpusf=6339 picks=467 corpus_picks=3 steps=8 lookup_share=0.125 offered=16 accepted=2 accept_rate=0.125 rows/step=4.75 match_mean=16.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6339 corpusf=6339 picks=470 corpus_picks=3 steps=8 lookup_share=0.375 offered=48 accepted=31 accept_rate=0.646 rows/step=8.25 match_mean=16.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6339 corpusf=6339 picks=470 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6339 corpusf=6339 picks=470 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6339 corpusf=6339 picks=470 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6339 corpusf=6339 picks=470 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[chat] slot 2 prompt 132 (cached 0, prefill 1287 tok/s) | gen 384 @ 403.7 tok/s | stop",
+  "[stats] SpecDecoding metrics: Mean acceptance length: 4.26, Accepted throughput: 308.00 tokens/s, Drafted throughput: 439.39 tokens/s, Accepted: 293 tokens, Drafted: 418 tokens, Avg Draft acceptance rate: 70.1% (MTP 115/146, lookup 178/272, 90 steps)",
+  "[stats] prompt eval time =     102.58 ms /   132 tokens (    0.78 ms per token,  1286.81 tokens per second)",
+  "[stats]        eval time =     951.31 ms /   384 tokens (    2.48 ms per token,   403.65 tokens per second)",
+  "[qflash] slot 2 released: conversation 25, 515 tokens, idle 0.0 s -> archive (a new conversation needed the slot)",
+  "[qflash] slot 1 released: conversation 22, 468 tokens, idle 2.5 s -> archive (a new conversation needed the slot)",
+  "[lkstats] corpus=6723 corpusf=6723 picks=471 corpus_picks=1 steps=10 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=478 corpus_picks=6 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=486 corpus_picks=9 steps=8 lookup_share=0.875 offered=112 accepted=112 accept_rate=1.000 rows/step=15.25 match_mean=18.3 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=494 corpus_picks=8 steps=8 lookup_share=1.000 offered=128 accepted=123 accept_rate=0.961 rows/step=17.00 match_mean=16.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=502 corpus_picks=8 steps=8 lookup_share=1.000 offered=128 accepted=123 accept_rate=0.961 rows/step=17.00 match_mean=16.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=502 corpus_picks=0 steps=8 lookup_share=0.625 offered=80 accepted=38 accept_rate=0.475 rows/step=11.75 match_mean=3.2 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=508 corpus_picks=6 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=516 corpus_picks=8 steps=8 lookup_share=0.500 offered=64 accepted=57 accept_rate=0.891 rows/step=10.00 match_mean=32.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=517 corpus_picks=1 steps=8 lookup_share=0.625 offered=80 accepted=42 accept_rate=0.525 rows/step=11.75 match_mean=6.4 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=517 corpus_picks=0 steps=9 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=1 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=6723 corpusf=6723 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[chat] slot 2 prompt 132 (cached 0, prefill 494 tok/s) | gen 388 @ 502.5 tok/s | stop",
+  "[stats] SpecDecoding metrics: Mean acceptance length: 6.24, Accepted throughput: 420.94 tokens/s, Drafted throughput: 523.27 tokens/s, Accepted: 325 tokens, Drafted: 404 tokens, Avg Draft acceptance rate: 80.4% (MTP 66/84, lookup 259/320, 62 steps)",
+  "[stats] prompt eval time =     267.12 ms /   132 tokens (    2.02 ms per token,   494.17 tokens per second)",
+  "[stats]        eval time =     772.07 ms /   388 tokens (    1.99 ms per token,   502.54 tokens per second)",
+  "[lkstats] corpus=7111 corpusf=7111 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[lkstats] corpus=7111 corpusf=7111 picks=518 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0",
+  "[chat] slot 1 prompt 132 (cached 0, prefill 715 tok/s) | gen 397 @ 441.0 tok/s | stop",
+  "[stats] SpecDecoding metrics: Mean acceptance length: 5.21, Accepted throughput: 355.47 tokens/s, Drafted throughput: 433.23 tokens/s, Accepted: 320 tokens, Drafted: 390 tokens, Avg Draft acceptance rate: 82.1% (MTP 84/118, lookup 236/272, 76 steps)",
+  "[stats] prompt eval time =     184.62 ms /   132 tokens (    1.40 ms per token,   714.97 tokens per second)",
+  "[stats]        eval time =     900.22 ms /   397 tokens (    2.27 ms per token,   441.00 tokens per second)"
+ ],
+ "log_head": [
+  "==== qengine server start: QEngine 2.3.0, pid 63, build w64-dev (/app), log /root/.cache/qengine/logs/qwen4-35b-a3b-qengine.log",
+  "argv: server/app.py --host 127.0.0.1 --port 8080 --devices 0,1 --host 0.0.0.0 --metrics-host 0.0.0.0 --metrics-port 9393 --model /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 --max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0",
+  "env: CUDA_VISIBLE_DEVICES=0,1 FLASH_BATCH_K1_N=0 FLASH_BLK_HI=12 FLASH_BLK_LMAX=16 FLASH_CORPUS=33554432 FLASH_CORPUS_MIN=8 FLASH_CORPUS_SCAN=8388608 FLASH_KV_ARCHIVE_GB=10 FLASH_LK_STATS=1 FLASH_LK_STATS_EVERY=8 FLASH_MAX_SEQS=4 FLASH_MTP_K=2 FLASH_PAR=pp FLASH_PP_LAYERS=23,17 FLASH_PP_LOOKUP=1 FLASH_PREFIX_GB=0.5 QE_CORPUS_FILE=/corpus/replies.txt QE_MODEL=/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 QE_RUNSH_DEVICES=all",
+  "QEngine 2.3.0 (build w64-dev)",
+  "model qwen4-35b-a3b, engine family qwen38-flash-next (qwen4_moe), tokenizer /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/tokenizer.json",
+  "sampling defaults, thinking (when the request has none): temperature 1.00, top_p 0.95, top_k 20, min_p 0.00, presence_penalty 0.00",
+  "sampling defaults, non-thinking (when the request has none): temperature 0.70, top_p 0.80, top_k 20, min_p 0.00, presence_penalty 1.50",
+  "[qflash] CUDA: build archs 86, module loading EAGER, GPU0 sm_86 native, GPU1 sm_86 native; watchdog budget 20000 ms",
+  "[qflash 0s] tensors mapped, embed pinned",
+  "[qflash] expert tiers (plan before the load): ~256 routed experts host-backed (estimate, 40 trunk layers + the MTP block's VRAM); RAM tier 0.6 GB of 0.6 GB host-backed (fits; host plan room 51.3 GB = MemTotal 67.3 - reserve 8.0 - server base 6.0 - engine buffers 2.0 (>= 48 GB: the host plan's rule, free now only warns)) -> 256 in RAM, 0 on disk",
+  "[comm] topology: numa -1,-1 (1 node), PCIe x4,x16, P2P rank 0-1:1",
+  "[comm] link GPU0: trained 8.0 GT/s PCIe x4 (max 16.0 GT/s PCIe) after 50 ms of copies",
+  "[comm] link GPU1: trained 16.0 GT/s PCIe x16 (max 16.0 GT/s PCIe) after 5 ms of copies",
+  "[comm] probe: bandwidth and co-run tax from the start-up cache (measured 2026-12-13 18:40:06, same cards, links, driver and build; QE_COMM_CACHE=refresh measures again)",
+  "[comm] P2P data check: SM loads, SM stores and copy engine ok on every pair (4 x 16 MB probe rounds + 52 MB of the comm buffers per pair and transport, 312 ms)",
+  "[comm] probe GB/s (SM store / SM load by receiver / copy engine / host-staged; tax = local compute slowdown store/load/ce, median): 0->1 3.3/1.1/3.3/2.9 (tax 130.23/10.46/1.03), 1->0 2.9/2.9/2.9/2.6 (tax 126.60/4.04/1.25)",
+  "[comm] prefill transfers: no per-layer exchanges in the pipeline stages (rows hop over the boundaries below); TP would use copy engine (FLASH_COMM=auto, auto: P2P tax 130.23 (median of 5 runs, 129.34-134.57; cap 1.30, 1 NUMA node cap 1.90 on a narrow link, severe 3.00, 1 NUMA node, narrowest link x4 = narrow), CE tax 1.25, P2P 3 CE 3 host 3 GB/s: -> copy engine (P2P tax severe (any NUMA layout)))",
+  "[flash] host -> card link: 2.8 GB/s (slowest card)",
+  "[qflash] cards: GPU0 NVIDIA GeForce RTX 3090 32.1 TFLOPS fp16-FMA, 871 GB/s, 24.9 / 25.4 GB free; GPU1 NVIDIA GeForce RTX 3090 32.3 TFLOPS fp16-FMA, 877 GB/s, 24.4 / 25.4 GB free; relative prefill/decode speed 0.99/0.99, 1.00/1.00 (even)",
+  "[qflash] parallel mode: pp (forced by FLASH_PAR=pp); probe: 2 cards, peer access yes, TP prefill exchanges (not used in this mode) would be copy engine, decode collectives none across cards (model: +0.004 ms/token, +0.0 ms/step), host link 2.8 GB/s; model per request (8K-token prompt, 512-token reply): prefill TP 6.90 s / B 5.22 s, c=1 TP 9.42 s (204 tok/s) / B 9.50 s (120 tok/s), c=4 TP 8.57 s (306 tok/s) / B 6.99 s (290 tok/s)",
+  "[flash] pinned 20.8 GB of /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/ngram_int8.safetensors: 0.0 GB from the page cache, the rest read directly",
+  "[flash] RoPE: context 860160 > 262144: frequencies and sin / cos in double (FLASH_ROPE_ACC=0: off)",
+  "[flash] RoPE: context 860160 > 262144: frequencies and sin / cos in double (FLASH_ROPE_ACC=0: off)",
+  "[flash] big prefill batches: 10240 rows, rows 6144-10240 on the KV tails (156 of 160 chunks, 32.0 MB per K / V array; used while the pool's KV rows end below 92% of it)",
+  "[flash] lookup corpus: 33554432 tokens (128.0 MB VRAM), accumulates the finished replies (pp stages: read by the batched lookup drafts, FLASH_PP_LOOKUP=1)",
+  "[flash] decode indexer: 105 segments exceed the shared-memory merge (101376 B opt-in): the merge reads its candidates from L2 (FLASH_IDX_SEG_GM=0: one block per row)",
+  "[flash] 4 sequence slots: 120 MB of recurrent state per extra slot and card (lent to the expert cache while the slot holds no conversation)",
+  "[flash] GEMM + DeltaNet workspaces reserved at load: 94.0 MB per card",
+  "[flash] expert budget: 21 MB per card kept for the GPU mappings of 10.5 GB of host memory registered after load (archive + pinned prefixes)",
+  "[flash] expert budget: 256 MB per card for the cached CUDA graphs (FLASH_GRAPH_MB), 128 MB of it on top of FLASH_EC_MARGIN_MB",
+  "[flash] verify head: INT4 screen (0.26 GB) + exact bf16 rescore of the top 16 from 1.02 GB pinned host rows (FLASH_HEAD4R=0: INT8 head)",
+  "[flash] verify head: no INT8 head (0.51 GB free for experts / KV): every head row takes the two-stage head (FLASH_HEAD_INT8=1 keeps it)",
+  "[flash] WARNING: DFlash2 drafter not found (/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/dflash2/model.safetensors, sibling Qwen4-35B-A3B-DFlash2): MTP drafts only (slower single-conversation decode); download RadixArk/Qwen4-35B-A3B-Dflash2 into /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/dflash2 or set FLASH_DFLASH_MODEL",
+  "[flash] big prefill batches: 10240 rows, rows 6144-10240 on the KV tails (156 of 156 chunks, 26.0 MB per K / V array; used while the pool's KV rows end below 94% of it)",
+  "[flash] lookup corpus: 33554432 tokens (128.0 MB VRAM), accumulates the finished replies (pp stages: read by the batched lookup drafts, FLASH_PP_LOOKUP=1)",
+  "[flash] decode indexer: 105 segments exceed the shared-memory merge (101376 B opt-in): the merge reads its candidates from L2 (FLASH_IDX_SEG_GM=0: one block per row)",
+  "[flash] 4 sequence slots: 79 MB of recurrent state per extra slot and card (lent to the expert cache while the slot holds no conversation)",
+  "[flash] GEMM + DeltaNet workspaces reserved at load: 94.0 MB per card",
+  "[flash] expert budget: 21 MB per card kept for the GPU mappings of 10.5 GB of host memory registered after load (archive + pinned prefixes)",
+  "[flash] expert budget: 256 MB per card for the cached CUDA graphs (FLASH_GRAPH_MB), 128 MB of it on top of FLASH_EC_MARGIN_MB"
+ ]
+}

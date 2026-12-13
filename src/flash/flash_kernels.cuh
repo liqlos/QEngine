@@ -5900,8 +5900,8 @@ __global__ void __launch_bounds__(NE) k_jobs(int m, const int* __restrict__ gmap
     if (e < m) shw[e] = gsh[e];
     if (e >= 32 && e < 32 + NGRP) shg[e - 32] = gmap[NE * NGRP + e - 32];
     __syncthreads();
-    if (e < m * TOPK) {
-        const int tt = e / TOPK, k = e % TOPK;
+    for (int q = e; q < m * TOPK; q += NE) {  // [w64] m up to MAXM = 64 rows, TOPK per row: NE threads make several passes
+        const int tt = q / TOPK, k = q % TOPK;
         const int id = gsel[tt * TOPK + k];
         isel[tt][k] = id;
         wsel[tt][k] = gw[tt * TOPK + k];
@@ -5958,7 +5958,7 @@ __global__ void __launch_bounds__(NE) k_jobs(int m, const int* __restrict__ gmap
         }
         return;
     }
-    static_assert(MAXM <= 32, "k_jobs: the row lists use one warp lane per row");
+    static_assert(MAXM <= 64, "k_jobs: the row lists use one warp lane per row (two passes of 32 rows)");
     // grouped rows: the job records per expert (thread e), then the compacted row lists by one warp per expert
     // (ballot over the m <= 32 rows keeps the row order; the same lists and weights as emit())
     __shared__ int jst[NE + 1], jct[NE + 1], hl[NE + 1], nhit;
@@ -5988,20 +5988,25 @@ __global__ void __launch_bounds__(NE) k_jobs(int m, const int* __restrict__ gmap
     for (int h = warp; h < nhit; h += NWE) {
         const int ex = hl[h];
         const bool shared = ex == NE;
-        const int tt = lane;
-        float w = 0.f;
-        bool hit = false;
-        if (tt < m) {
-            if (shared) { w = shw[tt]; hit = true; }
-            else { const int k = ksel[ex][tt]; if (k >= 0) { w = wsel[tt][k]; hit = true; } }
+        int pos0 = 0;  // [w64] one lane per row, 32 rows a pass: m up to MAXM = 64
+        for (int r0 = 0; r0 < m; r0 += 32) {
+            const int tt = r0 + lane;
+            float w = 0.f;
+            bool hit = false;
+            if (tt < m) {
+                if (shared) { w = shw[tt]; hit = true; }
+                else { const int k = ksel[ex][tt]; if (k >= 0) { w = wsel[tt][k]; hit = true; } }
+            }
+            const unsigned msk = __ballot_sync(0xffffffffu, hit);
+            const int pos = pos0 + __popc(msk & ((1u << lane) - 1u));
+            for (int q = 0; q < jct[ex]; q++) {
+                const int j = jst[ex] + q;
+                if (hit) { jrow[j * (MAXM + 1) + 1 + pos] = tt; jw[j * MAXM + pos] = w; }
+            }
+            pos0 += __popc(msk);
         }
-        const unsigned msk = __ballot_sync(0xffffffffu, hit);
-        const int nr = __popc(msk), pos = __popc(msk & ((1u << lane) - 1u));
-        for (int q = 0; q < jct[ex]; q++) {
-            const int j = jst[ex] + q;
-            if (hit) { jrow[j * (MAXM + 1) + 1 + pos] = tt; jw[j * MAXM + pos] = w; }
-            if (lane == 0) jrow[j * (MAXM + 1)] = nr;
-        }
+        if (lane == 0)
+            for (int q = 0; q < jct[ex]; q++) jrow[(jst[ex] + q) * (MAXM + 1)] = pos0;
     }
 }
 
@@ -6033,8 +6038,8 @@ __global__ void __launch_bounds__(NE) k_jobs_p(int m, const int* __restrict__ gm
     if (e >= 32 && e < 32 + NGRP) shg[e - 32] = gmap[NE * NGRP + e - 32];
     if (e == 0) nhit = 0;
     __syncthreads();
-    if (e < m * TOPK) {
-        const int tt = e / TOPK, k = e % TOPK;
+    for (int q = e; q < m * TOPK; q += NE) {  // [w64] the same strided routing as k_jobs
+        const int tt = q / TOPK, k = q % TOPK;
         const int id = gsel[tt * TOPK + k];
         wsel[tt][k] = gw[tt * TOPK + k];
         hitm[id] = 1;
@@ -6079,20 +6084,25 @@ __global__ void __launch_bounds__(NE) k_jobs_p(int m, const int* __restrict__ gm
     for (int h = warp; h < nhit; h += NWE) {
         const int ex = hl[h];
         const bool shared = ex == NE;
-        const int tt = lane;
-        float w = 0.f;
-        bool hit = false;
-        if (tt < m) {
-            if (shared) { w = shw[tt]; hit = true; }
-            else { const int k = ksel[ex][tt]; if (k >= 0) { w = wsel[tt][k]; hit = true; } }
+        int pos0 = 0;  // [w64] one lane per row, 32 rows a pass: m up to MAXM = 64
+        for (int r0 = 0; r0 < m; r0 += 32) {
+            const int tt = r0 + lane;
+            float w = 0.f;
+            bool hit = false;
+            if (tt < m) {
+                if (shared) { w = shw[tt]; hit = true; }
+                else { const int k = ksel[ex][tt]; if (k >= 0) { w = wsel[tt][k]; hit = true; } }
+            }
+            const unsigned msk = __ballot_sync(0xffffffffu, hit);
+            const int pos = pos0 + __popc(msk & ((1u << lane) - 1u));
+            for (int q = 0; q < jct[ex]; q++) {
+                const int j = jst[ex] + q;
+                if (hit) { jrow[j * (MAXM + 1) + 1 + pos] = tt; jw[j * MAXM + pos] = w; }
+            }
+            pos0 += __popc(msk);
         }
-        const unsigned msk = __ballot_sync(0xffffffffu, hit);
-        const int nr = __popc(msk), pos = __popc(msk & ((1u << lane) - 1u));
-        for (int q = 0; q < jct[ex]; q++) {
-            const int j = jst[ex] + q;
-            if (hit) { jrow[j * (MAXM + 1) + 1 + pos] = tt; jw[j * MAXM + pos] = w; }
-            if (lane == 0) jrow[j * (MAXM + 1)] = nr;
-        }
+        if (lane == 0)
+            for (int q = 0; q < jct[ex]; q++) jrow[(jst[ex] + q) * (MAXM + 1)] = pos0;
     }
 }
 
@@ -7264,7 +7274,7 @@ __global__ void k_lk_scan(const int* __restrict__ hd, const int* __restrict__ hn
     unsigned long long key = 0ull;
     if (j < n - 1 && hd[j] == hd[n - 1]) {
         int s = 1;
-        while (s < 32 && j - s >= 0 && hd[j - s] == hd[n - 1 - s]) s++;
+        while (s < 64 && j - s >= 0 && hd[j - s] == hd[n - 1 - s]) s++;  // [w64]
         key = ((unsigned long long)s << 32) | (unsigned)j;
     }
     // block max, one atomic per block
@@ -7290,7 +7300,7 @@ __global__ void k_lk_scan_c(const int* __restrict__ cd, const int* __restrict__ 
     for (int j = blockIdx.x * blockDim.x + threadIdx.x; j < nc - 1; j += gridDim.x * blockDim.x)
         if (cd[j] == last && cd[j + 1] >= 0) {
             int s = 1;
-            while (s < 32 && j - s >= 0 && n - 1 - s >= 0 && cd[j - s] == hd[n - 1 - s]) s++;
+            while (s < 64 && j - s >= 0 && n - 1 - s >= 0 && cd[j - s] == hd[n - 1 - s]) s++;  // [w64]
             const unsigned long long k2 = ((unsigned long long)s << 32) | (unsigned)j;
             key = k2 > key ? k2 : key;
         }
@@ -7323,7 +7333,7 @@ __global__ void k_lk_emit(const int* __restrict__ hd, const int* __restrict__ hn
         if (sc > s && sc >= cmin) {  // drafts from the corpus: point hd at it, n - 1 - j = the tokens before the separator
             const int jc = (int)(bc & 0xffffffffu);
             int run = 0;
-            while (run < 32 && cd[jc + 1 + run] >= 0) run++;
+            while (run < 64 && cd[jc + 1 + run] >= 0) run++;  // [w64]
             hd = cd;
             s = sc;
             j = jc;

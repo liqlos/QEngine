@@ -747,14 +747,14 @@ struct FE {
         bin = false;
         job = [this](int r) { W[r]->batch_discard(); };
         run("drain");
-        const unsigned bad = take_nf();
+        const unsigned long long bad = take_nf();
         static const bool reuse_dirty = env_int("FLASH_REUSE_DIRTY", 1);
         for (size_t j = 0, r0 = 0; j < bin_slots.size(); r0 += bin_rows[j], j++) {
             const int s = bin_slots[j];
             Slot& q = sl[s];
             // (only the slots whose rows had non-finite values, as bapply maps them: review L1)
-            const unsigned rows = (bin_lims[j] + 1 >= 32 ? ~0u : ((1u << (bin_lims[j] + 1)) - 1)) << r0;
-            if (bad && r0 < 32 && (bad & rows)) fault(s, "dropped batch step", (int)q.hist.size());
+            const unsigned long long rows = (bin_lims[j] + 1 >= 64 ? ~0ull : ((1ull << (bin_lims[j] + 1)) - 1)) << r0;  // [w64]
+            if (bad && r0 < 64 && (bad & rows)) fault(s, "dropped batch step", (int)q.hist.size());
             q.rb_pos = -1;  // the dropped step committed the rows of the step before it: no undo
             q.dirty = !reuse_dirty;
             q.bhist = -1;   // the devices appended the dropped step's tokens to the lookup history: sent again
@@ -1523,10 +1523,10 @@ struct FE {
     long long n_fault = 0;
     std::vector<std::string> fault_msg;  // per slot, until qe_slot_fault reads it
     std::vector<GuardEvent> fault_ev;
-    unsigned take_nf() {
-        unsigned m = 0;
+    unsigned long long take_nf() {  // [w64] one flag per row, 65 rows
+        unsigned long long m = 0;
         std::mutex mm;
-        each([&](Worker* w) { const unsigned x = w->take_nf(); std::lock_guard<std::mutex> l(mm); m |= x; }, "take_nf");
+        each([&](Worker* w) { const unsigned long long x = w->take_nf(); std::lock_guard<std::mutex> l(mm); m |= x; }, "take_nf");
         return m;
     }
     void fault(int s, const char* what, int pos) {
@@ -8045,7 +8045,7 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         for (int i = 0; i < c; i++) eos |= t[i] == EOS || t[i] == EOS + 2;
         if (rem[j] >= 0) rem[j] = std::max(0, rem[j] - c);
         *lim = rem[j] > 0 ? std::min(kb, rem[j] - 1) : kb;
-        return !eos && rem[j] != 0 && (int)steps[j].size() < rmax[j] && (int)toks[j].size() + kb + 1 <= 64;
+        return !eos && rem[j] != 0 && (int)steps[j].size() < rmax[j] && (int)toks[j].size() + kb + 1 <= 128;  // [w64]
     };
     std::vector<char> bad(nr, 0);
     // [pp-lookup] batched lookup on the stages: every slot's token history goes to all stages, each stage finds the same
@@ -8173,11 +8173,11 @@ static void force_took(FE* e, Slot& q, int slot, const int* t, int n) {
 // returns true when a slot's cut token ended its tokens ([q4-tc-batch]: no step launched ahead then)
 static bool bapply(FE* e, const int* grun, const int* glim, const int* gidx, int nr, const std::vector<int>& o,
                    const std::vector<int>& c, int* out, int* cnt) {
-    if (const unsigned bad = e->take_nf()) {  // rows with non-finite values: their sequences fail, the others go on
+    if (const unsigned long long bad = e->take_nf()) {  // rows with non-finite values: their sequences fail, the others go on
         for (int j = 0; j < nr; j++) {
             const int r0 = e->W[0]->batch_row0(j);
-            const unsigned rows = (glim[j] + 1 >= 32 ? ~0u : ((1u << (glim[j] + 1)) - 1)) << r0;
-            if (r0 < 32 && (bad & rows)) e->fault(grun[j], "batch step", (int)e->sl[grun[j]].hist.size());
+            const unsigned long long rows = (glim[j] + 1 >= 64 ? ~0ull : ((1ull << (glim[j] + 1)) - 1)) << r0;  // [w64]
+            if (r0 < 64 && (bad & rows)) e->fault(grun[j], "batch step", (int)e->sl[grun[j]].hist.size());
         }
     }
     const int kb = e->W[0]->batch_rps() - 1;

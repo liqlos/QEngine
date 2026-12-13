@@ -12772,7 +12772,7 @@ void Worker::nf_layer(int li, int m) {
     if (!nfl_d_ || m <= 0) return;
     k_nf_rows<<<64, 256, 0, st_>>>(R_, (size_t)m * RW, nfl_d_ + (li < 0 ? LAYERS : li));
 }
-unsigned Worker::nf_check(const char* what, int pos) {
+unsigned long long Worker::nf_check(const char* what, int pos) {
     if (!nf_h_) return 0;
     static const bool inject = env_int("FLASH_GUARD_TEST", 0);  // test: as if it fired
     // FLASH_GUARD_TEST_AT=a,b,...: only the a-th, b-th, ... check of each card fires (unset: every check, as before)
@@ -12791,10 +12791,10 @@ unsigned Worker::nf_check(const char* what, int pos) {
     nfs_report(what, pos);  // [i73-sm120]
     const unsigned real = *(volatile unsigned*)nf_h_, c = real + (inj ? 1u : 0u);
     if (c == nf_seen_) return 0;
-    unsigned mask = 0;
+    unsigned long long mask = 0;
     for (int r = 0; r < MAXM; r++)
         if (((volatile unsigned*)nfr_h_)[r]) {
-            mask |= 1u << r;
+            mask |= 1ull << r;
             nfr_h_[r] = 0;
         }
     if (inj && !mask) mask = 1;
@@ -12806,7 +12806,7 @@ unsigned Worker::nf_check(const char* what, int pos) {
                 break;
             }
     fprintf(stderr, "[flash] GUARD GPU%d rank %d of %d, stage %d of %d (layers %d-%d): non-finite lm_head input in %s at position %d, "
-            "rows 0x%x, check %d (%u launch blocks so far)%s\n", dev_, p_.rank, p_.ngpu, p_.stage, p_.nstage, p_.l0, p_.l1 - 1, what, pos,
+            "rows 0x%llx, check %d (%u launch blocks so far)%s\n", dev_, p_.rank, p_.ngpu, p_.stage, p_.nstage, p_.l0, p_.l1 - 1, what, pos,
             mask, nf_calls_, c, lay);
     fflush(stderr);
     nf_seen_ = real;  // (an injected fault does not shift the count)

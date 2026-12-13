@@ -66,10 +66,15 @@ inline int rebalance(int gm, Mem mem, Movable movable, OnMove on_move) {
     return moves;
 }
 
-// the most drafts a segment may take with nrun segments in flight: MAXM rows in all, every other segment keeps kb + 1
+// the most drafts a segment may take with nrun segments in flight: MAXM rows in all, every other segment keeps kb + 1,
+// and a segment takes at most its fair share of what is left ([w64] a 64-draft segment among C others would otherwise
+// take the whole budget and leave them k + 1 rows, which the row fit then has to cut back segment by segment)
 inline int cap(int maxm, int nrun, int kb) {
     const int n = std::max(1, nrun);
-    return std::max(kb, maxm - (n - 1) * (kb + 1) - 1);
+    const int rest = maxm - (n - 1) * (kb + 1) - 1;  // rows left for this segment after the others keep kb + 1
+    if (rest <= kb) return kb;
+    const int share = (maxm - (n - 1) * (kb + 1)) / n;  // equal split of the rows: n * (share + 1) <= maxm
+    return std::max(kb, std::min(rest, n == 1 ? rest : share));
 }
 
 // [pp-lookup] the drafts of one segment: the match length, the group's row budget, the room left, the run's first-step
@@ -140,7 +145,7 @@ inline void bg_after_step(S& b, int c, int blk, bool bad, bool eos, int k, int m
         b.stop = b.room_stop = true;
         stops++;
     }
-    if ((int)b.steps.size() >= b.ahead || (int)b.toks.size() + nr > 64) {
+    if ((int)b.steps.size() >= b.ahead || (int)b.toks.size() + nr > 128) {
         b.park = true;
         parks++;
     }

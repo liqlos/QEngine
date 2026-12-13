@@ -9,15 +9,27 @@ static int fails = 0;
 static int total(const std::vector<int>& v) { int t = 0; for (int x : v) t += x; return t; }
 
 int main() {
-    EXPECT(lkb::cap(32, 8, 2) == 10);
-    EXPECT(lkb::cap(32, 4, 2) == 22);
+    EXPECT(lkb::cap(32, 8, 2) == 2);   // [w64] fair share: (32 - 7 * 3) / 8 = 1 -> at least kb
+    EXPECT(lkb::cap(32, 4, 2) == 5);   // [w64] (32 - 3 * 3) / 4
     EXPECT(lkb::cap(32, 1, 2) == 31);
     EXPECT(lkb::cap(32, 0, 2) == 31);
-    EXPECT(lkb::cap(32, 10, 2) == 4);
+    EXPECT(lkb::cap(32, 10, 2) == 2);  // [w64] (32 - 9 * 3) / 10 = 0 -> kb
     EXPECT(lkb::cap(32, 11, 2) == 2);
     EXPECT(lkb::cap(32, 16, 2) == 2);
     EXPECT(lkb::cap(32, 8, 3) == 3);
     EXPECT(lkb::cap(32, 1, 5) == 31);
+    // [w64] the real budget: 65 rows, 1 anchor + 64 drafts, fair share among the segments of the step
+    EXPECT(lkb::cap(65, 1, 2) == 64);
+    EXPECT(lkb::cap(65, 2, 2) == 31);
+    EXPECT(lkb::cap(65, 4, 2) == 14);
+    EXPECT(lkb::cap(65, 8, 2) == 5);
+    // [w64] the segment rows and their limit at the wide boundary: 1 + 64 rows, lim 64
+    {
+        const lkb::SegRows w = lkb::seg_rows(65, -1, 2, 65);
+        EXPECT(w.rows == 65 && w.lim == 64);
+        const lkb::SegRows n = lkb::seg_rows(65, 40, 2, 65);  // 40 tokens left in the reply: 40 rows, lim 39
+        EXPECT(n.rows == 40 && n.lim == 39);
+    }
 
     {
         std::vector<int> rows(8, 3), lims(8, 2);
@@ -55,10 +67,10 @@ int main() {
     }
     {
         const int big = 1 << 30;
-        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 8, 2), big, 0, 4) == 8);
-        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 5, 2), big, 0, 4) == 16);
-        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 4, 2), big, 0, 4) == 16);
-        EXPECT(lkb::draft_rows(12, 2, lkb::cap(32, 8, 2), big, 0, 4) == 8);
+        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 8, 2), big, 0, 4) == 2);   // [w64] cap 2
+        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 5, 2), big, 0, 4) == 4);  // [w64] cap (32 - 4 * 3) / 5 = 4
+        EXPECT(lkb::draft_rows(16, 2, lkb::cap(32, 4, 2), big, 0, 4) == 4);  // [w64] cap 5, in steps of 4 -> 4
+        EXPECT(lkb::draft_rows(12, 2, lkb::cap(32, 8, 2), big, 0, 4) == 2);   // [w64] cap 2
         EXPECT(lkb::draft_rows(3, 2, big, big, 0, 4) == 2);
         EXPECT(lkb::draft_rows(7, 2, big, big, 0, 4) == 4);
         EXPECT(lkb::draft_rows(16, 2, big, 9, 0, 4) == 8);

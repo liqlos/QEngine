@@ -766,7 +766,7 @@ void PpEngine::srv_run(int s, long long g) {
             if (last && e.final) {
                 if (jb.mtp) w->rmin_save(jb.slot);
                 // the guard of its last row, kept with the job (the decode steps' flags of this card stay with them)
-                const unsigned keep = w->take_nf();
+                const unsigned long long keep = w->take_nf();
                 if (w->nf_check("prefill (pipeline)", e.i + e.m)) nf.store(true);
                 w->take_nf();
                 w->put_nf(keep);
@@ -906,7 +906,7 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
                     }
             g.out.assign((size_t)n * 64, 0);
             g.cnt.assign(n, 0);
-            std::atomic<unsigned> nfa{0};
+            std::atomic<unsigned long long> nfa{0};
             each(s, [&](int r, Worker* x) {
                 if (!ss.empty()) x->spec_state_set(ss.data(), (int)ss.size(), rows.data());
                 if (con) {  // the planned drafts on every stage (embedding, n-gram rows, the last stage's accept)
@@ -923,9 +923,9 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
                 }
             });
             if (s + 1 < N) { run(s + 1, gi); return; }
-            if (const unsigned nf = nfa.load(); nf && bad)  // rows with non-finite values -> their slots
-                for (int i = 0, off = 0; i < n && off < 32; i++) {
-                    const unsigned rm = lm[i] + 1 >= 32 ? ~0u : ((1u << (lm[i] + 1)) - 1);
+            if (const unsigned long long nf = nfa.load(); nf && bad)  // rows with non-finite values -> their slots
+                for (int i = 0, off = 0; i < n && off < 64; i++) {  // [w64] two words of row flags
+                    const unsigned long long rm = lm[i] + 1 >= 64 ? ~0ull : ((1ull << (lm[i] + 1)) - 1);
                     if (nf & (rm << off)) (*bad)[g.idx[i]] = 1;
                     off += rr[i];
                 }
@@ -1192,7 +1192,7 @@ void PpEngine::bg_task(int s, int gi) {
             }
     g.out.assign((size_t)n * 64, 0);
     g.cnt.assign(n, 0);
-    std::atomic<unsigned> nfa{0};
+    std::atomic<unsigned long long> nfa{0};
     std::vector<int> blks(n, 0);  // [pp-lookup] the long lookup drafts this step found, per segment
     each(s, [&](int r, Worker* x) {
         if (!ss.empty()) x->spec_state_set(ss.data(), (int)ss.size(), srows.data());
@@ -1218,7 +1218,7 @@ void PpEngine::bg_task(int s, int gi) {
         th_.post(s + 1, [this, s, gi] { bg_task(s + 1, gi); });
         return;
     }
-    const unsigned nf = nfa.load();  // rows with non-finite values: only their slots stop (and fail)
+    const unsigned long long nf = nfa.load();  // rows with non-finite values: only their slots stop (and fail)
     {
         std::vector<int> rows((size_t)n * Worker::SPEC_ROW);
         w->spec_state_get(sl.data(), n, rows.data());
@@ -1246,8 +1246,8 @@ void PpEngine::bg_task(int s, int gi) {
             int nrun = 0;
             if (rows_live)
                 for (int gj = 0; gj <= N; gj++) nrun += (int)bg_[gj].mem.size();
-            const unsigned rmask = (g.curlim[i] + 1 >= 32 ? ~0u : ((1u << (g.curlim[i] + 1)) - 1));
-            const bool bad = off < 32 && (nf & (rmask << off));
+            const unsigned long long rmask = (g.curlim[i] + 1 >= 64 ? ~0ull : ((1ull << (g.curlim[i] + 1)) - 1));
+            const bool bad = off < 64 && (nf & (rmask << off));  // [w64]
             off += g.currows[i];
             bool eos = false;
             for (int j = 0; j < c; j++) eos |= t[j] == EOS || t[j] == EOS + 2;
