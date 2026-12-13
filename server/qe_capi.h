@@ -109,6 +109,8 @@ int qe_last_from_archive(void* e);  // last start restored from the host archive
 int qe_archive_more(void* e, long long budget);  // archive idle slots, ~budget bytes/GPU; 1 = nothing left
 void qe_mem_guard(void* e);  // host memory pressure: the archive gives memory back below MemAvailable - margin (call ~1/s)
 void qe_mem_pressure(void* e);  // only the host-memory part of qe_mem_guard (the server's idle persist wait)
+int qe_vram_idle_ms(void* e);
+int qe_vram_idle(void* e);
 void qe_persist(void* e);
 int qe_num_archives(void* e);
 int qe_num_disk_archives(void* e);

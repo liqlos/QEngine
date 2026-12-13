@@ -1576,7 +1576,8 @@ public:
 private:
     cudaStream_t vst_ = nullptr;         // the moves' copies
     char* vmm_groups(size_t bytes, const std::vector<double>& hot);  // nullptr: not available (dalloc instead)
-    void vram_tick();                    // before every launch (ec_tick): the free-memory check, every FLASH_VRAM_CHECK_MS
+    void vram_tick(bool idle = false);   // before every launch (ec_tick): the free-memory check, every FLASH_VRAM_CHECK_MS
+    double vlast_reclaim_ = 0, vabove_ = 0;
     size_t vram_reclaim(size_t need, const char* why);  // chunks to host until `need` more bytes are free (bounded); bytes freed
     size_t vram_regrow(size_t max_bytes);                // host chunks back to the device, then shed fx pieces; bytes
     // [q4-i59 M3a] the fx slots' 256 MB pieces (ec_add_free): slots [s0, s0 + n) of ec_slots_, held or given back
@@ -1590,6 +1591,9 @@ private:
     size_t vram_host_bytes() const { return vhost_bytes_; }
 public:
     std::atomic<unsigned long long> vcnt_[6]{};
+    std::atomic<unsigned long long> vidle_[2]{};
+    unsigned long long vram_idle_stat(int i) const { return vidle_[i].load(std::memory_order_relaxed); }
+    void vram_idle_tick();
     std::atomic<long long> vfree_pub_{0};
     unsigned long long vram_stat(int i) const { return vcnt_[i].load(std::memory_order_relaxed); }
     long long vram_free_pub() const { return vfree_pub_.load(std::memory_order_relaxed); }

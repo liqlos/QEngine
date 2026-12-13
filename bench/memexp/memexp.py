@@ -16,6 +16,8 @@ ap.add_argument("--hog-extra-mb", type=int, default=0)
 ap.add_argument("--out", required=True)
 ap.add_argument("--tag", default="t")
 ap.add_argument("--stats", default="")
+ap.add_argument("--idle-s", type=float, default=20.0)
+ap.add_argument("--sample-s", type=float, default=2.0)
 a = ap.parse_args()
 P = json.load(open(a.prompts))[: a.conc]
 TAILS = [
@@ -120,7 +122,7 @@ def sampler(stop):
         v = snap()
         if v:
             samples.append((time.time(), v))
-        stop.wait(2.0)
+        stop.wait(a.sample_s)
 
 
 def hog_cmd(cmd):
@@ -161,6 +163,21 @@ for ph in a.plan.split(","):
         hog_cmd("burn %d" % a.burn)
         time.sleep(3)
         run_wave(400 + wave_i, 600)
+    elif kind in ("idle", "ihog"):
+        tl = []
+        t0i = time.time()
+        hog_cmd("burn 0")
+        hog_cmd("mem %d" % (hogmb if kind == "ihog" else 0))
+        while time.time() - t0i < a.idle_s:
+            v = snap()
+            hv = hog_cmd("stat")
+            if v:
+                c = v[a.card]
+                tl.append([round(time.time() - t0i, 2), int(c["host_backed_mb"] + c["fx_given_back_mb"]), int(c["free_mb"]),
+                           int(hv.split()[-1]) if hv else None, c.get("moves_back"), c.get("moved_back_mb")])
+            time.sleep(0.5)
+        info.update(idle_timeline=tl, hog_have=hog_cmd("stat"), evicted_mb=host_backed())
+        print(json.dumps({"idle_phase": kind, "target": hogmb, "timeline": tl}), flush=True)
     elif kind == "base":
         hog_cmd("burn 0")
         hog_cmd("mem 0")
@@ -177,6 +194,7 @@ for ph in a.plan.split(","):
         res, t0, t1 = run_wave(wave_i, a.max_tokens)
         stop.set()
         th_s.join()
+        tl_w = [[round(s0 - t0, 2), int(s1[a.card]["host_backed_mb"] + s1[a.card]["fx_given_back_mb"]), int(s1[a.card]["free_mb"])] for s0, s1 in samples]
         v1 = snap()
         hb1 = host_backed()
         wave_i += 1
@@ -190,11 +208,11 @@ for ph in a.plan.split(","):
                 ov += x["completion"] * max(0.0, min(x["last"], dec1) - max(x["first"], dec0)) / (x["last"] - x["first"])
         row = {"phase": kind, "wave": wave_i, "ok": len(ok), "median_tps": statistics.median(rates) if rates else None,
                "sum_tps": sum(rates), "agg_overlap_tps": ov / (dec1 - dec0) if dec1 > dec0 else None,
-               "overlap_s": dec1 - dec0, "tokens": sum(x["completion"] for x in ok), "wall_s": t1 - t0,
+               "overlap_s": dec1 - dec0, "ttft_med_s": statistics.median([x["first"] - x["t0"] for x in ok]) if ok else None, "ttft_max_s": max([x["first"] - x["t0"] for x in ok] or [None]), "tokens": sum(x["completion"] for x in ok), "wall_s": t1 - t0,
                "evicted_before": hb0, "evicted_after": hb1, "info": info if k == 0 else None,
-               "vram0": v0, "vram1": v1, "vram_min_free_mb": min([s[1][a.card]["free_mb"] for s in samples] or [None]), "vram_max_hb_mb": max([s[1][a.card]["host_backed_mb"] + s[1][a.card]["fx_given_back_mb"] for s in samples] or [None]), "errors": [x for x in res if x and "error" in x], "prompt": [x.get("prompt") for x in res if x], "cached": [x.get("cached") for x in res if x]}
+               "vram0": v0, "vram1": v1, "vram_min_free_mb": min([s[1][a.card]["free_mb"] for s in samples] or [None]), "vram_max_hb_mb": max([s[1][a.card]["host_backed_mb"] + s[1][a.card]["fx_given_back_mb"] for s in samples] or [None]), "errors": [x for x in res if x and "error" in x], "timeline": tl_w, "hog_have_after": hog_cmd("stat"), "prompt": [x.get("prompt") for x in res if x], "cached": [x.get("cached") for x in res if x]}
         rows.append(row)
-        print(json.dumps({k2: v for k2, v in row.items() if k2 not in ("prompt", "cached", "vram0", "vram1")}), flush=True)
+        print(json.dumps({k2: v for k2, v in row.items() if k2 not in ("prompt", "cached", "vram0", "vram1", "timeline")}), flush=True)
 if hogp:
     hog_cmd("quit")
 json.dump({"meta": log, "rows": rows}, open(a.out, "w"))

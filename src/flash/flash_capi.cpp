@@ -11,6 +11,7 @@
 #include "../drv_gate.h"
 #include "../disk_tier.h"
 #include "ngram_ahead.h"
+#include "vram_idle.h"
 #include "../pool_order.h"
 #include "../lk_budget.h"
 #include "../pin_stats.h"
@@ -4480,6 +4481,35 @@ long long qe_vram_lend(void* p, int dev, long long bytes) {
 }
 int qe_drv_gate(int on) {
     qe_drv::hold(on != 0);
+    return 1;
+}
+int qe_vram_idle_ms(void* p) {
+    (void)p;
+    static const int ms = std::max(0, env_int("FLASH_VRAM_IDLE_MS", 0));
+    return ms;
+}
+int qe_vram_idle(void* p) {
+    FE* e = (FE*)p;
+    if (qe_vram_idle_ms(p) <= 0 || e->inflight || e->bin || !e->pfs.empty()) return -1;
+    if (e->ppb && e->ppb->srv_inflight() > 0) return -1;
+    for (const Slot& q : e->sl)
+        if (q.active) return -1;
+    static const size_t low = (size_t)env_int("FLASH_VRAM_LOW_MB", 128) << 20;
+    int cur = 0;
+    CUDA_CHECK(cudaGetDevice(&cur));
+    bool want = false;
+    for (int r = 0; r < e->ng && !want; r++) {
+        Worker* w = e->W[r];
+        size_t fr = 0, tot = 0;
+        CUDA_CHECK(cudaSetDevice(w->device()));
+        CUDA_CHECK(cudaMemGetInfo(&fr, &tot));
+        want = qe_vidle::wanted(fr, low, w->vram_host_bytes_rel() + w->vram_fx_off_bytes());
+    }
+    CUDA_CHECK(cudaSetDevice(cur));
+    if (!want) return 0;
+    qe_drv::Step gate;
+    e->job = [e](int r) { e->W[r]->vram_idle_tick(); };
+    e->run("vram idle");
     return 1;
 }
 void* qe_create(const char* model_dir, const char* devices, int max_t, const char* split_s) {
@@ -9607,14 +9637,15 @@ int qe_par_info(void* p, char* buf, int n) {
         std::string v;
         for (int r = 0; r < e->ng; r++) {
             const Worker* w = e->W[r];
-            char z[512];
+            char z[768];
             snprintf(z, sizeof z, "%s{\"card\": %d, \"free_mb\": %.0f, \"host_backed_mb\": %.1f, \"fx_given_back_mb\": %.1f, "
                      "\"static_cold_mb\": %.1f, \"ec_live_slots\": %d, \"ec_slots\": %d, \"moves_to_host\": %llu, \"moved_to_host_mb\": %.1f, "
-                     "\"moves_back\": %llu, \"moved_back_mb\": %.1f, \"fx_shed_mb\": %.1f, \"fx_regrown_mb\": %.1f}",
+                     "\"moves_back\": %llu, \"moved_back_mb\": %.1f, \"fx_shed_mb\": %.1f, \"fx_regrown_mb\": %.1f, "
+                     "\"idle_ticks\": %llu, \"idle_moved_mb\": %.1f}",
                      r ? ", " : "", r, w->vram_free_pub() / 1048576.0, w->vram_host_bytes_rel() / 1048576.0,
                      w->vram_fx_off_bytes() / 1048576.0, w->vram_cold_bytes() / 1048576.0, w->ec_live_pub_.load(), w->ec_cap_pub_.load(),
                      w->vram_stat(0), w->vram_stat(1) / 1048576.0, w->vram_stat(2), w->vram_stat(3) / 1048576.0,
-                     w->vram_stat(4) / 1048576.0, w->vram_stat(5) / 1048576.0);
+                     w->vram_stat(4) / 1048576.0, w->vram_stat(5) / 1048576.0, w->vram_idle_stat(0), w->vram_idle_stat(1) / 1048576.0);
             v += z;
         }
         j.pop_back();
