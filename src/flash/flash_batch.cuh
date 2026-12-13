@@ -806,7 +806,7 @@ void Worker::batch_body(int nseg, int k, int m) {
         if (++g <= 8)
             fprintf(stderr, "[dflpp-gate] skip %d: nseg %d k %d m %d last %d\n", g, nseg, k, m, (int)p_.last());
     }
-    if (dfl_step) dfl_batch(m - 1, k, nseg, bseg_d_);
+    if (dfl_step) dfl_batch(m - 1, std::min(m - 1, 7), nseg, bseg_d_, bslots_[0]);  // [w64-dflpp] every planned row gets a draft
     if (blk_ && k > 0 && !dfl_step) {  // lookup drafts replace the MTP drafts of segments whose history repeats
         const size_t hs = (size_t)max_ctx_ + 64;
         k_hist_add_b<<<1, 32, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, nseg, bem_);

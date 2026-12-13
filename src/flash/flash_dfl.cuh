@@ -1137,6 +1137,22 @@ void Worker::dfl_ctx(int rows, const int* pos, int row0) {
     KCHK("dfl ctx");
 }
 
+// [w64-dflpp] FLASH_DFLASH_DEBUG=1: the same print from the single-sequence path (dfl_next) and the batched one
+// (dfl_batch), so the two can be compared for one prompt: anchor + chain, positions, ring tags, a tap hash
+void Worker::dfl_dbg(const char* tag) {
+    static int n = 0;
+    if (!env_int("FLASH_DFLASH_DEBUG", 0) || !dfl_ || ++n > 8) return;
+    int t[6] = {0, 0, 0, 0, 0, 0}, tg[2] = {-1, -1};
+    unsigned long long tap = 0;
+    const size_t nb = (size_t)dfq::DH * 2;  // one tap row of the first tap layer
+    std::vector<unsigned char> b(nb);
+    if (cudaMemcpy(t, dfl_->tok, 6 * 4, cudaMemcpyDeviceToHost) == cudaSuccess &&
+        cudaMemcpy(tg, dfl_->ring.tag, 8, cudaMemcpyDeviceToHost) == cudaSuccess &&
+        cudaMemcpy(b.data(), dfl_->tap, nb, cudaMemcpyDeviceToHost) == cudaSuccess)
+        for (size_t i = 0; i < nb; i++) tap = (tap ^ b[i]) * 1099511628211ull;
+    fprintf(stderr, "[dfldbg] %s %d: tok %d %d %d %d %d %d ctx_pos %d cur_slot %d dfl_slot %d tag %d %d taphash %llx\n",
+            tag, n, t[0], t[1], t[2], t[3], t[4], t[5], dfl_->ctx_pos, cur_slot_, dfl_slot_, tg[0], tg[1], tap);
+}
 void Worker::dfl_block(const int* anchor, const int* acc, const int* pos, int* em) {
     using namespace dfq;
     auto dgemv = [](const Dfl::DW& w, const bf16* x, int ldx, float* y, int ldy, int m, cudaStream_t st) {
@@ -1312,11 +1328,31 @@ __global__ void k_dfl_next_b(int* __restrict__ svt, const int* __restrict__ otok
 // [w64-dflpp] the batched step of a single conversation on a pipeline last stage: the tap rows of the verify rows are
 // already in the ring (dfl_tap, by position, during trunk_b), so gather them, build the drafter's KV for them and run
 // the block; its chain replaces the MTP drafts of the one segment (k_dfl_next_b). kv: verify rows - 1, kd: drafts.
-void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs) {
+__global__ void k_dfl_cp1(int* __restrict__ dst, const int* __restrict__ src) { QE_IDLE_PROBE_SITE;
+    if (threadIdx.x == 0) *dst = *src;
+}
+// [w64-dflpp] the batched step's drafts out of vtok_ (the single path writes them there) into the slot's chain
+__global__ void k_dfl_from_vtok(int* __restrict__ svt, const int* __restrict__ vtok, int cnt, int slot) { QE_IDLE_PROBE_SITE;
+    if (threadIdx.x < cnt) svt[(size_t)slot * (MAXM + 1) + threadIdx.x] = vtok[threadIdx.x];
+}
+
+void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
     if (!dfl_ || nseg != 1) return;
+    // [w64-dflpp] FLASH_DFLASH_PP_NEXT=1: reuse the proven single-sequence step (dfl_next) with the batched step's
+    // position and accepted index, then move its chain into the slot. Otherwise the same three calls inline.
+    static const bool via_next = env_int("FLASH_DFLASH_PP_NEXT", 0) != 0;
+    if (via_next) {
+        k_dfl_cp1<<<1, 1, 0, st_>>>(mposd_, posd_);
+        k_dfl_cp1<<<1, 1, 0, st_>>>(acc_, bacc_);
+        dfl_next(kv, kd);
+        k_dfl_from_vtok<<<1, 32, 0, st_>>>(svt_, vtok_, kd + 1, slot);
+        KCHK("dfl batch next");
+        return;
+    }
     dfq::k_tap_gather<<<kv + 1, 256, 0, st_>>>(dfl_->tring, posd_, dfl_->tap);
     dfl_ctx(kv + 1, posd_, 0);
     dfl_block(otok_, bacc_, posd_, nullptr);
+    dfl_dbg("batch");
     k_dfl_next_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_, dfl_->tok + 1, kd, nseg, segs);
     KCHK("dfl batch");
     // [w64-dflpp] FLASH_DFLASH_DEBUG=1: what the batched path feeds the drafter and what it drafts
@@ -1339,6 +1375,7 @@ void Worker::dfl_next(int kv, int kd) {
     dfq::k_tap_gather<<<kv + 1, 256, 0, st_>>>(dfl_->tring, mposd_, dfl_->tap);
     dfl_ctx(kv + 1, mposd_, 0);
     dfl_block(otok_, acc_, posd_, em_);
+    dfl_dbg("single");
     k_next<<<1, 32, 0, st_>>>(vtok_, otok_, acc_, dfl_->tok + 1, kd, em_);
     KCHK("dfl next");
 }
