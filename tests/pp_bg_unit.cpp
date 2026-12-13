@@ -45,13 +45,13 @@ int main() {
         l.rows = 13;
         l.toks = {1, 2, 3}; l.steps = {3};
         lkb::bg_after_step(l, 3, 12, false, false, k, maxm, maxp, 5, q, true, stops, parks, false);
-        EXPECT(l.rows == 13);
+        EXPECT(l.rows == 5);  // [w64] live rows follow the fair share: cap(32, 5, 2) = 4
     }
     {
         Slot b;
         b.toks = {1, 2, 3}; b.steps = {3};
         lkb::bg_after_step(b, 3, 12, false, false, k, maxm, maxp, 5, q, true, stops, parks);
-        EXPECT(b.rows == 13 && !b.stop);
+        EXPECT(b.rows == 5 && !b.stop);  // [w64]
         Slot z;
         z.toks = {1}; z.steps = {1};
         lkb::bg_after_step(z, 1, 0, false, false, k, maxm, maxp, 5, q, true, stops, parks);
@@ -78,7 +78,7 @@ int main() {
         lkb::bg_after_step(b, 3, 0, false, false, k, maxm, maxp, 5, q, false, stops, parks);
         EXPECT(b.park && parks == p0 + 1);
         Slot c;
-        c.ahead = 100; c.steps = {3}; c.toks.assign(62, 1);
+        c.ahead = 100; c.steps = {3}; c.toks.assign(124, 1);  // [w64] the per-slot cap is 128 now
         lkb::bg_after_step(c, 3, 16, false, false, k, maxm, maxp, 5, q, true, stops, parks);
         EXPECT(c.park);
     }

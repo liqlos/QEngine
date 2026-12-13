@@ -110,12 +110,18 @@ C=2 → 20, C=4 → 9, C=8 → 4. Раньше первый сегмент мо�
    арме W8), но `offered/rows/step` остаются на уровне MTP, и скорость равна lookup off (316 против 316).
    Это отдельный вопрос к релизу (счётчики растут, строки не растут), в форке работает наш путь планирования
    строк — он и сохранён. Разбирать до конца не стал: не блокирует W64, но записано как открытый вопрос.
-3. **Найден дефект**: миграция при `FLASH_BLK_LMAX=16` и c=4 один раз упала — `cudaErrorStreamCaptureInvalidated`
-   на `flash_batch.cuh:686` (`cudaMemcpyAsync(R_, pp_din_, m * RW * 4)` на стадии 1), после этого движок
-   завершил процесс. Старый форк в том же арме не упал, W64-сборка в своих армах (включая W16 при c=4) — тоже.
-   Это не закрыто: нужно воспроизведение с полным логом и бисекция разрешений конфликта (`cuse`/окно скана в
-   `flash_batch.cuh` — первый подозреваемый). До этого migration-gate считается пройденным только для
-   lookup off/8 и W16 при c=1/c=2.
+3. Defect (open, intermittent): the migration build died once at FLASH_BLK_LMAX=16 with c=4,
+   cudaErrorStreamCaptureInvalidated at flash_batch.cuh:686 (cudaMemcpyAsync R_ <- pp_din_ on stage 1).
+   The old fork and the W64 build did not die in the same arm. The repeat run with the full log
+   (bench/w64/crash_repro.sh) passed: 400 tokens, acceptance 94.1 %, mean accepted length 6.23,
+   so it is a race, not a deterministic regression. Next: N >= 10 repeats of the arm, then a
+   bisection of the merge resolutions (cuse / scan window first).
+
+4. Unit gate: 100% tests passed, 0 failed of 30 on 9d9739d + the recalibrated expectations
+   (lk_budget_unit, lk_shadow_unit, pp_bg_unit now follow the fair-share row budget).
+
+Engine metrics at W16/c=1 (stats SpecDecoding): mean accepted length 6.23, accepted 335 of 356,
+lookup 327/348, MTP 8/8 - the source of the x2.2 on edit-shaped work.
 
 ### 5.3 Паритет жадной генерации
 

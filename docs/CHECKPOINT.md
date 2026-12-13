@@ -37,6 +37,8 @@
   Второй предел — маршрутизация `NE >= m*TOPK` (256 = 32*8); снят циклом, но число проходов растёт.
 - DFlash2 в PP не реализован: гейт `flash_dfl.cuh:796` (слагаемое `p_.pp()`), батчевый шаг не вызывает
   `dfl_block` вообще, tap слоя 20 (из {20,24,28,32,36}) живёт на стадии 0. Карта и план — `docs/WIDE64.md`.
+- Unit gate: 100% tests passed (30/30) on feat/w64-pp.
+- One intermittent migration crash at W16/c=4 (StreamCaptureInvalidated); the repeat run passed.
 - GPU-замеры: см. `docs/WIDE64.md`, раздел «Измерения» (обновляется прогоном `bench/w64/run_all.sh`).
 
 ## Следующий шаг

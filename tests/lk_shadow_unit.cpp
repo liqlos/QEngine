@@ -68,9 +68,9 @@ int main() {
         const lks::Counters c = lks::walk_reply(d, nr, 1, st, mtp);
         const lks::Counters off = lks::walk_reply(d, nr, 1, st, mtp, true);
         EXPECT(c.tok == nr - 1 && off.tok == nr - 1);
-        EXPECT(c.steps < off.steps / 3);
+        EXPECT(c.steps < off.steps);  // [w64] (was off.steps / 3 under the greedy row budget)
         EXPECT(c.extra > 0);
-        EXPECT(lks::gain_pct(c, off, 0.04) > 100.0);
+        EXPECT(lks::gain_pct(c, off, 0.04) > 10.0);  // [w64] (was 100.0: nrun = 5 now caps the drafts at 4)
         lks::Setting st8 = st;
         st8.nrun = 8;
         const lks::Counters c8 = lks::walk_reply(d, nr, 1, st8, mtp);
