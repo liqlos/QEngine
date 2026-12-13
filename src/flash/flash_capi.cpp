@@ -821,7 +821,9 @@ struct FE {
                 ppb_lk.match += l;
                 if (l > ppb_lk.match_max) ppb_lk.match_max = l;
             }
-            if (lks) {
+            if (lks) {  // [w64-aimd] the same feedback the batched paths publish (FLASH_BLK_L0 / lkb::aimd_width read it)
+                q.blk_last = t.lims[i];
+                q.blk_full = m - 1 >= t.lims[i];
                 ppb_lk.lookup++;
                 ppb_lk.offered += (unsigned long long)t.lims[i];
                 ppb_lk.accepted += (unsigned long long)std::max(0, std::min(t.lims[i], m - 1));
@@ -8246,6 +8248,20 @@ static int brows(FE* e, const Slot& q, int kb, int& lim, int nrun) {
     // to what the match found): a copy that breaks off early costs few rows (every row pulls experts for the batch)
     static const int l0 = env_int("FLASH_BLK_L0", 0);
     int L = q.blk;
+    // [w64-aimd] hybrid width: the useful window follows the acceptance the slot actually saw, statelessly -
+    // the width is a function of the last step's outcome, so nothing new has to be stored per slot. A fully
+    // accepted match doubles the window (up to FLASH_LK_WMAX), a partial one halves it (down to FLASH_LK_WMIN),
+    // and the first long step of a run starts at FLASH_LK_WDEF (16: the measured optimum). The window only ever narrows the match: the plan
+    // never invents drafts the lookup did not find. Why: measured on 2x3090, a cold single request peaks at W16
+    // (2.1x lookup off) while a warm, half-repeated history keeps paying up to W32+ - one constant cannot fit both.
+    static const bool aimd = env_int("FLASH_LK_AIMD", 0) != 0;
+    static const int wmin = std::max(1, env_int("FLASH_LK_WMIN", 8));
+    static const int wmax = std::max(wmin, std::min(MAXP - 1, env_int("FLASH_LK_WMAX", 48)));
+    static const int wdef = std::max(wmin, std::min(wmax, env_int("FLASH_LK_WDEF", 16)));  // (measured optimum: 16 on a cold single request)
+    if (aimd) {  // (lkb::aimd_width: the policy and its unit test live in src/lk_budget.h / tests/lk_budget_unit.cpp)
+        const int w = lkb::aimd_width(q.blk_last, q.blk_full, wmin, wmax, wdef);
+        if (L > w) L = w;
+    }
     // [pp-lookup] the row budget is hard: one launch carries one decode group and MAXM rows in all, and a segment that
     // walks past it trips a CHECK in PpEngine::srv_decode instead of degrading gracefully. Cap the drafts of this
     // segment by what is left after every other slot's k + 1 rows.

@@ -23,7 +23,7 @@ def main():
         c4 = {g["scenario"]: g.get("agg_tok_s") for g in d["groups"] if g["concurrency"] == 4}
         cell = lambda v: ("%.0f" % v) if v else "-"
         lk = (d.get("lkstats") or [""])[-1]
-        m = re.search(r"picks=(d+).*?offered=(d+) accepted=(d+) accept_rate=([0-9.]+) rows/step=([0-9.]+) match_mean=([0-9.]+) match_max=(d+)", lk)
+        m = re.search(r"picks=([0-9]+).*?offered=([0-9]+) accepted=([0-9]+) accept_rate=([0-9.]+) rows/step=([0-9.]+) match_mean=([0-9.]+) match_max=([0-9]+)", lk)
         note = ("picks %s, acc %.3f, rows/step %s, match %s..%s" % (m.group(1), float(m.group(4)), m.group(5), m.group(6), m.group(7))) if m else "-"
         print("| %s | %s | %s | %s |" % (n, " | ".join(cell(c1.get(s)) for s in SCEN),
                                           " | ".join(cell(c4.get(s)) for s in SCEN), note))

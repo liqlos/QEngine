@@ -2,6 +2,8 @@
 #include <cstdio>
 #include <vector>
 #include <cstdlib>
+#include <algorithm>
+#include <climits>
 
 #define EXPECT(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 static int fails = 0;
@@ -229,6 +231,43 @@ int main() {
         EXPECT(rg.begin(19) == 0); rg.end(19);
         EXPECT(rg.pos == 20 && rg.fill == 20 && rg.head() == 20);
     }
+
+    // [w64-aimd] the adaptive long-lookup window: the first long step of a run starts at wdef (16), a fully accepted
+    // match doubles the window (up to wmax), a partial one halves it (down to wmin); the inputs are clamped, so a
+    // nonsense env never asks for a zero or negative window
+    {
+        EXPECT(lkb::aimd_width(0, false, 8, 48) == 16);       // the first long step: wdef, not the maximum
+        EXPECT(lkb::aimd_width(0, true, 8, 48) == 16);        // nothing was accepted yet: still wdef
+        EXPECT(lkb::aimd_width(16, true, 8, 48) == 32);       // all accepted: doubled
+        EXPECT(lkb::aimd_width(24, true, 8, 48) == 48);       // doubled, capped at wmax
+        EXPECT(lkb::aimd_width(32, true, 8, 48) == 48);
+        EXPECT(lkb::aimd_width(48, true, 8, 48) == 48);       // already at the cap
+        EXPECT(lkb::aimd_width(17, false, 8, 48) == 8);       // 8.5 -> 8, exactly wmin
+        EXPECT(lkb::aimd_width(32, false, 8, 48) == 16);      // a partial match halves the window
+        EXPECT(lkb::aimd_width(8, false, 8, 63) == 8);        // halved to 4, never below wmin
+        EXPECT(lkb::aimd_width(62, true, 8, 63) == 63);       // 124 -> the cap
+        EXPECT(lkb::aimd_width(0, false, 8, 63, 24) == 24);   // a caller-set default, here measured for this run
+        EXPECT(lkb::aimd_width(0, false, 8, 48, 2) == 8);     // wdef below wmin is the floor
+        EXPECT(lkb::aimd_width(0, false, 8, 48, 999) == 48);  // wdef above wmax is the cap
+        // a nonsense env (wmax < wmin, wmin <= 0, wdef or last out of range, a negative last) never yields a zero,
+        // negative or out-of-range window; last <= 0 always gives clamp(wdef) and the rest is monotone in last
+        for (int wmin : {-8, 0, 1, 8, 100, 1 << 30})
+            for (int wmax : {-8, 0, 1, 8, 48, 100, 1 << 30})
+                for (int wdef : {-9, 0, 1, 16, 48, 1 << 30})
+                    for (bool full : {false, true}) {
+                        const int lo = std::max(1, wmin), hi = std::max(lo, wmax);
+                        const int w0 = std::min(hi, std::max(lo, wdef));
+                        for (int last : {-9, -1, 0}) EXPECT(lkb::aimd_width(last, full, wmin, wmax, wdef) == w0);
+                        int prev = -1;
+                        for (int last : {1, 2, 3, 7, 8, 15, 16, 17, 23, 24, 31, 32, 33, 47, 48, 49, 62, 63, 64, 1000, 1 << 30, INT_MAX}) {
+                            const int w = lkb::aimd_width(last, full, wmin, wmax, wdef);
+                            EXPECT(w >= lo && w <= hi);
+                            if (prev >= 0) EXPECT(w >= prev);
+                            prev = w;
+                        }
+                    }
+    }
+
     if (fails) return 1;
     printf("lk_budget_unit: ok\n");
     return 0;

@@ -96,6 +96,22 @@ inline int long_pick(int len, int avail, int hi, int lmax, int kb) {
     return lng && L > kb ? L : 0;
 }
 
+// [w64-aimd] the long-lookup window of a slot's next step from the one it just ran: the first long step of a run
+// starts at wdef (16), a fully accepted match doubles the window (up to wmax), a partial one halves it (down to wmin);
+// wmin/wmax/wdef are clamped (wmin >= 1, wmax >= wmin, wdef held in [wmin, wmax]) so a nonsense env cannot ask for a
+// zero or negative window. Why: measured on 2x3090, a cold single request peaks at 16 drafts (2.1x over no lookup)
+// while a warm half-repeated history keeps paying past 32, so the width follows the acceptance the slot actually saw -
+// and a cold start at wmax = 48 measured 415 tok/s against 679 at a fixed 16, because a partially accepted first step
+// halves 48 -> 24 -> 12 -> 8 and the slot then sits below the optimum: hence wdef for the first step.
+inline int aimd_width(int last, bool full, int wmin, int wmax, int wdef = 16) {
+    const int lo = std::max(1, wmin);                       // a window of at least one draft
+    const int hi = std::max(lo, wmax);                      // and never below that floor
+    const int L = std::min(std::max(0, last), hi);          // 0 = no long step yet; a negative or huge count stays in range
+    if (L == 0) return std::min(hi, std::max(lo, wdef));    // the first long step of a run: wdef, not the maximum
+    if (full) return L > hi / 2 ? hi : std::max(lo, 2 * L); // all accepted: double, up to wmax
+    return std::max(lo, L / 2);                             // some accepted: halve, down to wmin
+}
+
 // [pp-lookup] the rows of a slot's next step from the match the last step found: 0 = the plain k + 1
 inline int live_rows(int blk, int kb, int maxm, int nrun, int rem_after, int room_left, int q) {
     if (blk <= kb) return 0;
