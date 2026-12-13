@@ -6,7 +6,7 @@
 
 constexpr int kH4Cap = 256;     // candidates per row before the sort (superset of the top-R)
 constexpr int kH4MaxR = 64;     // rescored candidates per row
-constexpr int kH4MaxRows = 65;  // [w64] rows per call (kMaxBatchRows)
+constexpr int kH4MaxRows = 64;  // [w64] rows per call (kMaxBatchRows)
 
 struct H4Ws {  // device workspace (h4_ws)
     unsigned *hist, *pfx, *t16;  // hist [m][4][256]; pfx: the key prefix found so far (level 3: the full key T)

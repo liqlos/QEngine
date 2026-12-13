@@ -64,7 +64,7 @@ constexpr int kMaxGemvW4Tokens = 32;
 constexpr int kImgToken = 1 << 30;
 // rows of a batched decode step (several sequences): the INT4 GEMV handles up to 32 tokens itself, 33..64 go
 // to the wide kernel (gemv_w4hx); the step policy caps the rows at QE_BATCH_MAXROWS (engine.cpp)
-constexpr int kMaxBatchRows = 65;  // [w64] one verify forward of 1 anchor + 64 drafts
+constexpr int kMaxBatchRows = 64;  // [w64] a multiple of 4: gemv/head vectorise by 4 (65 broke TP: misaligned address)  // [w64] one verify forward of 1 anchor + 64 drafts
 // Prompt tokens per prefill forward pass (GEMM + flash-attention path).
 constexpr int kChunk = 2048;
 // Prompt chunks of at least this many tokens overlap their all-reduces with compute.
