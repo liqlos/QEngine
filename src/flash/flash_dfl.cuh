@@ -1112,6 +1112,15 @@ void Worker::dfl_tap(int li, int mc, int off, int n) {
 }
 
 void Worker::dfl_ctx(int rows, const int* pos, int row0) {
+    // [w64-dflpp] FLASH_DFLASH_DEBUG=1: how many rows go into the drafter ring per call, at which position
+    if (env_int("FLASH_DFLASH_DEBUG", 0)) {
+        static int nctx = 0;
+        if (++nctx <= 4) {
+            int p0 = -1;
+            CUDA_CHECK(cudaMemcpy(&p0, pos, 4, cudaMemcpyDeviceToHost));
+            fprintf(stderr, "[dflctx] call %d rows %d row0 %d pos0 %d\n", nctx, rows, row0, p0);
+        }
+    }
     using namespace dfq;
     Dfl& d = *dfl_;
     const bf16* src = ctx_src_ ? ctx_src_ : d.tap;
@@ -1197,6 +1206,9 @@ void Worker::dfl_reset(int from) {
 }
 
 void Worker::dfl_prefill_end(int pos, int n) {
+    // [w64-dflpp] FLASH_DFLASH_DEBUG=1: does the PP last stage reach this? with which window?
+    if (env_int("FLASH_DFLASH_DEBUG", 0) && dfl_)
+        fprintf(stderr, "[dflpref] prefill end: pos %d n %d tapcap %d\n", pos, n, dfl_->tapcap);
     if (!dfl_ || n <= 0) return;
     CUDA_CHECK(cudaSetDevice(dev_));
     // a new prompt (position 0) or another slot's: nothing of the ring belongs to it; else rows from pos on are rewritten
