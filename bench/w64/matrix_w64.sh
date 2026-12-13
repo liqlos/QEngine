@@ -26,7 +26,7 @@ run() {
 }
 run ${TAG}_off "$IMG"
 for W in 8 16 32 64; do
-  run ${TAG}_w$W "$IMG" "${LK[@]}" --env FLASH_BLK_LMAX=$W
+  run ${TAG}_w$W "$IMG" "${LK[@]}" --env FLASH_BLK_LMAX=$W --env FLASH_BLK_Q=1
 done
 echo '=== parity ==='
 P=0

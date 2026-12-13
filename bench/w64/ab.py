@@ -128,6 +128,7 @@ def main():
     ap.add_argument("--name", required=True)
     ap.add_argument("--image", default="qengine:2.3.0-mig")
     ap.add_argument("--env", action="append", default=[])
+    ap.add_argument("--mount", action="append", default=[], help="extra -v host:container[:ro] (e.g. drafter weights)")
     ap.add_argument("--args", default="--max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0")
     ap.add_argument("--scenarios", default="edit,edit2,fresh,tool")
     ap.add_argument("--conc", default="1,4")
@@ -149,10 +150,11 @@ def main():
     url = "http://127.0.0.1:%d" % a.port
     sh("docker rm -f %s >/dev/null 2>&1" % name)
     envs = " ".join("-e %s" % e for e in a.env)
+    extra = "".join("-v %s " % m for m in a.mount)
     cmd = (
         "docker run -d --name %s --gpus '\"device=%s\"' --ipc host --ulimit memlock=-1 "
         "--security-opt label=disable -p %d:8080 -v %s:/app/models:ro -v %s:/root/.cache/qengine "
-        "-v %s:/corpus -e QE_MODEL=%s %s %s %s") % (
+        "-v %s:/corpus " + extra + "-e QE_MODEL=%s %s %s %s") % (
             name, a.gpus, a.port, MODELS, CACHE, a.corpus, MODEL_DIR, envs, a.image, a.args)
     print("start:", cmd, flush=True)
     sh(cmd, check=True)

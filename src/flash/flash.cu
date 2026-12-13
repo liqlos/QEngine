@@ -2649,7 +2649,27 @@ long long kv_ram_tokens() {
     return std::max(0LL, (long long)x);
 }
 
+// [w64] one-time opt-in to the dynamic shared memory of the grouped MoE down-projection (64 KiB at 64 rows);
+// the attribute is per instantiation, so every FX/WF pair the build can launch is listed here
+static void dn_g_attrs() {
+    static const bool once = [] {
+        const auto set = [](const void* f, size_t b) {
+            cudaFuncSetAttribute(f, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)b);
+        };
+        set((const void*)k_moe_dn_g<true, 0>, dn_g_smem<true, 0>());
+        set((const void*)k_moe_dn_g<false, 0>, dn_g_smem<false, 0>());
+        set((const void*)k_moe_dn_g<true, 1>, dn_g_smem<true, 1>());
+        set((const void*)k_moe_dn_g<false, 1>, dn_g_smem<false, 1>());
+        set((const void*)k_moe_dn_g<true, 4>, dn_g_smem<true, 4>());
+        set((const void*)k_moe_dn_g<false, 4>, dn_g_smem<false, 4>());
+        set((const void*)k_moe_dn_g<true, 5>, dn_g_smem<true, 5>());
+        set((const void*)k_moe_dn_g<false, 5>, dn_g_smem<false, 5>());
+        return true;
+    }();
+    (void)once;
+}
 void Worker::alloc_full(Layer& L) {
+    dn_g_attrs();
     if (kvs_) {  // KV streaming: device K / V = block cache (P blocks) + expert-cache tail, host rows of the whole pool
         L.kc = (uint8_t*)dalloc((size_t)srows_ * NKV * kv_hb());
         L.vc = (uint8_t*)dalloc((size_t)srows_ * NKV * kv_hb());
@@ -8470,8 +8490,8 @@ void Worker::moe(Layer& L, int m) {
             static const int gy1 = env_int("FLASH_MOE_GY", 320);
             k_moe_gu_g<WF><<<dim3(2 * GRP / 16, std::min(maxj, gy1 > 0 ? gy1 : maxj)), 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
             KCHK("k_moe_gu_g");
-            if (dn_fx_) k_moe_dn_g<true, WF><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
-            else k_moe_dn_g<false, WF><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
+            if (dn_fx_) k_moe_dn_g<true, WF><<<H / 16, 256, dn_g_smem<true, WF>(), st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
+            else k_moe_dn_g<false, WF><<<H / 16, 256, dn_g_smem<false, WF>(), st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
             KCHK("k_moe_dn_g");
             return;
         }
@@ -8504,8 +8524,8 @@ void Worker::moe(Layer& L, int m) {
         static const int gy = env_int("FLASH_MOE_GY", 320);  // job blocks (loop past it)
         k_moe_gu_g<<<dim3(2 * GRP / 16, std::min(maxj, gy > 0 ? gy : maxj)), 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
         KCHK("k_moe_gu_g");
-        if (dn_fx_) k_moe_dn_g<true><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
-        else k_moe_dn_g<false><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
+        if (dn_fx_) k_moe_dn_g<true><<<H / 16, 256, dn_g_smem<true, 0>(), st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
+        else k_moe_dn_g<false><<<H / 16, 256, dn_g_smem<false, 0>(), st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
         KCHK("k_moe_dn_g");
         return;
     }

@@ -6958,18 +6958,22 @@ __global__ void __launch_bounds__(128) k_moe_gu_g(const MoeJob* __restrict__ job
 }
 // down: one block per 16 output rows, 8 warps split the job list (as k_moe_dn); each job's tiles cover only its rows,
 // the fp32 sums live in shared memory per (warp, batch row) and are added over the warps in order at the end
+// [w64] dynamic shared memory of the grouped down-projection: 8 warps x MAXM rows x 16 accumulators; 64 KiB at
+// 64 rows with the fixed-point type, above the 48 KiB static limit of sm_86 (the opt-in limit is 99 KiB)
+template <bool FX, int WF> constexpr size_t dn_g_smem() { return (size_t)8 * MAXM * 16 * (FX ? sizeof(long long) : sizeof(float)); }
 template <bool FX = false, int WF = 0>  // FX: exact fixed-point sums (as k_moe_dn)
 __global__ void __launch_bounds__(256) k_moe_dn_g(const MoeJob* __restrict__ jobs, const int* __restrict__ njobs,
                                                   const int* __restrict__ jrow, const __half* __restrict__ acth,
                                                   float* __restrict__ part, int m) { QE_IDLE_PROBE_SITE;
     using Acc = typename std::conditional<FX, long long, float>::type;
-    __shared__ Acc sacc[8][MAXM][16];
+    extern __shared__ long long dn_smem[];  // [w64] 8 * MAXM * 16 Acc; the size is passed at every launch
+    Acc* const sacc_a = reinterpret_cast<Acc*>(dn_smem);
     __shared__ float nfb;  // FX: NaN after a non-finite term (xh_flush_fx), else 0
     float nf = 0.f;
     if (threadIdx.x == 0) nfb = 0.f;
     const int r = blockIdx.x, warp = threadIdx.x >> 5, lane = threadIdx.x & 31, nwarps = 8;
     const int g = lane >> 2, t4 = lane & 3;
-    for (int i = threadIdx.x; i < 8 * MAXM * 16; i += 256) (&sacc[0][0][0])[i] = 0;
+    for (int i = threadIdx.x; i < 8 * MAXM * 16; i += 256) sacc_a[i] = 0;
     QE_NF4_TABLE_NOSYNC;
     __syncthreads();
     const int nj = *njobs;
@@ -6977,7 +6981,7 @@ __global__ void __launch_bounds__(256) k_moe_dn_g(const MoeJob* __restrict__ job
     // depend on how the list (the union of every row's experts) falls on the warps ([qfn-boot-det] M1)
     const int nwj = g_moe_dn_1w ? 1 : nwarps;
     const int jb0 = warp < nwj ? warp * nj / nwj : 0, jb1 = warp < nwj ? (warp + 1) * nj / nwj : 0;
-    Acc (*sa)[16] = sacc[warp];
+    Acc (*sa)[16] = reinterpret_cast<Acc(*)[16]>(sacc_a + (size_t)warp * MAXM * 16);
     // software pipeline: the next job's weights, scales, row count, first-tile rows and activations are loaded while
     // this one computes (the activation slot g is read even past the count: those MMA columns are discarded)
     struct Pre { uint4 w0, w1, w2, w3, b[4]; uint2 h0, h1; float s0, s8; int cnt, r0, r1; bool q8; };  // h0 / h1: [q35-int6] WF 4
@@ -7067,8 +7071,8 @@ __global__ void __launch_bounds__(256) k_moe_dn_g(const MoeJob* __restrict__ job
     __syncthreads();
     for (int i = threadIdx.x; i < m * 16; i += 256) {
         const int t = i >> 4, c = i & 15;
-        Acc v = sacc[0][t][c];
-        for (int w2 = 1; w2 < nwarps; w2++) v += sacc[w2][t][c];
+        Acc v = sacc_a[(size_t)t * 16 + c];
+        for (int w2 = 1; w2 < nwarps; w2++) v += sacc_a[(size_t)w2 * MAXM * 16 + (size_t)t * 16 + c];
         part[(size_t)t * H + r * 16 + c] = FX ? dn_out(v) + nfb : dn_out(v);
     }
 }

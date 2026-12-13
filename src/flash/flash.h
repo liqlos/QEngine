@@ -166,10 +166,10 @@ constexpr int ARU_MAX = 2 * PFM;
 // -16 %; KV in RAM -4 %), else kPfStageMinPart (2 cards, ring short of a layer's groups: 1024 rows 398 -> 502 ms
 // staged; no peer access: 200 -> 255 ms); bit-identical
 constexpr int kPfStageMin = 1024, kPfStageMinPart = 2048;
-// [w64] rows of one batched launch: 1 anchor + up to 43 lookup drafts. The ceiling is the shared memory of the
-// grouped MoE down-projection (k_moe_dn_g: sacc[8][MAXM][16] fixed-point accumulators = 45 KiB at 44 rows, the
-// static limit is 48 KiB); 64 rows need 64 KiB and the opt-in dynamic shared memory of sm_86 (99 KiB).
-constexpr int MAXM = 44;
+// [w64] rows of one batched launch: 1 anchor + up to 63 lookup drafts (64 rows). The fixed-point accumulators of
+// the grouped MoE down-projection (k_moe_dn_g) size it: 8 * MAXM * 16 * 8 B = 64 KiB at 64 rows, taken from the
+// dynamic shared memory (opt-in, sm_86 allows 99 KiB); the static limit would stop it at 46 rows.
+constexpr int MAXM = 64;
 // [w64] tokens one step may commit: the per-slot output stride of the batched step API (qe_step_batch) is 64
 constexpr int kMaxStepOut = 64;
 // em_ (host-mapped step output): [0] count, [1..] tokens, [MAXM + 1] confidence-chain drafts, [MAXM + 2 ..] lookup;
@@ -245,7 +245,7 @@ constexpr int kSlotCutMax = 64;
 // lone prompt batches from this many rows take the sequence-parallel trunk with P2P exchanges (FLASH_PF_SP_MIN,
 // Worker::pf_sp_min; [qfn-boot-det]: 3 cards 64 tokens 36.3 vs 34.7 ms plain, 96 39.8 vs 40.9, 200 56.9 vs 64.3)
 constexpr int kPfSpMin = 80;
-constexpr int MAXP = 44;  // [w64] rows of a deferred-commit forward (verify: 1 + drafts); prompts use prefill()
+constexpr int MAXP = 64;  // [w64] rows of a deferred-commit forward (verify: 1 + drafts); prompts use prefill()
 constexpr float EPS = 1e-6f;
 constexpr double THETA = 1e7;
 constexpr int EOS = 248044;
