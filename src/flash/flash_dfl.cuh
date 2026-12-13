@@ -793,10 +793,22 @@ void Worker::dfl_load(const SafeTensors& st) {
     using namespace dfq;
     static_assert(H == DH, "the drafter's taps are the target's x_ rows");
     const W8 hw = dlm_.q ? dlm_ : lm_;
-    if (!p_.last() || p_.pp() || !hw.q) {
-        if (p_.rank == 0) fprintf(stderr, "[flash] FLASH_DFLASH: no draft head on this layout (pipeline stages / no INT8 draft rows): MTP drafts\n");
+    // [w64-dflpp] a pipeline split is fine when every tap layer of the drafter lives on this last stage: the 20/20
+    // split puts TAPL[0] = 20 exactly on the boundary, so all five block-input rows are local and none has to cross
+    // the link. A split whose tap layer sits on an earlier stage still falls back to MTP (its rows would have to be
+    // shipped in the decode channel: docs/WIDE64.md 6).
+    const bool taps_local = p_.l0 <= TAPL[0];
+    if (!p_.last() || (p_.pp() && !taps_local) || !hw.q) {
+        if (p_.rank == 0)
+            fprintf(stderr, "[flash] FLASH_DFLASH: no draft head on this layout (%s): MTP drafts\n",
+                    !p_.last() ? "not the last stage"
+                               : p_.pp() ? (taps_local ? "pipeline stage, taps local" : "pipeline stage: a tap layer is on an earlier stage")
+                                         : "no INT8 draft rows");
         return;
     }
+    if (p_.rank == 0)
+        fprintf(stderr, "[flash] FLASH_DFLASH: drafter on stage %d (layers %d..%d, taps %d..%d local)\n", p_.stage, p_.l0, p_.l1 - 1,
+                TAPL[0], TAPL[NT - 1]);
     const size_t a0 = allocs_.size();
     const size_t w0 = wbytes_;
     Dfl* d = new Dfl();
