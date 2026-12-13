@@ -13,7 +13,7 @@ run() {
   echo "=== $name $(date +%H:%M:%S)"
   python3 $REPO/bench/w64/ab.py --name "$name" --image "$IMG" --corpus $cdir --port 18070 --temperature 0 --keep --scenarios edit --conc 1 --reqs 1 --warm 0 --max-tokens 40 \
     --args "--max-ctx 840K --mtp-k 1 --metrics-host 0.0.0.0" "${COMMON[@]}" "$@" 2>&1 | tail -2
-  docker logs "qe-w64-$name" 2>&1 | grep -aE 'dfldbg|SpecDecoding' | head -10
+  docker logs "qe-w64-$name" > /tmp/cmp_$name.log 2>&1; grep -aE 'dfldbg|SpecDecoding' /tmp/cmp_$name.log | head -8
   docker rm -f "qe-w64-$name" >/dev/null 2>&1
   sleep 3
 }
