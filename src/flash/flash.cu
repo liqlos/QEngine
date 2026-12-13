@@ -399,13 +399,20 @@ char* pin_host(const void* src, size_t n, int threads, bool chunked, const std::
     return p;
 }
 // launch KERNEL<NT> with NT = 8-token tiles of m rows
+// [w64] the ladder used to stop at 4 tiles = 32 rows (the MAXM of that era): with MAXM = 64 every row above the
+// 32nd was left at the previous layer (k_hcu writes x_ only for tok <= 8*NT, so the row's mixer read prefill data).
+// That was invisible while k_bmeta ran 32 threads (row 32 never entered the accept scan); it is the 33-row bug.
 #define NT_LAUNCH(m, KERNEL, GRID, BLOCK, ...)                                                    \
     do {                                                                                          \
         const int nt_ = ((m) + 7) / 8;                                                            \
         if (nt_ == 1) KERNEL<1><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                            \
         else if (nt_ == 2) KERNEL<2><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                       \
         else if (nt_ == 3) KERNEL<3><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                       \
-        else KERNEL<4><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                                     \
+        else if (nt_ == 4) KERNEL<4><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                       \
+        else if (nt_ == 5) KERNEL<5><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                       \
+        else if (nt_ == 6) KERNEL<6><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                       \
+        else if (nt_ == 7) KERNEL<7><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                       \
+        else KERNEL<8><<<GRID, BLOCK, 0, st_>>>(__VA_ARGS__);                                     \
     } while (0)
 // decode attention: key tiles per used split (FLASH_ATTN_DMIN; 0: always all dec_split_ splits). Only for launches of
 // more than one wave (NKV x rows x splits blocks > 2 per SM: batched steps, lookup steps): there the unused splits of
