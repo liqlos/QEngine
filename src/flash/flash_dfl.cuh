@@ -1150,6 +1150,30 @@ void Worker::dfl_dbg(const char* tag) {
         cudaMemcpy(tg, dfl_->ring.tag, 8, cudaMemcpyDeviceToHost) == cudaSuccess &&
         cudaMemcpy(b.data(), dfl_->tap, nb, cudaMemcpyDeviceToHost) == cudaSuccess)
         for (size_t i = 0; i < nb; i++) tap = (tap ^ b[i]) * 1099511628211ull;
+    // [w64-dflpp] numbers, not a hash: PP and TP activations differ in the last bits only, so the two runs
+    // are comparable element by element
+    float tv[6] = {0, 0, 0, 0, 0, 0}, kv[6] = {0, 0, 0, 0, 0, 0};
+    {
+        bf16 t6[6];
+        bf16 k6[6];
+        const int row = dfl_->ctx_pos % dfq::RING;
+        if (cudaMemcpy(t6, dfl_->tap, 12, cudaMemcpyDeviceToHost) == cudaSuccess)
+            for (int i = 0; i < 6; i++) tv[i] = __bfloat162float(t6[i]);
+        if (cudaMemcpy(k6, dfl_->ring.k[0] + (size_t)row * dfq::DNKV * dfq::DHD, 12, cudaMemcpyDeviceToHost) == cudaSuccess)
+            for (int i = 0; i < 6; i++) kv[i] = __bfloat162float(k6[i]);
+    }
+    float nb3[3][2] = {{0, 0}, {0, 0}, {0, 0}};
+    for (int q = -1; q <= 1; q++) {
+        const int row = ((dfl_->ctx_pos + q) % dfq::RING + dfq::RING) % dfq::RING;
+        bf16 v2[2];
+        if (cudaMemcpy(v2, dfl_->ring.k[0] + (size_t)row * dfq::DNKV * dfq::DHD, 4, cudaMemcpyDeviceToHost) == cudaSuccess) {
+            nb3[q + 1][0] = __bfloat162float(v2[0]);
+            nb3[q + 1][1] = __bfloat162float(v2[1]);
+        }
+    }
+    fprintf(stderr, "[dfldbg] %s %d: ring p-1 %.5f %.5f | p %.5f %.5f | p+1 %.5f %.5f\n",
+            tag, n, nb3[0][0], nb3[0][1], nb3[1][0], nb3[1][1], nb3[2][0], nb3[2][1]);
+    fprintf(stderr, "[dfldbg] %s %d: tap %.5f %.5f %.5f %.5f | ringk %.5f %.5f %.5f %.5f\n", tag, n, tv[0], tv[1], tv[2], tv[3], kv[0], kv[1], kv[2], kv[3]);
     fprintf(stderr, "[dfldbg] %s %d: tok %d %d %d %d %d %d ctx_pos %d cur_slot %d dfl_slot %d tag %d %d taphash %llx\n",
             tag, n, t[0], t[1], t[2], t[3], t[4], t[5], dfl_->ctx_pos, cur_slot_, dfl_slot_, tg[0], tg[1], tap);
 }

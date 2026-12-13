@@ -967,6 +967,9 @@ void Worker::batch_launch(const int* slots, const int* bases, const int* lims, i
     bgap_tla_ = bgap_now();
     // [q4-stop-ahead] the speculative rows after this step (the next step's verify drafts) to the host, in stream order
     // (outside the graph; read after batch_finish's sync, before anything is launched ahead)
+    // [w64-dflpp] the drafter's host-side position marker advances with the step, as the single sequence
+    // path does (dfl_bind / dfl_catchup read it: a frozen value keeps stale ring rows trusted)
+    if (dfl_ && p_.last() && nseg == 1) dfl_->ctx_pos = bases[0] + m;
     bwatch_last_ = bwatch_ && p_.last() && drh_;
     if (bwatch_last_) CUDA_CHECK(cudaMemcpyAsync(drh_, svt_, slots_.size() * (MAXM + 1) * 4, cudaMemcpyDeviceToHost, st_));
     bwatch_ = false;
