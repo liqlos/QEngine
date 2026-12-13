@@ -2247,7 +2247,8 @@ private:
     void dfl_ctx(int rows, const int* pos, int row0); // ring rows from tap rows [0, rows) at positions *pos + row0 + r
     // block of anchor[acc ? *acc : 0] at *pos -> drafts in tok[1..7], [q4-dfl-adapt] step length in tok[8] (-> em[EM_DFLK])
     void dfl_block(const int* anchor, const int* acc, const int* pos, int* em = nullptr);
-    void dfl_next(int kv, int kd);                    // spec step: ring rows of the kv + 1 verify rows, the block, next verify rows
+    void dfl_next(int kv, int kd);
+    void dfl_batch(int kv, int kd, int nseg, const int* segs);  // [w64-dflpp] batched step, one conversation                    // spec step: ring rows of the kv + 1 verify rows, the block, next verify rows
     void dfl_mtpkv(int m);                            // MTP layer K / V of the verify rows only (DFlash steps keep the MTP cache)
     // per-step drafter choice of single-sequence steps (dfl_pick): emitted tokens per step of each mode (EMA over steps
     // whose drafts and drafting came from the same mode) against a fixed step cost ratio (dfl_account), the better one

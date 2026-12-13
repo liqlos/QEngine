@@ -1287,6 +1287,28 @@ double Worker::dfl_bench(int iters, double* ctx_ms) {
 // a single-sequence spec step after k_accept: ring rows of the step's kv + 1 verify rows (k_accept left their first
 // position in mposd_; rows past the accepted ones get positions >= the anchor's, hidden until rewritten), the block
 // anchored at the emitted token (posd_[0]), then the next verify rows [emitted token, kd drafts]
+// [w64-dflpp] the block drafter's chain into one slot's speculative state (the batched step of a single conversation)
+__global__ void k_dfl_next_b(int* __restrict__ svt, const int* __restrict__ otok, const int* __restrict__ bacc,
+                             const int* __restrict__ dr, int kd, int nseg, const int* __restrict__ segs) { QE_IDLE_PROBE_SITE;
+    const int s = threadIdx.x;
+    if (s >= nseg) return;
+    int* v = svt + segs[s] * (MAXM + 1);
+    v[0] = otok[bacc[s]];
+    for (int i = 0; i < kd; i++) v[1 + i] = dr[i];
+}
+
+// [w64-dflpp] the batched step of a single conversation on a pipeline last stage: the tap rows of the verify rows are
+// already in the ring (dfl_tap, by position, during trunk_b), so gather them, build the drafter's KV for them and run
+// the block; its chain replaces the MTP drafts of the one segment (k_dfl_next_b). kv: verify rows - 1, kd: drafts.
+void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs) {
+    if (!dfl_ || nseg != 1) return;
+    dfq::k_tap_gather<<<kv + 1, 256, 0, st_>>>(dfl_->tring, posd_, dfl_->tap);
+    dfl_ctx(kv + 1, posd_, 0);
+    dfl_block(otok_, bacc_, posd_, nullptr);
+    k_dfl_next_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_, dfl_->tok + 1, kd, nseg, segs);
+    KCHK("dfl batch");
+}
+
 void Worker::dfl_next(int kv, int kd) {
     dfq::k_tap_gather<<<kv + 1, 256, 0, st_>>>(dfl_->tring, mposd_, dfl_->tap);
     dfl_ctx(kv + 1, mposd_, 0);

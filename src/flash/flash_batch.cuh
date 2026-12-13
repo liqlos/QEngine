@@ -354,6 +354,7 @@ __global__ void k_copy_rows_b(float* __restrict__ dst, const float* __restrict__
 __global__ void k_draft0_b(const int* __restrict__ motok, const int* __restrict__ bacc, int* __restrict__ bdr, int nseg) { QE_IDLE_PROBE_SITE;
     if (threadIdx.x < nseg) bdr[threadIdx.x] = motok[bacc[threadIdx.x]];
 }
+
 __global__ void k_next_b(int* __restrict__ svt, const int* __restrict__ otok, const int* __restrict__ bacc,
                          const int* __restrict__ bdr, int k, int nseg, const int* __restrict__ segs) { QE_IDLE_PROBE_SITE;
     const int s = threadIdx.x;
@@ -794,7 +795,13 @@ void Worker::batch_body(int nseg, int k, int m) {
         }
     }
     k_next_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_, bdr_, has_mtp_ ? k : 0, nseg, bseg_d_);
-    if (blk_ && k > 0) {  // lookup drafts replace the MTP drafts of segments whose history repeats
+    // [w64-dflpp] one conversation on the last stage: the DFlash2 block replaces the MTP chain. The draft count stays
+    // the plan's k (the next step's row plan is the driver's: a longer chain needs a channel for the count). C > 1
+    // would need a ring per slot, so MTP then.
+    static const bool dfl_pp_on = env_int("FLASH_DFLASH_PP", 0) != 0;
+    const bool dfl_step = dfl_pp_on && dfl_ && nseg == 1 && k > 0 && m > 1;
+    if (dfl_step) dfl_batch(m - 1, k, nseg, bseg_d_);
+    if (blk_ && k > 0 && !dfl_step) {  // lookup drafts replace the MTP drafts of segments whose history repeats
         const size_t hs = (size_t)max_ctx_ + 64;
         k_hist_add_b<<<1, 32, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, nseg, bem_);
         k_lk_scan_b<<<dim3((unsigned)((hs + 255) / 256), nseg), 256, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, lkbb_);

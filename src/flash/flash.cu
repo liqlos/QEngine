@@ -9494,7 +9494,7 @@ void Worker::prefill(const int* tokens, int pos, int m, const bf16* ple_rows, in
         for (int gi = 0; gi < 5; gi++) fprintf(stderr, " R%d x%.2f", 2 << gi, h[3 * gi] ? (double)(2 << gi) * h[3 * gi + 1] / h[3 * gi] : 0.0);
         fprintf(stderr, "\n");
     }
-    if (dfl_ && !p_.pp()) dfl_prefill_end(pos, m);  // [q35-dflash-build]
+    if (dfl_) dfl_prefill_end(pos, m);  // [q35-dflash-build] ([w64-dflpp] a pipeline last stage with local taps too)
     *out = pfh_out_[0];
     if (draft) *draft = pfh_out_[1];
     pf_ = false;
@@ -11814,7 +11814,7 @@ void Worker::prefill_batch(const int* tokens, int pos, int n, const bf16* ple_ro
         for (int gi = 0; gi < 5; gi++) fprintf(stderr, " R%d x%.2f", 2 << gi, h[3 * gi] ? (double)(2 << gi) * h[3 * gi + 1] / h[3 * gi] : 0.0);
         fprintf(stderr, "\n");
     }
-    if (dfl_ && !p_.pp()) dfl_prefill_end(pos, n);  // [q35-dflash-build] the batch's last rows into the drafter's ring
+    if (dfl_) dfl_prefill_end(pos, n);  // [q35-dflash-build] the batch's last rows into the drafter's ring ([w64-dflpp])
     *out = pfh_out_[0];
     if (draft) *draft = mtpb_ ? pfh_out_[1] : -1;
     const bool done_mtp = mtpb_;
