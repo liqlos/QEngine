@@ -20,6 +20,12 @@ LKB_HD inline ScanWin scan_win(int nc_all, int ring, int scan_cap) {
     return {nc, nc_all - nc, total, true};
 }
 
+LKB_HD inline int scan_pos(const ScanWin& w, int ring, int jj) {
+    return ring > 0 ? (w.start + jj + w.total) % w.total : w.start + jj;
+}
+
+// the corpus ring: begin/end wrap the write position; head is the chronological end of the filled part,
+// size_word the word the device scan reads (it covers `fill` tokens once the ring has wrapped)
 struct Ring {
     int cap = 0, pos = 0, fill = 0;
     bool wrapped = false;
@@ -35,10 +41,8 @@ struct Ring {
     int size_word(bool circ = true) const { return wrapped && circ ? fill : 0; }
 };
 
-LKB_HD inline int scan_pos(const ScanWin& w, int ring, int jj) {
-    return ring > 0 ? (w.start + jj + w.total) % w.total : w.start + jj;
-}
-
+// [pp-lookup] persistent-decoding groups: move one member from the largest group to the smallest while the sizes
+// differ by 2 or more (movable(x, gi): x may leave gi now)
 template <class Mem, class Movable, class OnMove>
 inline int rebalance(int gm, Mem mem, Movable movable, OnMove on_move) {
     int moves = 0;
@@ -62,11 +66,14 @@ inline int rebalance(int gm, Mem mem, Movable movable, OnMove on_move) {
     return moves;
 }
 
+// the most drafts a segment may take with nrun segments in flight: MAXM rows in all, every other segment keeps kb + 1
 inline int cap(int maxm, int nrun, int kb) {
     const int n = std::max(1, nrun);
     return std::max(kb, maxm - (n - 1) * (kb + 1) - 1);
 }
 
+// [pp-lookup] the drafts of one segment: the match length, the group's row budget, the room left, the run's first-step
+// cap and the quantum (draft counts in steps of q: fewer batch graph shapes); never below kb
 inline int draft_rows(int blk, int kb, int cap, int room, int l0cap, int q) {
     int L = std::min(blk, cap);
     if (l0cap > 0) L = std::min(L, l0cap);
@@ -76,12 +83,15 @@ inline int draft_rows(int blk, int kb, int cap, int room, int l0cap, int q) {
     return L <= kb ? kb : L;
 }
 
+// [pp-lookup] the long-lookup draft count of a match of `len` tokens: 0 unless the match is long (>= hi) and
+// the caller wants more than kb drafts (lmax)
 inline int long_pick(int len, int avail, int hi, int lmax, int kb) {
     const bool lng = hi > 0 && len >= hi && lmax > kb;
     const int L = std::min(lng ? lmax : kb, avail);
     return lng && L > kb ? L : 0;
 }
 
+// [pp-lookup] the rows of a slot's next step from the match the last step found: 0 = the plain k + 1
 inline int live_rows(int blk, int kb, int maxm, int nrun, int rem_after, int room_left, int q) {
     if (blk <= kb) return 0;
     const int L = draft_rows(std::min(blk, cap(maxm, nrun, kb)), kb, 1 << 30, rem_after > 0 ? std::min(rem_after - 1, room_left) : room_left, 0, q);
@@ -97,6 +107,8 @@ inline void live_step(LiveSlot& s, int blk, int c, int kb, int maxm, int nrun, i
     s.rows = live_rows(blk, kb, maxm, std::max(1, nrun), rem_after, s.room - s.pos - c - 3, q);
 }
 
+// [pp-lookup] the rows and the row limit of one segment in the step in flight: the caller's rows when it asked for
+// them, never more than it can still accept, never fewer than k + 1
 struct SegRows { int rows, lim; };
 
 inline SegRows seg_rows(int want_rows, int rem, int k, int maxp) {
@@ -106,6 +118,8 @@ inline SegRows seg_rows(int want_rows, int rem, int k, int maxp) {
     return {cr, std::min(cr - 1, remcap)};
 }
 
+// [pp-lookup] per-slot bookkeeping after one persistent step of a slot: pos, inflight, rem, stop/park; live updates
+// the rows of the next step from the match this step found (FLASH_PP_ROWSLIVE), persist keeps the caller's rows
 template <class S, class C>
 inline void bg_after_step(S& b, int c, int blk, bool bad, bool eos, int k, int maxm, int maxp, int nrun, int q, bool live, C& stops, C& parks, bool persist = true) {
     if (!persist && !live) b.rows = 0;
@@ -132,6 +146,7 @@ inline void bg_after_step(S& b, int c, int blk, bool bad, bool eos, int k, int m
     }
 }
 
+// the rows of all segments within MAXM: the longest ones shrink first, down to kb + 1
 inline void fit(std::vector<int>& rows, std::vector<int>& lims, int kb, int maxm) {
     int m = 0;
     for (int r : rows) m += r;

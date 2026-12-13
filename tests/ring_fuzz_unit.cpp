@@ -60,13 +60,14 @@ static unsigned long long ref_key(const std::vector<int>& cd, const lkb::Ring& r
 }
 
 int main(int argc, char** argv) {
-    const double seconds = argc > 1 ? atof(argv[1]) : 2.0;
+    const double seconds = argc > 1 ? atof(argv[1]) : 0.0;
+    const long long max_rounds = seconds > 0 ? -1 : 3000;
     const unsigned seed = argc > 2 ? (unsigned)strtoul(argv[2], nullptr, 10) : 7;
     std::mt19937 rng(seed);
     auto R = [&](int n) { return (int)(rng() % (unsigned)n); };
     const auto t0 = std::chrono::steady_clock::now();
     long long rounds = 0, compared = 0, matched = 0;
-    while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < seconds) {
+    while (max_rounds >= 0 ? rounds < max_rounds : std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < seconds) {
         rounds++;
         const int cap = 6 + R(200);
         const int alpha = 2 + R(5);

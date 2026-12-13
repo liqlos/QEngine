@@ -58,7 +58,7 @@ __global__ void k_ngram_b(const int* __restrict__ vtok, const int* __restrict__ 
     if (r < 0) r += ng.vsz[hd];
     const long long row = r + ng.voff[hd];
     if (ng.phase == 1) { if (sub == 0) ng.req[t * PLE_HEADS + hd] = row; return; }
-    if (ng.phase == 2) { ngram_gather_q8(ng.stage + (size_t)(t * PLE_HEADS + hd) * NGRAM_Q8_ROW, sub, out + (size_t)t * H + hd * PLE_DIM); return; }
+    if (ng.phase == 2) { ngram_gather_q8(ng, ng.stage + (size_t)(t * PLE_HEADS + hd) * ngram_row_bytes(ng.fmt), sub, out + (size_t)t * H + hd * PLE_DIM); return; }
     ngram_gather(ng, row, sub, out + (size_t)t * H + hd * PLE_DIM);
 }
 // k_ple_conv per segment (grid (RW / 256, nseg)): history / pending rows of the segment's slot
@@ -396,21 +396,12 @@ __global__ void k_lk_scan_b(const int* __restrict__ hdb, const int* __restrict__
         if (b) atomicMax(best + sg, b);
     }
 }
-// [pp-lookup] the batched corpus scan: the longest suffix match (<= 32 tokens) of each segment's history inside the
-// corpus ring (int32 tokens, -1 separators, the filled part is *cn) -> lkc[s] = (len << 32 | j). Grid-stride over the
-// filled part, so the cost follows the corpus size; cd[j + 1] >= 0: the match must have a continuation (and the walk
-// back stops at a separator, which never equals a history token)
-static constexpr int kCorpusScan = 1 << 21;  // [pp-lookup] newest tokens the corpus scan looks at (2M)
 __global__ void k_lk_scan_c_b(const int* __restrict__ cd, const int* __restrict__ cn, const int* __restrict__ hdb,
                               const int* __restrict__ hnb, size_t hstride, const int* __restrict__ segs,
                               unsigned long long* __restrict__ lkc, int scan_cap) { QE_IDLE_PROBE_SITE;
     const int sg = blockIdx.y;
-    // [pp-lookup] scan only the newest FLASH_CORPUS_SCAN tokens: the ring may hold far more (it accumulates over
-    // days) while the per-step cost has to stay bounded. Older entries keep only their storage value.
-    // [pp-lookup] scan_cap comes from the host (FLASH_CORPUS_SCAN); 0 = the whole ring
-    const int nc_all = cn[0];
     const int ring = cn[1];
-    const lkb::ScanWin win = lkb::scan_win(nc_all, ring, scan_cap);
+    const lkb::ScanWin win = lkb::scan_win(cn[0], ring, scan_cap);
     if (!win.ok) return;
     const int nc = win.nc, total = win.total;
     const int slot = segs[sg], n = hnb[slot];
@@ -803,12 +794,10 @@ void Worker::batch_body(int nseg, int k, int m) {
         const size_t hs = (size_t)max_ctx_ + 64;
         k_hist_add_b<<<1, 32, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, nseg, bem_);
         k_lk_scan_b<<<dim3((unsigned)((hs + 255) / 256), nseg), 256, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, lkbb_);
-        // [pp-lookup] the corpus ring (FLASH_CORPUS): the same scan over it, a longer match there wins in the pick. No
-        // ring (cd_ / lkc_ null, ccap_ 0): the pick runs with the ring-less path, exactly as before
-        static const int cmin = env_int("FLASH_CORPUS_MIN", 12);  // shortest corpus match used (as the single-sequence path)
-        const bool cuse = cd_ && lkc_ && ccap_ > 0 && cfill_ > 1;
+        static const int cmin = env_int("FLASH_CORPUS_MIN", 12);
+        const bool cuse = cd_ && lkc_ && ccap_ > 0;
         if (cuse) {
-            const int cwin = (corpus_scan_ > 0 && cfill_ > corpus_scan_) ? corpus_scan_ : cfill_;  // scanned window
+            const int cwin = (corpus_scan_ > 0 && corpus_scan_ < ccap_) ? corpus_scan_ : ccap_;
             const unsigned gx = (unsigned)std::max(1, std::min(1024, (cwin + 255) / 256));
             CUDA_CHECK(cudaMemsetAsync(lkc_, 0, (size_t)MAXM * 8, st_));
             k_lk_scan_c_b<<<dim3(gx, nseg), 256, 0, st_>>>(cd_, cn_d_, hdb_, hnb_, hs, bseg_d_, lkc_, corpus_scan_);

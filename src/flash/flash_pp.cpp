@@ -1019,8 +1019,8 @@ bool PpEngine::bg_run(const std::vector<BgReq>& req, int k, const std::vector<in
             b.room = r.room;
             b.stop = b.bad = false;
         }
-        if (b.stop && !b.bad && b.room_stop && b.pos + k + 3 <= b.room) b.stop = b.room_stop = false;  // more room now
-        b.park = (int)b.steps.size() >= b.ahead || (int)b.toks.size() + std::max(k, b.rows) + 1 > 64;  // [pp-lookup] (a long step emits more)
+        if (b.stop && !b.bad && b.room_stop && b.pos + std::max(k + 1, b.rows) + 2 <= b.room) b.stop = b.room_stop = false;  // more room now
+        b.park = (int)b.steps.size() >= b.ahead || (int)b.toks.size() + std::max(k + 1, b.rows) > 64;  // [pp-lookup] (a long step emits more)
     }
     {
         static const int GM = std::max(1, std::min(N + 1, env_int("FLASH_PPB_GROUPS", N)));
@@ -1253,6 +1253,7 @@ void PpEngine::bg_task(int s, int gi) {
             for (int j = 0; j < c; j++) eos |= t[j] == EOS || t[j] == EOS + 2;
             lkb::bg_after_step(b, c, blks[i], bad, eos, k, MAXM, MAXP, nrun, lq, rows_live, bst_.stops, bst_.parks, rows_persist);
             if (rows_live) b.live_seen = true;
+            b.lim = b.rem > 0 ? std::min(k, b.rem - 1) : k;  // [pp-lookup] the row limit the slot's next segment gets
         }
         bcv_.notify_all();
     }

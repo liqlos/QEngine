@@ -2157,7 +2157,7 @@ struct FE {
         {
             uintptr_t lo = ~(uintptr_t)0, hi = 0;
             for (const char* m : ng_map) { lo = std::min(lo, (uintptr_t)m); hi = std::max(hi, (uintptr_t)m); }
-            hi += (size_t)NGRAM_ROWS * NGRAM_Q8_ROW;
+            hi += (size_t)NGRAM_ROWS * ht.ngrb;
             if (env_int("FLASH_NGRAM_RANDOM", 1)) madvise((void*)(lo & ~(uintptr_t)4095), hi - (lo & ~(uintptr_t)4095), MADV_RANDOM);
         }
         ng_pinned = false;
@@ -4924,16 +4924,29 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
     open_mtp_ft(e->mst, model);
     // the INT8 n-gram table (ngram_int8.safetensors, tools/convert_ngram_int8.py) is pinned instead of the BF16 one when
     // the model directory has it (51.8 instead of 102.4 GB of host memory; KL vs BF16 below the run-to-run noise,
-    // see the README); FLASH_NGRAM=bf16 keeps the BF16 table, FLASH_NGRAM=int8 requires the INT8 one
+    //); FLASH_NGRAM=bf16 keeps the BF16 table, FLASH_NGRAM=int8 requires the INT8 one, and
+    // FLASH_NGRAM=q6 a 6-bit copy (tools/convert_ngram_lowbit.py; ngram_fmt.h)
     const char* ngv = env_str("FLASH_NGRAM");
-    const bool ng8 = ngv ? !strcmp(ngv, "int8") : e->st.has("model.language_model.layers.1.ple.ple_embedding.ngram_q8.shard_0");
+    // (unset: the INT8 table when present, else a low-bit copy when that is the only one, else BF16)
+    const int ngf = ngram_fmt_env(ngv, [&](int f) {
+        return e->st.has("model.language_model.layers.1.ple.ple_embedding." + ngram_tensor(f, 0));
+    });
+    CHECK(ngf >= 0, "FLASH_NGRAM=%s: use bf16, int8, q6, q5 or q4g32", ngv ? ngv : "");
+    CHECK(e->st.has("model.language_model.layers.1.ple.ple_embedding." + ngram_tensor(ngf, 0)), "%s",
+          ngram_missing_msg(ngv, ngf).c_str());
+    const bool ng8 = ngf != NG_BF16;  // (a quantized table: byte rows)
+    e->ht.ngfmt = ngf;
+    e->ht.ngrb = ngram_row_bytes(ngf);
     {
         const TensorInfo& emb = e->st.get("model.language_model.embed_tokens.weight");
         e->ht.embed = (const bf16*)pin_host(emb.data, emb.nbytes);
         const std::string pe = "model.language_model.layers.1.ple.ple_embedding.";
         for (int i = 0; i < 128; i++) {
-            if (ng8) e->ht.ngram8.push_back((const uint8_t*)e->st.get(pe + "ngram_q8.shard_" + std::to_string(i)).data);
-            else e->ht.ngram.push_back((const bf16*)e->st.get(pe + "ngram_embedding.shard_" + std::to_string(i) + ".weight").data);
+            const TensorInfo& t = e->st.get(pe + ngram_tensor(ngf, i));
+            const std::string se = ngram_shape_err(ngf, t.dtype, t.shape, NGRAM_ROWS);
+            CHECK(se.empty(), "%s: %s", (pe + ngram_tensor(ngf, i)).c_str(), se.c_str());
+            if (ng8) e->ht.ngram8.push_back((const uint8_t*)t.data);
+            else e->ht.ngram.push_back((const bf16*)t.data);
         }
         if (ng8) e->ht.ngram8_file(e->st);  // [disk-tier-r4] (the mapping's file and offsets, for the disk tier's row reads)
         memcpy(e->ht.mult, e->st.get(pe + "layer_multipliers").data, 24);
@@ -5003,14 +5016,13 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
         uintptr_t lo = ~(uintptr_t)0, hi = 0;
         const std::string pe = "model.language_model.layers.1.ple.ple_embedding.";
         for (int i = 0; i < 128; i++) {
-            const TensorInfo& t = ng8 ? e->st.get(pe + "ngram_q8.shard_" + std::to_string(i))
-                                      : e->st.get(pe + "ngram_embedding.shard_" + std::to_string(i) + ".weight");
+            const TensorInfo& t = e->st.get(pe + ngram_tensor(ngf, i));
             lo = std::min(lo, (uintptr_t)t.data);
             hi = std::max(hi, (uintptr_t)t.data + t.nbytes);
         }
         in.ngram = (double)(hi - lo);
         in.ngram_user = env_set("FLASH_NGRAM_PIN") ? (env_int("FLASH_NGRAM_PIN", 1) ? 1 : 0) : -1;
-        in.ngram_can_map = ng8 || env_int("FLASH_NGRAM_HMM", 0);  // (staged rows need the INT8 table; BF16 only through HMM)
+        in.ngram_can_map = ng8 || env_int("FLASH_NGRAM_HMM", 0);  // (staged rows need a quantized table; BF16 only through HMM)
         in.arch_def = 48e9;
         in.pref_def = 8e9;
         if (env_set("FLASH_KV_ARCHIVE_GB")) in.arch_user = std::max(0.0, env_double("FLASH_KV_ARCHIVE_GB", 48.0)) * 1e9;
@@ -5071,7 +5083,7 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
             t.ngram_pinned = e->hb.ngram_pinned;
             // [disk-tier-r45fix] (review M2) the disk tier's n-gram row cache (table not pinned), before the RAM tier is sized
             if (env_int("FLASH_NGRAM_ROWCACHE", 1) != 0)
-                t.ngram_rowcache = qe_disktier::ngram_rowcache_bytes((size_t)std::max(0, env_int("FLASH_NGRAM_ROWCACHE_MB", 512)) << 20, NGRAM_Q8_ROW);
+                t.ngram_rowcache = qe_disktier::ngram_rowcache_bytes((size_t)std::max(0, env_int("FLASH_NGRAM_ROWCACHE_MB", 512)) << 20, e->ht.ngrb);
             t.unit = (double)NGRP * (double)GRP_BYTES;
             // (review L1) the MTP block's experts stay on the device and push as many trunk experts to the host
             const bool mtp_e = e->mst.has("mtp.layers.0.mlp.experts.gate_up_proj.weight_packed");
@@ -5117,8 +5129,7 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
         uintptr_t lo = ~(uintptr_t)0, hi = 0;
         auto tens = [&](int i) -> const TensorInfo& {
             const std::string pe = "model.language_model.layers.1.ple.ple_embedding.";
-            return ng8 ? e->st.get(pe + "ngram_q8.shard_" + std::to_string(i))
-                       : e->st.get(pe + "ngram_embedding.shard_" + std::to_string(i) + ".weight");
+            return e->st.get(pe + ngram_tensor(ngf, i));
         };
         for (int i = 0; i < 128; i++) {
             const TensorInfo& t = tens(i);
@@ -5183,6 +5194,7 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
             ng_host[i] = h;
         }
         e->ngd.is8 = ng8;
+        e->ngd.fmt = ngf;
         ng_bytes = hi - lo;
         ng_secs = secs() - a;
         ng_prom.set_value();
@@ -5884,7 +5896,7 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
     memcpy(e->ngd.vsz, e->ht.vsz, sizeof(e->ngd.vsz));
     memcpy(e->ngd.voff, e->ht.voff, sizeof(e->ngd.voff));
     fprintf(stderr, "[qflash %.0fs] n-gram table %s %s (%.1f GB, %.1f s, overlapped with the weight load)\n", secs(),
-            ng8 ? "INT8" : "BF16", !e->ng_pinned ? "mapped, not pinned (page cache)" : "pinned",
+            ngf == NG_Q8 ? "INT8" : ngf == NG_BF16 ? "BF16" : ngram_fmt_name(ngf), !e->ng_pinned ? "mapped, not pinned (page cache)" : "pinned",
             ng_bytes / 1e9, ng_secs);
     for (int r = 0; r < e->ng; r++) {
         for (int g = 0; g < e->ng && !e->ppb; g++) {
@@ -7800,7 +7812,8 @@ static int spec_step_impl(void* p, int* out) {
     // decoding next (nothing launched ahead)
     const int cnt0 = cnt;
     const bool cut = q.cut >= 0 && q.fz.empty() && cut_tail(e, e->cs, out, cnt);
-    q.count_step(lk, ks, cnt);  // (review L5: after the cut)
+    // (review L5: after the cut; [q4-dfl-adapt] review L1: a DFlash2-managed step's verified count, which can be 0 while ks is 1)
+    q.count_step(lk, e->W[0]->dfl_on() && !lk ? e->W[0]->dfl_lkv() : ks, cnt);
     if (wd && cnt == cnt0) {  // [q4-stop-ahead] (review M1: as many as the next step may verify: lookup, DFlash, MTP chain)
         q.dr = drb, q.dr_h = (int)q.hist.size(), q.dr_p = q.pending;
         const Worker* w0 = e->W[0];
@@ -7930,7 +7943,8 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
             hold[j] = q.noahead || q.want_drafts;  // stop strings: one step per call (the server checks the drafts first)
             const int ah = hold[j] ? 1 : ahmax;
             const int dp = std::max((int)q.hist.size(), e->ppb->bg_pos(run[j]));
-            const int need = std::min(e->ctx, dp + (ah + 1) * (kb + 1) + 2);
+            const int rw = pplk ? std::max(kb + 1, e->W[0]->blk_lmax() + 1) : kb + 1;
+            const int need = std::min(e->ctx, dp + (ah + 1) * rw + 2);
             e->ensure_region(run[j], need, prot);
         }
         std::vector<int> bases(e->sl.size());

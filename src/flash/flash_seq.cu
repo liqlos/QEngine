@@ -25,14 +25,17 @@ constexpr size_t DREC_BYTES = (2 * 128 + 2) * 4;  // a recurrence input row (k, 
 // [pp-lookup] how full the corpus ring is: read on demand by the stats line, never inside a step
 int Worker::corpus_head() {
     if (!cn_d_ || ccap_ <= 0) return 0;
-    int v = 0;
-    if (cudaMemcpy(&v, cn_d_, sizeof v, cudaMemcpyDeviceToHost) != cudaSuccess) { cudaGetLastError(); return 0; }
+    CUDA_CHECK(cudaSetDevice(dev_));
+    int w[2] = {0, 0};
+    if (cudaMemcpy(w, cn_d_, sizeof w, cudaMemcpyDeviceToHost) != cudaSuccess) { cudaGetLastError(); return 0; }
+    const int v = std::max(w[0], w[1]);
     return v < 0 ? 0 : (v > ccap_ ? ccap_ : v);
 }
 
 // [pp-lookup] corpus-sourced lookup drafts in batched steps so far (0: no counter, the ring is off)
 unsigned long long Worker::batch_corpus_picks() {
     if (!blkccnt_) return 0ull;
+    CUDA_CHECK(cudaSetDevice(dev_));
     unsigned long long v = 0ull;
     CUDA_CHECK(cudaMemcpyAsync(&v, blkccnt_, sizeof v, cudaMemcpyDeviceToHost, st_));
     if (cudaStreamSynchronize(st_) != cudaSuccess) { cudaGetLastError(); return 0ull; }
@@ -42,6 +45,7 @@ unsigned long long Worker::batch_corpus_picks() {
 // [pp-lookup] batched steps that got lookup drafts so far, from the history or the corpus ring
 int Worker::batch_picks() {
     if (!blkcnt_) return 0;
+    CUDA_CHECK(cudaSetDevice(dev_));
     int v = 0;
     CUDA_CHECK(cudaMemcpyAsync(&v, blkcnt_, sizeof v, cudaMemcpyDeviceToHost, st_));
     if (cudaStreamSynchronize(st_) != cudaSuccess) { cudaGetLastError(); return 0; }
