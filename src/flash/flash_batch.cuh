@@ -695,6 +695,7 @@ void Worker::trunk_b(int m, const int* toks, int nseg, const int* srow) {
         if (li == PLE_LAYER) { ple_b(L, li, m, srow, nseg); if (nfs_d_) { flush_y(m); nfs(R_, (size_t)m * RW, 0, 3); } }
         hc_read(L.hca, m, true);
         nfs(x_, (size_t)m * H, 1, 4);
+        if (dfl_) dfl_tap(li, m, 0, m);  // [w64-dflpp] the block input of a tap layer (batched rows, by position)
         if (L.full) qsa_b(L, li, m, rpos_, rbase_, rslot_, srow, nseg);
         else gdn_b(L, li, m, srow, nseg);
         nfs(part_, (size_t)m * H, 0, 5);
