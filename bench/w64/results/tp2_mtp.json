@@ -1,0 +1,20 @@
+{
+ "name": "tp2_mtp",
+ "image": "qengine:w64-64-run",
+ "env": [
+  "FLASH_MAX_SEQS=4",
+  "FLASH_BATCH_K1_N=0",
+  "FLASH_MTP_K=2",
+  "FLASH_KV_ARCHIVE_GB=10",
+  "FLASH_PREFIX_GB=0.5",
+  "FLASH_PAR=tp",
+  "FLASH_DFLASH=0"
+ ],
+ "args": "--max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0",
+ "gpus": "0,1",
+ "ready": false,
+ "why": "container exited: python3(PyEval_EvalCode+0x15b)[0x5d550b]\npython3[0x608782]\npython3[0x6b5553]\npython3(_PyRun_SimpleFileObject+0x1aa)[0x6b52ba]\npython3(_PyRun_AnyFileObject+0x4f)[0x6b50ef]\npython3(Py_RunMain+0x3b5)[0x6bd155]\npython3(Py_BytesMain+0x2d)[0x6bcc3d]\n/lib/x86_64-linux-gnu/libc.so.6(+0x2a1ca)[0x72c4c4db71ca]\n/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x72c4c4db728b]\npython3(_start+0x25)[0x657c75]\nFatal Python error: Aborted\n\nCurrent thread 0x000072c4c4d8c300 (most recent call first):\n  File \"/app/server/engine.py\", line 222 in _init\n  File \"/app/server/engine.py\", line 205 in __init__\n  File \"/app/server/app.py\", line 1703 in __init__\n  File \"/app/server/app.py\", line 6332 in main\n  File \"/app/server/app.py\", line 6390 in <module>\n\nExtension modules: markupsafe._speedups, numpy._core._multiarray_umath, numpy.linalg._umath_linalg (total: 3)",
+ "stamp": "2026-12-13T20:37:25",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": []
+}
