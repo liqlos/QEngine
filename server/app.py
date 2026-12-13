@@ -2923,8 +2923,7 @@ class Generator:
                         rest = idle_persist - (time.monotonic() - idle_since)
                         if rest > 0:
                             w = min(rest, HANG_S / 2) if HANG_S > 0 else rest
-                            if not self.cv.wait(min(w, vi_wait)):
-                                vram_idle()
+                            self.cv.wait(min(w, 1.0))
                             # the host memory check once a second here too, as in the idle wait below (before, an idle
                             # server with --disk-cache skipped it until the persist: a hog got no pressure response for
                             # up to --persist-idle); [disk-eager] the engine also collects its finished writes there

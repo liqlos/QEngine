@@ -34,10 +34,10 @@ with open(script, "w") as f:
 os.environ.update(QE_MOCK_SCRIPT=script, QE_MOCK_LOG=log)
 
 
-def vlines():
-    if not os.path.exists(log):
+def vlines(path=log):
+    if not os.path.exists(path):
         return []
-    return [ln.split() for ln in open(log) if ln.startswith("V ")]
+    return [ln.split() for ln in open(path) if ln.startswith("V ")]
 
 
 os.environ.pop("QE_MOCK_VRAM_IDLE_MS", None)
@@ -63,5 +63,22 @@ time.sleep(0.6)
 v = vlines()
 assert len(v) > n0, (len(v), n0)
 assert all(x[1] == "0" for x in v), v
-print("test_vram_idle: ok (%d idle calls, none while a reply ran)" % len(v))
+
+log2 = os.path.join(TMP, "log2.txt")
+os.environ["QE_MOCK_LOG"] = log2
+args2 = app.parse_args(["--model", MODEL, "--engine-lib", so, "--metrics-port", "0", "--stats-file", os.path.join(TMP, "stats2.json"),
+                        "--disk-cache", os.path.join(TMP, "dc"), "--persist-idle", "30", "--bg-archive", "0"])
+gen2 = app.Generator(args2)
+c2 = TestClient(app.build_app(gen2, args2))
+time.sleep(0.6)
+assert len(vlines(log2)) >= 2, vlines(log2)
+r = c2.post("/v1/chat/completions", json={"model": name, "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 8})
+assert r.status_code == 200, r.text[:300]
+time.sleep(0.3)
+assert gen2.dirty
+n2 = len(vlines(log2))
+time.sleep(1.5)
+assert gen2.dirty
+assert len(vlines(log2)) == n2, (len(vlines(log2)), n2)
+print("test_vram_idle: ok (%d idle calls, none while a reply ran, none while a disk persist was pending)" % len(v))
 os._exit(0)
