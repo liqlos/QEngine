@@ -103,7 +103,7 @@ W32: 33 строки -> 24.7 мс за ~17-18 токенов -> ~1.4 мс/ток
 
 ## 2. Приём выше 32 строк: `k_accept_b` построчно
 
-`src/flash/flash_batch.cuh:320-346`, запуск `<<<1, 32>>>` (`:785`) — **32 потока = 32 сегмента**, не строки:
+`src/flash/flash_batch.cuh:320-346`, запуск `<<<1, 32>>>` (`:790`) — **32 потока = 32 сегмента**, не строки:
 `kMaxSlots = 32` (`flash.h:180`), `CHECK` на дубли слота в `batch_launch` (`:868-869`).
 
 ```c
@@ -123,14 +123,15 @@ svp[slot*2] += a + 1; svp[slot*2+1] = a + 1; bacc[s] = r0 + a;                  
 `kl = min(rows-1, lim)` = 32..64, цикл делает до 64 итераций в одном потоке — никаких массивов/битовых масок на
 32 строки тут нет. Ограничители размера, которые есть в этом пути, все на 64 (`MAXM`):
 
-* `e = em + s*(MAXM+2)` -> 66 слов на сегмент, `e[0..a+1]`, `a <= 63` — влезает ровно (`flash.h:177`).
-* `bseg_h_`: слоты `[0..MAXM)`, `lim` `[MAXM..2*MAXM)`, `srow` `[2*MAXM..3*MAXM]` (`flash_batch.cuh:892`,
+* `e = em + s*(MAXM+2)` -> 66 слов на сегмент, `e[0..a+1]`, `a <= 63` — влезает ровно (`flash_seq.cu:334`).
+* `bseg_h_`: слоты `[0..MAXM)`, `lim` `[MAXM..2*MAXM)`, `srow` `[2*MAXM..3*MAXM]` (`flash_batch.cuh:889`,
   `flash.h:1502-1505`) — таблица `srow` на 65 входов, 32-строчного среза нет.
 * NF-маска запуска — 64-битная на все строки: `rmask = (lim+1 >= 64 ? ~0ull : (1ull << (lim+1)) - 1)`,
-  `off < 64` (`flash_pp.cpp:1247-1248`); при `lim=32` это 33 бита — корректно.
-* `bdr_` = `MAXM*MAXM` (`:330`), `vtok_/otok_/motok_/dr_` = `MAXM` int (`flash.cu:3623,3638,3640`):
-  `k_vtok_lk` пишет `vtok[1+i], i < L <= 63` -> максимум индекс 64? нет: `L <= MAXP-1 = 63` -> индекс 63,
-  буфер 64 int — влезает впритык (`flash.h:248`). **[код]**
+  `off < 64` (`flash_pp.cpp:1249-1250`); при `lim=32` это 33 бита — корректно.
+* `bdr_` = `MAXM*MAXM` (`:330`), `vtok_/otok_/motok_/dr_` = `MAXM` int (`flash.cu:3623,3638,3640`).
+  В batched-пути `k_vtok_lk` не вызывается (это TP-путь, §4 строка 5), а `k_bmeta` читает `svt_` (65 int на слот),
+  т.е. максимум индекс 32. Отдельно: буфер `vtok_` на 64 int рассчитан на `L = MAXP-1 = 63` TP-пути
+  (индекс 63) — впритык, но без переполнения (`flash.h:248`). **[код]**
 
 Может ли приём обрезаться «протухшим `lim`»? В персистентном пути — нет: `bg_task` пересчитывает `lim` из
 `b.rows` каждый шаг (`flash_pp.cpp:1158`, `lkb::seg_rows`, `lk_budget.h:193-198`), а `q.remain` входит и в `brows`
@@ -180,12 +181,12 @@ svp[slot*2] += a + 1; svp[slot*2+1] = a + 1; bacc[s] = r0 + a;                  
 | # | правка | двигает приём? | двигает план? | причина по коду |
 |---|---|---|---|---|
 | 1 | `k_bmeta<<<1,32>>>` -> `<<<1,MAXM>>>` (`flash_batch.cuh:773`) | **да, вверх, ровно на 1 строку** | нет | до правки `bvt[32]`/`rpos[32]` не писались никогда: `kl=32`, сравнение `bvt[32]` всегда мимо -> `a<=31` -> доля ровно 31/32 = 0.9688. Замер быстрого арма 0.969-0.973 — это буквально подпись мёртвой последней строки. После правки 33-я строка живая -> `a` может дойти до 32 (+1 черновик/шаг, +3.1 %) |
-| 2 | `dn_g_attrs` per-device (`flash.cu:2651-2676`) | нет | нет | латч только для `cudaFuncSetAttribute(MaxDynamicSharedMemorySize)`: WF-вариант `dn_g_smem<false,WF>()` = 32 КиБ < 48 КиБ дефолта, поэтому и без атрибута запускается; 64 КиБ нужны только FX-варианту, который в этом режиме не запускается |
+| 2 | `dn_g_attrs` per-device (`flash.cu:2651-2676`) | нет | нет | латч только для `cudaFuncSetAttribute(MaxDynamicSharedMemorySize)`: WF-вариант `dn_g_smem<false,WF>()` = 8*64*16*4 = 32 КиБ (`flash_kernels.cuh:6963`) < 48 КиБ дефолта, поэтому и без атрибута запускается; 64 КиБ (FX=true) нужны только ветке `dn_fx_` (`flash.cu:8494`), которая в этом режиме не запускается |
 | 3 | `lk_` = `kLkWords` вместо 64 int (`flash.cu:3748-3751`) | нет | нет | `lk_` — буфер **TP-пути** (`k_lk_emit`/`k_vtok_lk`, `flash.cu:12214,12480`); PP-путь держит черновики в `svt_`/`hdb_`/`lkbb_` (`flash_seq.cu:356-361`) и `lk_scan_emit` не вызывает: `set_history` возвращается сразу при `p_.pp()` (`flash.cu:12438-12440`) |
 | 4 | `k_lk_agree<<<1,128>>>` (`flash.cu:12493`) | нет | нет | вызов внутри `if (p_.ngpu > 1)` в `lk_scan_emit` (`:12490`), а PP-стадия — одна ранг-группа (`ngpu == 1`) |
 | 5 | `k_vtok_lk` stride-цикл (`flash_kernels.cuh:7378-7381`) | нет | нет | ядро TP-пути, запуск `if (lookup) k_vtok_lk...` в `spec_launch` (`flash.cu:12214`); batched-путь строки собирает `k_bmeta` из `svt_` |
 | 6 | `k_lk_emit` host-copy `i < 31` (`flash_kernels.cuh:7352-7357`) | нет | нет | правит только 32-словную **host**-копию TP-пути (`em_+MAXM+2`), черновики для verify лежат в `lk_` |
-| 7 | CHECK `nt <= 4` в non-grouped MoE (`flash.cu:8497-8500`) | нет | нет | только ветка `FLASH_MOE_G=0` / `FLASH_ROUTE=2`; дефолт — grouped routing, ветка не исполняется |
+| 7 | CHECK `nt <= 4` в non-grouped MoE (`flash.cu:8502`) | нет | нет | только ветка `FLASH_MOE_G=0` / `FLASH_ROUTE=2`; дефолт — grouped routing, ветка не исполняется |
 | 8 | `curpos_ = rpos_` (`flash_batch.cuh:688`) | нет | нет | читают `dfl_tap` (dfl_ null) и debug; `qsa_b`/`k_idx_*` берут `rp` явно |
 | 9 | `dfl_batch` anchor/pos (`flash_dfl.cuh:1365-1375`) + гейт `FLASH_DFLASH_PP==1` (`flash_batch.cuh:805`) | нет | нет | `dfl_step`/`dfl_batch` только при `FLASH_DFLASH_PP=1`, dfl_ null |
 
@@ -243,8 +244,9 @@ k_bmeta<<<1, 32, 0, st_>>>(bseg_d_, nseg, srow, svp_, svt_, kvrb_d_, rpos_, rbas
 2. `src/flash/flash_pp.cpp` — `bg_stop`/settle: сбрасывать `rel_ok_` (иначе `spec_state_set` затирает `svt_` старым
    релеем), и не применять один `b.rows` к шагам, чьи черновики уже переписаны (пере-план на каждом шаге stage 0).
 3. `src/flash/flash_capi.cpp` — `brows`/`lkstats`: логировать сырой матч и `plan-1-blk`; чинить `match_mean`/`match_max`.
-4. `src/lk_budget.h` — `batch_width`/`row_ceiling` (сейчас **мертвый код**: вызовов в `src/` нет [код]) — либо
-   подключить цену строки к `brows`, либо удалить, чтобы он не выглядел как действующая политика.
+4. `src/lk_budget.h` — `batch_width`/`row_ceiling`/`batch_seg_rows` (сейчас **мертвый код**: вызовов в `src/` нет [код]) —
+   либо подключить цену строки к `brows`, либо удалить, чтобы он не выглядел как действующая политика.
+   `ema_width` уже задействован, но выключен: `FLASH_LK_EMA=0` по умолчанию (`flash_capi.cpp:8348-8353`).
 
 ## Приложение: точные ссылки
 
@@ -262,3 +264,11 @@ k_bmeta<<<1, 32, 0, st_>>>(bseg_d_, nseg, srow, svp_, svt_, kvrb_d_, rpos_, rbas
   12480 `k_lk_emit`; 12490-12493 `k_lk_agree`.
 * `src/flash/flash_kernels.cuh` — 1738-1845 `k_qsa_prep` (pos/rpos); 1891 `k_idx_prep_rows`; 2000 `XROWS`;
   4318/4335 `k_qsa_dec` (строка = blockIdx.y); 7268-7297 `k_hist_add`/`k_lk_scan`; 7325-7357 `k_lk_emit`; 7378-7381 `k_vtok_lk`.
+
+### Состояние дерева на момент записи
+
+HEAD этого разбора — `736d325` (`w64: adaptive width from the EMA of the accepted length, per-guard lookup telemetry,
+batch row budget`), т.е. вся телеметрия `[lkdrop]` и `ema_width` уже в дереве; `FLASH_LK_EMA=0` и `FLASH_BLK_L0=0`,
+поэтому все замеры выше сделаны фиксированной шириной, как и описано. `batch_width`/`row_ceiling` остаются без
+вызовов — если автор коммита считает их «row budget», это надо либо подключить в `brows` (тогда W32 сам сядет на
+17-18 строк при nrun=1 и регрессия уйдёт в экономику), либо убрать. [код]
