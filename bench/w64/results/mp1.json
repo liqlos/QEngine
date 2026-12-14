@@ -1,0 +1,17 @@
+{
+ "name": "mp1",
+ "image": "qengine:w64-r14",
+ "env": [
+  "FLASH_PAR=pp",
+  "FLASH_PP_LAYERS=23,17",
+  "FLASH_MAX_SEQS=6",
+  "FLASH_MTP_K=2"
+ ],
+ "args": "--max-ctx 840K --mtp-k 2",
+ "gpus": "0,1",
+ "ready": false,
+ "why": "container exited: ==========\n== CUDA ==\n==========\n\nCUDA Version 13.1.1\n\nContainer image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.\n\nThis container image and its contents are governed by the NVIDIA Deep Learning Container License.\nBy pulling and using the container, you accept the terms and conditions of this license:\nhttps://developer.nvidia.com/ngc/nvidia-deep-learning-container-license\n\nA copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.\n\n/opt/nvidia/nvidia_entrypoint.sh: line 67: exec: --: invalid option\nexec: usage: exec [-cl] [-a name] [command [argument ...]] [redirection ...]",
+ "stamp": "2026-12-14T09:15:48",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": []
+}
