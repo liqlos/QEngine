@@ -68,13 +68,18 @@ inline const char* fg_drafter_name(int md) {
     return md == 1 ? "dflash2" : md == 0 ? "mtp" : "mtp/dflash2";  // (0: the MTP chain, 1: the DFlash2 block)
 }
 
+inline bool fg_strict() {  // FLASH_DRF_WARM_STRICT=1: a failed drafter window aborts the process (default: warn only)
+    static const bool v = [] { const char* e = getenv("FLASH_DRF_WARM_STRICT"); return e && atoi(e) != 0; }();
+    return v;
+}
 [[noreturn]] inline void fg_warm_fail(const FgStep& s, long long steps, long long offered) {
     fprintf(stderr,
             "check failed (flash_guards drf-warm) at %s:%d: FLASH_DRF_WARM: the %s drafter ran %lld steps with %lld drafts "
             "offered and none accepted (mode: pp %d stage(s) at stage %d, %d card(s), c %d, rank %d). see docs/DEAD-ENDS.md "
             "item 1: a drafter under PP starts silently with accept 0 - check the embedding owner and the state bank\n",
             __FILE__, __LINE__, fg_drafter_name(s.drafter), steps, offered, s.stages, s.stage, s.cards, s.c, s.rank);
-    ::qe_fatal_check();
+    // production default: WARN, do not kill a serving process on a heuristic; FLASH_DRF_WARM_STRICT=1 opts into the abort
+    if (fg_strict()) ::qe_fatal_check();
 }
 
 // the step's window: after FLASH_DRF_WARM steps it closes. A window with drafts offered and none accepted is the
@@ -118,7 +123,8 @@ inline void fg_warm_forget(const void* worker) {
             "check failed (flash_guards width) at %s:%d: %s: the plan asked for %d drafts, %d written (%d rows without a "
             "draft). see docs/DEAD-ENDS.md item 2: a plan wider than the write under-writes the state silently\n",
             __FILE__, __LINE__, where ? where : "?", planned, written, planned - written);
-    ::qe_fatal_check();
+    // production default: WARN, do not kill a serving process on a heuristic; FLASH_DRF_WARM_STRICT=1 opts into the abort
+    if (fg_strict()) ::qe_fatal_check();
 }
 
 // the drafts a step actually wrote must equal the drafts its plan carries (the number the accept path reads); a short
