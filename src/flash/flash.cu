@@ -8552,6 +8552,11 @@ void Worker::moe(Layer& L, int m) {
     auto moe_wf = [&]<int WF>() {
         if (grouped) {
             static const int gy1 = env_int("FLASH_MOE_GY", 320);
+            // [w64] k_moe_gu_g tiles the rows in 8-row groups with NT=4, i.e. it covers 32 rows of the job list; a list
+            // longer than that left acth[job][32..] unwritten and k_moe_dn_g read zeros - the row silently lost the whole
+            // MoE sublayer (docs/REVIEW-PR1.md B1). Reachable with 16 slots or a large kb. Refuse loudly until the tile
+            // ladder grows (the fix is the 2-pass structure k_moe_dn_g already uses).
+            CHECK(m <= 32, "grouped MoE up-projection covers 32 rows of a job list; m=%d (docs/REVIEW-PR1.md B1) - lower the slot count or FLASH_MTP_K", m);
             k_moe_gu_g<WF><<<dim3(2 * GRP / 16, std::min(maxj, gy1 > 0 ? gy1 : maxj)), 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
             KCHK("k_moe_gu_g");
             if (dn_fx_) k_moe_dn_g<true, WF><<<H / 16, 256, dn_g_smem<true, WF>(), st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
@@ -8590,6 +8595,7 @@ void Worker::moe(Layer& L, int m) {
     if (grouped) {
         static const int gy = env_int("FLASH_MOE_GY", 320);  // job blocks (loop past it)
         k_moe_gu_g<<<dim3(2 * GRP / 16, std::min(maxj, gy > 0 ? gy : maxj)), 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
+        CHECK(m <= 32, "grouped MoE up-projection covers 32 rows of a job list; m=%d (docs/REVIEW-PR1.md B1)", m);  // [w64] same hole as above
         KCHK("k_moe_gu_g");
         if (dn_fx_) k_moe_dn_g<true><<<H / 16, 256, dn_g_smem<true, 0>(), st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
         else k_moe_dn_g<false><<<H / 16, 256, dn_g_smem<false, 0>(), st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
