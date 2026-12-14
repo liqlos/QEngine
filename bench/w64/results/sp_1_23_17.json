@@ -1,0 +1,29 @@
+{
+ "name": "sp_1_23_17",
+ "image": "qengine:w64-cur",
+ "env": [
+  "FLASH_PAR=pp",
+  "FLASH_MAX_SEQS=8",
+  "FLASH_BATCH_K1_N=0",
+  "FLASH_MTP_K=2",
+  "FLASH_KV_ARCHIVE_GB=10",
+  "FLASH_PREFIX_GB=0.5",
+  "FLASH_PP_LOOKUP=1",
+  "FLASH_CORPUS=33554432",
+  "FLASH_CORPUS_MIN=8",
+  "FLASH_CORPUS_SCAN=8388608",
+  "QE_CORPUS_FILE=/corpus/replies.txt",
+  "FLASH_LK_STATS=1",
+  "FLASH_BLK_HI=12",
+  "FLASH_BLK_Q=1",
+  "FLASH_BLK_LMAX=31",
+  "FLASH_PP_LAYERS=23,17"
+ ],
+ "args": "--max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0",
+ "gpus": "0,1",
+ "ready": false,
+ "why": "container exited: model qwen4-35b-a3b, engine family qwen38-flash-next (qwen4_moe), tokenizer /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/tokenizer.json\nsampling defaults, thinking (when the request has none): temperature 1.00, top_p 0.95, top_k 20, min_p 0.00, presence_penalty 0.00\nsampling defaults, non-thinking (when the request has none): temperature 0.70, top_p 0.80, top_k 20, min_p 0.00, presence_penalty 1.50\n[qflash] CUDA: build archs 86, module loading EAGER, GPU0 sm_86 native, GPU1 sm_86 native; watchdog budget 20000 ms\n[qflash 1s] tensors mapped, embed pinned\n[qflash] expert tiers (plan before the load): ~256 routed experts host-backed (estimate, 40 trunk layers + the MTP block's VRAM); RAM tier 0.6 GB of 0.6 GB host-backed (fits; host plan room 51.3 GB = MemTotal 67.3 - reserve 8.0 - server base 6.0 - engine buffers 2.0 (>= 48 GB: the host plan's rule, free now only warns)) -> 256 in RAM, 0 on disk\n[comm] topology: numa -1,-1 (1 node), PCIe x4,x16, P2P rank 0-1:1\n[comm] link GPU0: trained 8.0 GT/s PCIe x4 (max 16.0 GT/s PCIe) after 50 ms of copies\n[comm] link GPU1: trained 16.0 GT/s PCIe x16 (max 16.0 GT/s PCIe) after 5 ms of copies\n[comm] probe: bandwidth and co-run tax from the start-up cache (measured 2026-12-14 03:23:37, same cards, links, driver and build; QE_COMM_CACHE=refresh measures again)\n[comm] P2P data check: SM loads, SM stores and copy engine ok on every pair (4 x 16 MB probe rounds + 52 MB of the comm buffers per pair and transport, 313 ms)\n[comm] probe GB/s (SM store / SM load by receiver / copy engine / host-staged; tax = local compute slowdown store/load/ce, median): 0->1 3.3/1.1/3.3/2.7 (tax 107.27/9.19/1.03), 1->0 2.9/2.9/2.9/2.6 (tax 140.95/4.31/1.24)\n[comm] prefill transfers: no per-layer exchanges in the pipeline stages (rows hop over the boundaries below); TP would use copy engine (FLASH_COMM=auto, auto: P2P tax 107.27 (median of 4 runs, 102.58-108.76; cap 1.30, 1 NUMA node cap 1.90 on a narrow link, severe 3.00, 1 NUMA node, narrowest link x4 = narrow), CE tax 1.24, P2P 3 CE 3 host 3 GB/s: -> copy engine (P2P tax severe (any NUMA layout)))\n[flash] host -> card link: 2.8 GB/s (slowest card)\n[qflash] cards: GPU0 NVIDIA GeForce RTX 3090 32.1 TFLOPS fp16-FMA, 871 GB/s, 24.9 / 25.4 GB free; GPU1 NVIDIA GeForce RTX 3090 32.3 TFLOPS fp16-FMA, 874 GB/s, 24.4 / 25.4 GB free; relative prefill/decode speed 0.99/1.00, 1.00/1.00 (even)\n[qflash] parallel mode: pp (forced by FLASH_PAR=pp); probe: 2 cards, peer access yes, TP prefill exchanges (not used in this mode) would be copy engine, decode collectives none across cards (model: +0.004 ms/token, +0.0 ms/step), host link 2.8 GB/s; model per request (8K-token prompt, 512-token reply): prefill TP 6.91 s / B 5.23 s, c=1 TP 9.42 s (204 tok/s) / B 9.50 s (120 tok/s), c=4 TP 8.58 s (307 tok/s) / B 6.99 s (291 tok/s), c=8 TP 8.06 s (445 tok/s) / B 6.78 s (329 tok/s)\n[flash] pinned 20.8 GB of /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/ngram_int8.safetensors: 0.0 GB from the page cache, the rest read directly\n[flash] RoPE: context 860160 > 262144: frequencies and sin / cos in double (FLASH_ROPE_ACC=0: off)\n[flash] RoPE: context 860160 > 262144: frequencies and sin / cos in double (FLASH_ROPE_ACC=0: off)\n[flash] GPU0: out of device memory at load: 24.0 MB requested, 69.2 MB free, 0.63 GB loaded so far. The settings need more VRAM than this card has: lower FLASH_MAX_SEQS (8 slots, ~103 MB of state per slot and card on 2 GPUs), the context (--max-ctx), or use FLASH_KV=ram (KV in host RAM); FLASH_EC_MARGIN_MB applies only to the expert cache",
+ "stamp": "2026-12-14T05:14:10",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": []
+}
