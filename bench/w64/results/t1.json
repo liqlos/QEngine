@@ -1,0 +1,20 @@
+{
+ "name": "t1",
+ "image": "qengine:w64-sched",
+ "env": [
+  "FLASH_PAR=pp",
+  "FLASH_PP_LAYERS=23,17",
+  "FLASH_MAX_SEQS=6",
+  "FLASH_MTP_K=2",
+  "FLASH_KV_ARCHIVE_GB=10",
+  "FLASH_PREFIX_GB=0.5",
+  "FLASH_PF_TIMER=1"
+ ],
+ "args": "--max-ctx 840K --mtp-k 2",
+ "gpus": "0,1",
+ "ready": false,
+ "why": "container exited: Error response from daemon: No such container: qe-w64-t1",
+ "stamp": "2026-12-14T06:45:09",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": []
+}

@@ -1,0 +1,15 @@
+{
+ "name": "t3",
+ "image": "qengine:w64-cur",
+ "env": [
+  "FLASH_PAR=pp",
+  "FLASH_PP_LAYERS=23,17"
+ ],
+ "args": "--max-ctx 840K --mtp-k 2",
+ "gpus": "0,1",
+ "ready": false,
+ "why": "container exited: /lib/x86_64-linux-gnu/libc.so.6(pthread_kill+0x11c)[0x74d8c61feb2c]\n/lib/x86_64-linux-gnu/libc.so.6(gsignal+0x1e)[0x74d8c61a527e]\n/lib/x86_64-linux-gnu/libc.so.6(abort+0xdf)[0x74d8c61888ff]\n/app/server/../build/libqflash_q35.so(+0x545d0)[0x74d8b6a5b5d0]\n/app/server/../build/libqflash_q35.so(+0x2bfbfe)[0x74d8b6cc6bfe]\n/app/server/../build/libqflash_q35.so(_ZN5flash6Worker4loadERK11SafeTensorsRKNS_10HostTablesEPS2_+0x2208)[0x74d8b6e28238]\n/app/server/../build/libqflash_q35.so(+0x458770)[0x74d8b6e5f770]\n/lib/x86_64-linux-gnu/libstdc++.so.6(+0xecdb4)[0x74d8c1acbdb4]\n/lib/x86_64-linux-gnu/libc.so.6(+0x9caa4)[0x74d8c61fcaa4]\n/lib/x86_64-linux-gnu/libc.so.6(__clone+0x44)[0x74d8c6289a64]\nFatal Python error: Aborted\n\nThread 0x000074d8c615f300 (most recent call first):\n  File \"/app/server/engine.py\", line 222 in _init\n  File \"/app/server/engine.py\", line 205 in __init__\n  File \"/app/server/app.py\", line 1755 in __init__\n  File \"/app/server/app.py\", line 6401 in main\n  File \"/app/server/app.py\", line 6459 in <module>\n\nExtension modules: markupsafe._speedups, numpy._core._multiarray_umath, numpy.linalg._umath_linalg (total: 3)",
+ "stamp": "2026-12-14T06:45:50",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": []
+}

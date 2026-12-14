@@ -1,0 +1,32 @@
+{
+ "name": "pfb_5_timer",
+ "image": "qengine:w64-sched",
+ "env": [
+  "FLASH_PAR=pp",
+  "FLASH_PP_LAYERS=23,17",
+  "FLASH_MAX_SEQS=6",
+  "FLASH_BATCH_K1_N=0",
+  "FLASH_MTP_K=2",
+  "FLASH_KV_ARCHIVE_GB=10",
+  "FLASH_PREFIX_GB=0.5",
+  "FLASH_PP_LOOKUP=1",
+  "FLASH_CORPUS=33554432",
+  "FLASH_CORPUS_MIN=8",
+  "FLASH_CORPUS_SCAN=8388608",
+  "QE_CORPUS_FILE=/corpus/replies.txt",
+  "FLASH_LK_STATS=1",
+  "FLASH_BLK_HI=12",
+  "FLASH_BLK_Q=1",
+  "FLASH_BLK_LMAX=16",
+  "FLASH_PF_TIMER=1",
+  "FLASH_PF_ITL_MS=120",
+  "FLASH_PF_SLICE=2048"
+ ],
+ "args": "--max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0",
+ "gpus": "0,1",
+ "ready": false,
+ "why": "container exited: /lib/x86_64-linux-gnu/libc.so.6(abort+0xdf)[0x7ec122be08ff]\n/app/server/../build/libqflash_q35.so(+0x545d0)[0x7ec11345b5d0]\n/app/server/../build/libqflash_q35.so(+0x2bfc2e)[0x7ec1136c6c2e]\n/app/server/../build/libqflash_q35.so(_Z11gemv_x_initv+0x128)[0x7ec113686c98]\n/app/server/../build/libqflash_q35.so(_Z19gemv_workspace_initv+0x80)[0x7ec113669250]\n/app/server/../build/libqflash_q35.so(_ZN5flash6WorkerC2ERKNS_4PlanEiRK4Commi+0x2692)[0x7ec1137f2f72]\n/app/server/../build/libqflash_q35.so(+0x458344)[0x7ec11385f344]\n/lib/x86_64-linux-gnu/libstdc++.so.6(+0xecdb4)[0x7ec11e423db4]\n/lib/x86_64-linux-gnu/libc.so.6(+0x9caa4)[0x7ec122c54aa4]\n/lib/x86_64-linux-gnu/libc.so.6(__clone+0x44)[0x7ec122ce1a64]\nFatal Python error: Aborted\n\nThread 0x00007ec122bb7300 (most recent call first):\n  File \"/app/server/engine.py\", line 223 in _init\n  File \"/app/server/engine.py\", line 206 in __init__\n  File \"/app/server/app.py\", line 1861 in __init__\n  File \"/app/server/app.py\", line 6522 in main\n  File \"/app/server/app.py\", line 6580 in <module>\n\nExtension modules: markupsafe._speedups, numpy._core._multiarray_umath, numpy.linalg._umath_linalg (total: 3)",
+ "stamp": "2026-12-14T06:33:37",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": []
+}

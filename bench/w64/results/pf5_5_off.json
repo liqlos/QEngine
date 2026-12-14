@@ -1,0 +1,30 @@
+{
+ "name": "pf5_5_off",
+ "image": "qengine:w64-sched",
+ "env": [
+  "FLASH_PAR=pp",
+  "FLASH_PP_LAYERS=23,17",
+  "FLASH_MAX_SEQS=6",
+  "FLASH_BATCH_K1_N=0",
+  "FLASH_MTP_K=2",
+  "FLASH_KV_ARCHIVE_GB=10",
+  "FLASH_PREFIX_GB=0.5",
+  "FLASH_PP_LOOKUP=1",
+  "FLASH_CORPUS=33554432",
+  "FLASH_CORPUS_MIN=8",
+  "FLASH_CORPUS_SCAN=8388608",
+  "QE_CORPUS_FILE=/corpus/replies.txt",
+  "FLASH_LK_STATS=1",
+  "FLASH_BLK_HI=12",
+  "FLASH_BLK_Q=1",
+  "FLASH_BLK_LMAX=16",
+  "FLASH_PF_TIMER=0"
+ ],
+ "args": "--max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0",
+ "gpus": "0,1",
+ "ready": false,
+ "why": "container exited: [qflash] CUDA: build archs 86, module loading EAGER, GPU0 sm_86 native, GPU1 sm_86 native; watchdog budget 20000 ms\n[qflash 0s] tensors mapped, embed pinned\n[qflash] host RAM plan: MemAvailable was short at start; waited 3 s for it (QE_RAM_WAIT_S), now 11.0 GB\n[qflash] host RAM plan: warning: the host-backed expert groups need about 10.0 GB of pinned host RAM, the host has 3.0 GB free above its margin (MemAvailable 11.0 GB at start): the host may swap and the archive stays small; free host RAM, add RAM or cards (more cards keep more experts in VRAM)\n[qflash] host RAM plan: warning: MemAvailable is short right now (-7.0 GB free above the margin after the experts) for the pinned n-gram table (20.8 GB): pinned if it fits when it is read, else read from the page cache; the archive waits until memory is free\n[qflash] expert tiers (plan before the load): ~4413 routed experts host-backed (estimate, 40 trunk layers + the MTP block's VRAM); RAM tier 10.6 GB of 10.6 GB host-backed (fits; host plan room 51.3 GB = MemTotal 67.3 - reserve 8.0 - server base 6.0 - engine buffers 2.0 (>= 48 GB: the host plan's rule, free now only warns)) -> 4413 in RAM, 0 on disk\n[qflash] host RAM: MemAvailable 11.0 GB at pinning time is short for the 20.8 GB n-gram table (+ 10.0 GB for the experts or the margin, and a KV pool in RAM of one window): read from the page cache instead\n[comm] topology: numa -1,-1 (1 node), PCIe x4,x16, P2P rank 0-1:1\n[comm] link GPU0: trained 8.0 GT/s PCIe x4 (max 16.0 GT/s PCIe) after 50 ms of copies\n[comm] link GPU1: trained 16.0 GT/s PCIe x16 (max 16.0 GT/s PCIe) after 5 ms of copies\n[comm] probe: bandwidth and co-run tax from the start-up cache (measured 2026-12-14 04:38:04, same cards, links, driver and build; QE_COMM_CACHE=refresh measures again)\n[comm] P2P data check: SM loads, SM stores and copy engine ok on every pair (4 x 16 MB probe rounds + 52 MB of the comm buffers per pair and transport, 313 ms)\n[comm] probe GB/s (SM store / SM load by receiver / copy engine / host-staged; tax = local compute slowdown store/load/ce, median): 0->1 3.3/1.1/3.3/2.9 (tax 125.54/12.86/1.03), 1->0 2.9/2.9/2.9/2.6 (tax 142.34/3.87/1.24)\n[comm] prefill transfers: no per-layer exchanges in the pipeline stages (rows hop over the boundaries below); TP would use copy engine (FLASH_COMM=auto, auto: P2P tax 125.54 (median of 5 runs, 120.93-3162.96; cap 1.30, 1 NUMA node cap 1.90 on a narrow link, severe 3.00, 1 NUMA node, narrowest link x4 = narrow), CE tax 1.24, P2P 3 CE 3 host 3 GB/s: -> copy engine (P2P tax severe (any NUMA layout)))\n[flash] host -> card link: 2.8 GB/s (slowest card)\n[qflash] cards: GPU0 NVIDIA GeForce RTX 3090 32.2 TFLOPS fp16-FMA, 874 GB/s, 0.4 / 25.4 GB free; GPU1 NVIDIA GeForce RTX 3090 32.2 TFLOPS fp16-FMA, 877 GB/s, 24.4 / 25.4 GB free; relative prefill/decode speed 1.00/1.00, 1.00/1.00 (uneven: the pipeline splits by them)\n[qflash] parallel mode: pp (forced by FLASH_PAR=pp); probe: 2 cards, peer access yes, TP prefill exchanges (not used in this mode) would be copy engine, decode collectives none across cards (model: +0.004 ms/token, +0.0 ms/step), host link 2.8 GB/s; model per request (8K-token prompt, 512-token reply): prefill TP 6.86 s / B 5.21 s, c=1 TP 9.37 s (204 tok/s) / B 9.48 s (120 tok/s), c=4 TP 8.53 s (307 tok/s) / B 6.97 s (291 tok/s), c=6 TP 8.22 s (376 tok/s) / B 6.86 s (310 tok/s)\n[flash] RoPE: context 860160 > 262144: frequencies and sin / cos in double (FLASH_ROPE_ACC=0: off)\n[flash] RoPE: context 860160 > 262144: frequencies and sin / cos in double (FLASH_ROPE_ACC=0: off)\n[flash] GPU0: out of device memory at load: 8.0 MB requested, 63.2 MB free, 0.27 GB loaded so far. The settings need more VRAM than this card has: lower FLASH_MAX_SEQS (6 slots, ~103 MB of state per slot and card on 2 GPUs), the context (--max-ctx), or use FLASH_KV=ram (KV in host RAM); FLASH_EC_MARGIN_MB applies only to the expert cache",
+ "stamp": "2026-12-14T06:17:28",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": []
+}
