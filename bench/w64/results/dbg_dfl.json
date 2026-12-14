@@ -1,0 +1,22 @@
+{
+ "name": "dbg_dfl",
+ "image": "qengine:w64-sched",
+ "env": [
+  "FLASH_PAR=pp",
+  "FLASH_PP_LAYERS=20,20",
+  "FLASH_MAX_SEQS=4",
+  "FLASH_MTP_K=6",
+  "FLASH_KV_ARCHIVE_GB=10",
+  "FLASH_PREFIX_GB=0.5",
+  "FLASH_DFLASH=1",
+  "FLASH_DFLASH_MODEL=/dflash2/model.safetensors",
+  "FLASH_DFLASH_BATCH=1"
+ ],
+ "args": "--max-ctx 840K --mtp-k 6 --metrics-host 0.0.0.0",
+ "gpus": "0,1",
+ "ready": false,
+ "why": "container exited: ==== qengine server start: QEngine 2.3.0, pid 63, build w64-sched (/app), log /root/.cache/qengine/logs/qwen4-35b-a3b-qengine.log\nargv: server/app.py --host 127.0.0.1 --port 8080 --devices 0,1 --host 0.0.0.0 --metrics-host 0.0.0.0 --metrics-port 9393 --model /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 --max-ctx 840K --mtp-k 6 --metrics-host 0.0.0.0\nenv: CUDA_VISIBLE_DEVICES=0,1 FLASH_DFLASH=1 FLASH_DFLASH_BATCH=1 FLASH_DFLASH_MODEL=/dflash2/model.safetensors FLASH_KV_ARCHIVE_GB=10 FLASH_MAX_SEQS=4 FLASH_MTP_K=6 FLASH_PAR=pp FLASH_PP_LAYERS=20,20 FLASH_PREFIX_GB=0.5 QE_MODEL=/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 QE_RUNSH_DEVICES=all\nQEngine 2.3.0 (build w64-sched)\nmodel qwen4-35b-a3b, engine family qwen38-flash-next (qwen4_moe), tokenizer /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/tokenizer.json\nsampling defaults, thinking (when the request has none): temperature 1.00, top_p 0.95, top_k 20, min_p 0.00, presence_penalty 0.00\nsampling defaults, non-thinking (when the request has none): temperature 0.70, top_p 0.80, top_k 20, min_p 0.00, presence_penalty 1.50\nqflash: GPU 0 (GPU-2961f6e4-4818-dabf-1c13-88d2dd7456b3) is used by QEngine pid 63 (python3 server/app.py --host 127.0.0.1 --port 8080 --devices 0,1 --host 0.0.0.0 --metrics-host 0.0.0.0 --metrics-port 9393 --model /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 --max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0); stop it first or pick other GPUs (QE_DEVICES / CUDA_VISIBLE_DEVICES); QE_ALLOW_SHARED_GPU=1 skips this check\nqengine: the engine did not start for /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 (see the message above)",
+ "stamp": "2026-12-14T06:09:58",
+ "model": "qwen4-35b-a3b-qengine",
+ "groups": []
+}
