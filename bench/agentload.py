@@ -18,6 +18,7 @@ USAGE
   python3 bench/agentload.py --plan             # offline: the task plan and prompt samples
   python3 bench/agentload.py --url http://127.0.0.1:18070 --slots 8 --turns 4
   python3 bench/agentload.py --compare a.json b.json
+  python3 bench/agentload.py --ar-baseline ar.json --url http://127.0.0.1:18070
 
 TASK TYPES AND DETERMINISTIC SUCCESS CHECKS (no judge model is ever called)
   Every check is a pure function of the task seed and the reply text, so two runs with the
@@ -90,6 +91,13 @@ METRICS (all recorded in the JSON written to --out)
                         has not started yet. With a deterministic round-robin slot queue
                         this measures load imbalance: fast slots run dry while slow slots
                         still hold unstarted work.
+  fairness              per-task service time (TTCS) p50/p95/p99, not just the mean, and
+                        with --ar-baseline FILE the count and share of tasks slower than
+                        that previous run's per-task service times (matched by task
+                        index). An aggregate can improve while a tail gets worse: Cadence
+                        (arXiv 2612.04294) measured +13 % throughput at 112 requests/step
+                        while 26 % of requests ran slower than plain autoregressive
+                        decoding.
 
 SERVER REQUIREMENTS
   Only two endpoints are used, both read-only with respect to the server:
@@ -105,9 +113,11 @@ SERVER REQUIREMENTS
 
 WHAT IS RECORDED
   <out>: config, server probe, warm summary, run wall time, counts, rates, latency, TTFT,
-  tokens, queue delay, starvation per slot, and one record per task (turns, attempts,
-  per-turn result, reply snippet, tokens). --compare reads two such files and prints the
-  same fields side by side with deltas and a config-mismatch warning.
+  tokens, queue delay, starvation per slot, fairness (per-task service distribution, the
+  slow-task share against --ar-baseline and a per-task service/baseline/delta table), and
+  one record per task (turns, attempts, per-turn result, reply snippet, tokens). --compare
+  reads two such files and prints the same fields side by side with deltas and a
+  config-mismatch warning.
 
   --self-test runs the whole checking and accounting path against synthetic replies and a
   fake transport; it needs no server and no GPU.
@@ -1017,7 +1027,166 @@ def _in_flight(records, wall):
             "peak_in_flight": peak}
 
 
-def aggregate(cfg, records, wall, server, warm, planned, started_at, ended_at):
+# ------------------------------------------------------------------------ fairness
+
+BASELINE_CONFIG_KEYS = ("slots", "turns", "tool_wait", "token_len", "max_tokens",
+                        "warm", "arrivals")
+
+
+def _signed(value):
+    return "n/a" if value is None else "%+.2f" % float(value)
+
+
+def service_distribution(values):
+    """p50/p95/p99 (plus mean/min/max) over the service times that exist."""
+    vals = [float(v) for v in values if v is not None]
+    return {"p50_s": pct(vals, 0.5), "p95_s": pct(vals, 0.95), "p99_s": pct(vals, 0.99),
+            "mean_s": mean(vals),
+            "min_s": rnd(min(vals)) if vals else None,
+            "max_s": rnd(max(vals)) if vals else None,
+            "n": len(vals)}
+
+
+def service_time(record):
+    """First request to correct solution; None when the task never got there."""
+    if not record.get("solved") or record.get("ttcs_s") is None:
+        return None
+    return float(record["ttcs_s"])
+
+
+def load_ar_baseline(path):
+    """Per-task service times of an earlier agentload run, keyed by task index."""
+    try:
+        payload = load_result(path)
+    except SystemExit as exc:
+        raise SystemExit("--ar-baseline: %s" % (exc,))
+    per_task = {}
+    for record in payload.get("tasks") or []:
+        if not isinstance(record, dict) or record.get("index") is None:
+            continue
+        service = service_time(record)
+        if service is not None:
+            per_task[int(record["index"])] = service
+    config = payload.get("config") or {}
+    return {"path": os.path.abspath(str(path)),
+            "model": payload.get("model") or "", "url": payload.get("url") or "",
+            "note": payload.get("note") or "",
+            "config": {key: config.get(key) for key in BASELINE_CONFIG_KEYS},
+            "tasks": per_task,
+            "service": service_distribution(per_task.values())}
+
+
+def build_fairness(cfg, records, baseline=None):
+    """Distribution of goodput across tasks, not just its average.
+
+    A run can win on the aggregate and still starve a tail (Cadence, arXiv 2612.04294:
+    +13 % throughput at 112 requests/step, 26 % of requests slower than plain AR).
+    service is per-task TTCS; with --ar-baseline each task is matched by index against
+    that run's service time and service_s > baseline_s counts as slower.
+    """
+    solved = [record for record in records if record.get("solved")]
+    services = [value for value in (service_time(record) for record in records)
+                if value is not None]
+    rows = []
+    deltas = []
+    comparable = 0
+    slower = 0
+    baseline_tasks = baseline["tasks"] if baseline is not None else {}
+    for record in records:
+        index = record.get("index")
+        service = service_time(record)
+        reference = (baseline_tasks.get(int(index))
+                     if baseline is not None and index is not None else None)
+        delta = None
+        is_slower = None
+        if service is not None and reference is not None:
+            delta = rnd(service - reference)
+            is_slower = delta > 0
+            comparable += 1
+            deltas.append(delta)
+            if is_slower:
+                slower += 1
+        rows.append({"task": index, "seed": record.get("seed"),
+                     "type": record.get("type"), "solved": bool(record.get("solved")),
+                     "service_s": rnd(service), "baseline_s": rnd(reference),
+                     "delta_s": delta, "slower": is_slower})
+    worst = sorted([{"task": row["task"], "delta_s": row["delta_s"]} for row in rows
+                    if row["slower"]], key=lambda item: item["delta_s"], reverse=True)[:3]
+    if baseline is None:
+        block = None
+        note = ("no --ar-baseline FILE: per-task service distribution only; the slow-task "
+                "share is not computed")
+    else:
+        differed = ["%s %r vs %r" % (key, cfg.get(key), baseline["config"].get(key))
+                    for key in BASELINE_CONFIG_KEYS
+                    if cfg.get(key) != baseline["config"].get(key)]
+        if cfg.get("model") != baseline["model"]:
+            differed.append("model %r vs %r" % (cfg.get("model"), baseline["model"]))
+        block = {"path": baseline["path"], "model": baseline["model"],
+                 "url": baseline["url"], "note": baseline["note"],
+                 "config": baseline["config"], "config_differs": differed,
+                 "service": baseline["service"],
+                 "rule": "slower = task service_s > the same task index's baseline ttcs_s",
+                 "matched": comparable, "count_above": slower,
+                 "share_above": rnd(slower / comparable) if comparable else None,
+                 "delta_p50_s": pct(deltas, 0.5), "delta_p95_s": pct(deltas, 0.95),
+                 "delta_max_s": rnd(max(deltas)) if deltas else None,
+                 "worst": worst}
+        if comparable:
+            note = ("compared by task index against the baseline run; a task solved in "
+                    "only one of the two runs has no delta")
+        else:
+            note = ("the baseline matched no solved task index: use the same --tasks, "
+                    "--slots and --seeds as the baseline run")
+    return {"basis": ("per-task TTCS: first request to correct solution, tool waits and "
+                      "retries included; solved tasks only"),
+            "service": service_distribution(services),
+            "unsolved": len(records) - len(solved),
+            "baseline": block, "note": note, "tasks": rows}
+
+
+def fairness_lines(fairness):
+    """The six printed lines: distribution, spread, and (with a baseline) the slow share."""
+    service = fairness["service"]
+    lines = [
+        "fairness: service p50 %s s, p95 %s s, p99 %s s over %d solved task(s)" % (
+            fmt(service["p50_s"]), fmt(service["p95_s"]), fmt(service["p99_s"]),
+            service["n"]),
+        "fairness: service spread min %s s, max %s s, mean %s s; %d unsolved task(s) "
+        "have no service time" % (fmt(service["min_s"]), fmt(service["max_s"]),
+                                  fmt(service["mean_s"]), fairness["unsolved"]),
+    ]
+    baseline = fairness["baseline"]
+    if baseline is None:
+        lines.extend([
+            "fairness: no baseline: %s" % fairness["note"],
+            "fairness: pass --ar-baseline <previous-run.json> to count tasks slower than "
+            "that run and their share",
+            "fairness: without it only the distribution is reported, by design",
+            "fairness: per-task table (task, service_s, baseline_s, delta_s) is in the "
+            "JSON under fairness.tasks",
+        ])
+        return lines
+    differed = baseline.get("config_differs") or []
+    share = baseline["share_above"]
+    lines.append("fairness: vs baseline %s%s: %d of %d comparable task(s) slower (%s %%)" % (
+        baseline["path"], (" [config differs: %s]" % "; ".join(differed)) if differed
+        else "", baseline["count_above"], baseline["matched"],
+        "n/a" if share is None else "%.1f" % (100.0 * share)))
+    lines.append("fairness: delta p50 %s s, p95 %s s, max %s s (positive = slower)" % (
+        _signed(baseline["delta_p50_s"]), _signed(baseline["delta_p95_s"]),
+        _signed(baseline["delta_max_s"])))
+    worst = baseline.get("worst") or []
+    lines.append("fairness: worst task(s): %s" % (
+        ", ".join("task %s %s s" % (item["task"], _signed(item["delta_s"]))
+                  for item in worst) if worst else "none slower than the baseline"))
+    lines.append("fairness: per-task table (task, service_s, baseline_s, delta_s) is in the "
+                 "JSON under fairness.tasks")
+    return lines
+
+
+def aggregate(cfg, records, wall, server, warm, planned, started_at, ended_at,
+              baseline=None):
     """Turn per-task records into the one result dict that --compare and the report use."""
     tasks = len(records)
     solved_records = [record for record in records if record.get("solved")]
@@ -1114,6 +1283,7 @@ def aggregate(cfg, records, wall, server, warm, planned, started_at, ended_at):
                   "offered_rate": float(cfg.get("arrival_rate") or 0.0),
                   "mean_in_flight": in_flight["mean_in_flight"],
                   "peak_in_flight": in_flight["peak_in_flight"]},
+        "fairness": build_fairness(cfg, records, baseline),
         "tasks": records,
     }
 
@@ -1172,6 +1342,8 @@ def print_summary(result, out_path):
     print("slot starvation: total %s s (max slot %s s), %.2f%% of slot-time" % (
         fmt(starvation["total_s"]), fmt(starvation["max_slot_s"]),
         100.0 * (starvation["ratio"] or 0.0)))
+    for line in fairness_lines(result["fairness"]):
+        print(line)
     print("wrote %s" % out_path)
 
 
@@ -1215,6 +1387,7 @@ COMPARE_ROWS = (
     ("check pass %", ("rates", "check_pass_rate"), 100.0, "pp", "%.1f"),
     ("TTCS p50 s", ("latency", "ttcs_p50_s"), None, "rel", "%.2f"),
     ("TTCS p95 s", ("latency", "ttcs_p95_s"), None, "rel", "%.2f"),
+    ("TTCS p99 s", ("fairness", "service", "p99_s"), None, "rel", "%.2f"),
     ("TTFT p50 ms", ("ttft", "p50_s"), 1000.0, "rel", "%.1f"),
     ("TTFT p95 ms", ("ttft", "p95_s"), 1000.0, "rel", "%.1f"),
     ("retries", ("counts", "retries"), None, "count", "%.0f"),
@@ -1225,6 +1398,7 @@ COMPARE_ROWS = (
     ("queue p95 s", ("queue_delay", "p95_s"), None, "rel", "%.2f"),
     ("starvation total s", ("starvation", "total_s"), None, "rel", "%.2f"),
     ("starvation max s", ("starvation", "max_slot_s"), None, "rel", "%.2f"),
+    ("slow vs baseline %", ("fairness", "baseline", "share_above"), 100.0, "pp", "%.1f"),
     ("wall s", ("run", "wall_s"), None, "rel", "%.2f"),
     ("tasks", ("counts", "tasks"), None, "count", "%.0f"),
     ("solved", ("counts", "solved"), None, "count", "%.0f"),
@@ -1504,6 +1678,38 @@ def self_test():
         ok("TTFT p50" in table and "starvation total" in table,
            "compare: optional rows present")
         ok("B vs A" in table and "agentload compare" in table, "compare: table header")
+
+        baseline = load_ar_baseline(path_a)
+        ok(baseline["tasks"] == {0: 1.0, 1: 5.0, 2: 1.0},
+           "fairness: baseline per-task ttcs keyed by index")
+        ok(result["fairness"]["baseline"] is None
+           and "ar-baseline" in result["fairness"]["note"],
+           "fairness: without --ar-baseline only the distribution is reported")
+        ok(len(fairness_lines(result["fairness"])) == 6,
+           "fairness: six summary lines without a baseline")
+        moved = [make_record(0, 0, 0.0, 2.0, ttcs=2.0),
+                 make_record(1, 1, 0.0, 5.0, ttcs=5.0),
+                 make_record(2, 1, 5.0, 7.0, ttcs=2.0)]
+        fair = build_fairness(cfg_agg, moved, baseline)
+        ok(fair["service"]["n"] == 3 and abs(fair["service"]["p50_s"] - 2.0) < 1e-9,
+           "fairness: service p50 over solved tasks")
+        ok(abs(fair["service"]["p99_s"] - 4.94) < 1e-9, "fairness: service p99")
+        ok(fair["baseline"]["matched"] == 3, "fairness: three comparable tasks")
+        ok(fair["baseline"]["count_above"] == 2, "fairness: two tasks slower than baseline")
+        ok(abs(fair["baseline"]["share_above"] - rnd(2.0 / 3.0)) < 1e-9,
+           "fairness: slow share is 2/3")
+        ok(fair["tasks"][0]["service_s"] == 2.0
+           and fair["tasks"][0]["baseline_s"] == 1.0
+           and fair["tasks"][0]["delta_s"] == 1.0,
+           "fairness: per-task row has service, baseline and delta")
+        ok(fair["tasks"][1]["slower"] is False, "fairness: equal service is not slower")
+        ok(len(fairness_lines(fair)) == 6
+           and any("slower" in line for line in fairness_lines(fair)),
+           "fairness: six summary lines with a baseline")
+        with_baseline = aggregate(cfg_agg, moved, 6.0, {"probe": {"stream": True}},
+                                  {"tasks": 0}, 3, "start", "end", baseline=baseline)
+        ok(with_baseline["fairness"]["baseline"]["count_above"] == 2,
+           "fairness: aggregate carries the block")
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 
@@ -1515,7 +1721,11 @@ def self_test():
     ok(parsed["token_len"] == 8000, "--token-len default 8000")
     ok(parsed["seeds"] == [1, 2, 3, 4], "--seeds default")
     ok(parsed["out"] == "results.json", "--out default")
+    ok(parsed["ar_baseline"] == "", "--ar-baseline default none")
     ok(parsed["chat_url"] == "http://127.0.0.1:9999/v1/chat/completions", "chat URL")
+    args = parser.parse_args(["--ar-baseline", "old.json", "--url", "http://127.0.0.1:9999"])
+    parsed = build_cfg(args)
+    ok(parsed["ar_baseline"] == "old.json", "--ar-baseline parsed")
     args = parser.parse_args(["--seeds", "5, 6", "--slots", "2", "--turns", "2",
                               "--mix", "edit,multiturn", "--url", "http://x:1/v1"])
     parsed = build_cfg(args)
@@ -1524,7 +1734,7 @@ def self_test():
     ok(parsed["chat_url"] == "http://x:1/v1/chat/completions", "URL ending in /v1")
     help_text = parser.format_help()
     for flag in ("--url", "--slots", "--turns", "--tool-wait", "--max-tokens", "--warm",
-                 "--seeds", "--out", "--compare", "--token-len"):
+                 "--seeds", "--out", "--compare", "--token-len", "--ar-baseline"):
         ok(flag in help_text, "help lists %s" % flag)
 
     if failures:
@@ -1546,7 +1756,7 @@ def default_cfg():
             "mix": list(TASK_TYPES), "token_len": 8000, "tasks": 0, "temperature": 0.2,
             "thinking": "default", "timeout": 300.0, "connect_timeout": 10.0,
             "task_timeout": 600.0, "retries": 1, "arrivals": "burst", "arrival_rate": 0.0,
-            "wait": 30.0, "note": "",
+            "wait": 30.0, "note": "", "ar_baseline": "",
             "out": "results.json", "stream": False, "usage_in_stream": False}
 
 
@@ -1592,6 +1802,7 @@ def build_cfg(args):
     cfg["arrival_rate"] = max(0.0, float(args.arrival_rate))
     cfg["wait"] = max(0.0, float(args.wait))
     cfg["note"] = str(args.note or "")
+    cfg["ar_baseline"] = str(args.ar_baseline or "")
     cfg["out"] = str(args.out or "results.json")
     if cfg["slots"] < 1:
         raise SystemExit("--slots must be at least 1")
@@ -1645,7 +1856,9 @@ def make_parser():
                 "\n"
                 "metrics: tasks/hour, success rate, p50/p95 time-to-correct-solution,\n"
                 "retries, timeouts, tokens/task, TTFT p50/p95, per-slot starvation, queue\n"
-                "delay. --compare prints two result files side by side.\n"
+                "delay, fairness: per-task service p50/p95/p99 and, with\n"
+                "                --ar-baseline FILE, the count and share of tasks slower than\n"
+                "                that run. --compare prints two result files side by side.\n"
                 "\n"
                 "examples:\n"
                 "  python3 bench/agentload.py --self-test\n"
@@ -1720,12 +1933,19 @@ def make_parser():
                        help="print an A/B table from two result files; no server contacted")
     group.add_argument("--label-a", default="A", help="column label for A in --compare")
     group.add_argument("--label-b", default="B", help="column label for B in --compare")
+    group.add_argument("--ar-baseline", metavar="FILE", default="",
+                       help="previous agentload result JSON to use as the plain-AR "
+                            "reference: the fairness block then counts the tasks slower "
+                            "than that run and their share, matched by task index "
+                            "(default: distribution only)")
     return parser
 
 
 def run_load(cfg):
     if requests is None:
         raise SystemExit("python 'requests' is required for a live run: pip install requests")
+    baseline = (load_ar_baseline(str(cfg.get("ar_baseline")))
+                if cfg.get("ar_baseline") else None)
     models, last_error = wait_server(cfg)
     if models is None:
         raise SystemExit("no server at %s within %.0f s (%s). This tool never starts a "
@@ -1745,6 +1965,9 @@ def run_load(cfg):
     cfg["usage_in_stream"] = bool(probe["usage_in_stream"])
     print("transport: %s%s" % ("stream" if cfg["stream"] else "non-stream",
                                " + usage" if cfg["usage_in_stream"] else ""))
+    if baseline is not None:
+        print("AR baseline: %s, %d solved task(s), model=%s" % (
+            baseline["path"], len(baseline["tasks"]), baseline["model"] or "?"))
     specs = build_specs(cfg)
     tasks = [build_task(spec, cfg) for spec in specs]
     warm = run_warm(cfg, cfg["warm"])
@@ -1754,7 +1977,8 @@ def run_load(cfg):
     wall = time.monotonic() - run_start
     ended_at = time.strftime("%Y-%m-%dT%H:%M:%S")
     server = {"url": cfg["url"], "models": models, "probe": probe}
-    result = aggregate(cfg, records, wall, server, warm, len(tasks), started_at, ended_at)
+    result = aggregate(cfg, records, wall, server, warm, len(tasks), started_at, ended_at,
+                       baseline=baseline)
     out_path = resolve_out(cfg["out"])
     write_json(out_path, result)
     print_summary(result, out_path)

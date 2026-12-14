@@ -1,0 +1,10 @@
+start: docker run -d --name qe-w64-off_r1 --gpus '"device=0,1"' --ipc host --ulimit memlock=-1 --security-opt label=disable -p 18130:8080 -v /home/aleksei/Projects/homelab/ai/models:/app/models:ro -v /home/aleksei/Projects/homelab/ai/broker/var/qengine-cache:/root/.cache/qengine -v /tmp/qe-corpus/e3-off_r1:/corpus -e QE_MODEL=/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 -e FLASH_PAR=pp -e FLASH_PP_LAYERS=23,17 -e FLASH_MAX_SEQS=4 -e FLASH_BATCH_K1_N=0 -e FLASH_MTP_K=2 -e FLASH_KV_ARCHIVE_GB=10 -e FLASH_PREFIX_GB=0.5 qengine:w64-pfround --max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0 --metrics-port 9393
+edit   c=1 agg=65.7 per_stream=296.0 ttft=0.382
+edit   c=4 agg=66.1 per_stream=296.1 ttft=0.379
+edit2  c=1 agg=67.0 per_stream=299.2 ttft=0.374
+edit2  c=4 agg=68.2 per_stream=298.9 ttft=0.365
+fresh  c=1 agg=114.2 per_stream=322.5 ttft=0.184
+fresh  c=4 agg=118.2 per_stream=321.8 ttft=0.174
+tool   c=1 agg=110.0 per_stream=315.2 ttft=0.192
+tool   c=4 agg=113.0 per_stream=316.2 ttft=0.185
+wrote /data/qe-wt/mig230/bench/w64/results/off_r1.json

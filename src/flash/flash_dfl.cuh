@@ -22,6 +22,18 @@ struct Ring {
     int* tag;
 };
 
+// [dfl-batch] one sequence slot's drafter state (FLASH_DFLASH_BATCH=1): its own K / V ring and position tags, so the
+// batched step of a C >= 1 conversation drafts on that conversation's history instead of swapping one ring in and out
+// (dfl_bind: 2 x 10.8 MB per slot switch). Allocated once for every ring of the worker (FLASH_DFLASH_BATCH_SLOTS, at
+// most kMaxSlots), addressed by slot number, never re-pointed: a kernel of the batched path takes the ring of the slot
+// its segment names (k_dfl_ring_bind copies it into Dfl::rings).
+struct DflSlot {
+    Ring ring;   // 2 x NL x RING x DNKV x DHD bf16 + RING tags (10.32 MiB)
+    int ctx_pos; // host mirror (diagnostics only): positions below it were written to this slot's ring
+    int cold;    // host mirror: no rows written yet (the batched path drafts into an empty ring: the drafts are weak)
+    int steps;   // host mirror: drafted steps this slot ran
+};
+
 __device__ __forceinline__ float bfr(float x) { return __bfloat162float(__float2bfloat16(x)); }
 
 // trunk hook: x rows [0, mc) (bf16 [mc][DH]) are batch rows off.. of n; the last cap rows of the batch -> tap rows
@@ -169,10 +181,12 @@ __global__ void __launch_bounds__(128) k_qkv_block(const float* __restrict__ pro
 }
 
 // context rows: kv fp32 [m][k 256 | v 256] of layer l at positions *pos + row0 + t -> the ring (tags when last layer)
+// ([dfl-batch] the ring is a device pointer: Dfl::ringd for the single path, Dfl::rings (a slot's ring) for a batched step)
 __global__ void __launch_bounds__(128) k_kv_ctx(const float* __restrict__ kv, const bf16* __restrict__ kn,
                                                 const float* __restrict__ inv, const int* __restrict__ pos, int row0,
-                                                Ring ring, int l, int tags) { QE_IDLE_PROBE_SITE;
+                                                const Ring* __restrict__ ringp, int l, int tags) { QE_IDLE_PROBE_SITE;
     __shared__ float sh[4 + DHD];
+    const Ring ring = *ringp;
     const int t = blockIdx.x, hh = blockIdx.y, d = threadIdx.x;
     const int p = *pos + row0 + t, row = p % RING;
     const float* pr = kv + (size_t)t * KVW;
@@ -191,8 +205,10 @@ constexpr int QPK = DNQ / DNKV;                     // 8 q heads per kv head
 static_assert(RPER <= 256, "k_attn lists a split's rows in one pass of 256 threads");
 // grid (2 kv heads, SPLITS + 1): split s < SPLITS = ring rows [s * RPER, ..), the last = the block's own keys (causal:
 // query row t sees block keys j <= t). Warp t = query row t for the 8 q heads of the kv head.
+// ([dfl-batch] the ring is a device pointer: Dfl::ringd for the single path, Dfl::rings (a slot's ring) for a batched step)
 __global__ void __launch_bounds__(256) k_attn(const bf16* __restrict__ q, const bf16* __restrict__ kb, const bf16* __restrict__ vb,
-                                              Ring ring, int l, const int* __restrict__ pos, float* __restrict__ work) { QE_IDLE_PROBE_SITE;
+                                              const Ring* __restrict__ ringp, int l, const int* __restrict__ pos, float* __restrict__ work) { QE_IDLE_PROBE_SITE;
+    const Ring ring = *ringp;
     __shared__ __align__(16) bf16 Ks[RPER][DHD];
     __shared__ __align__(16) bf16 Vs[RPER][DHD];
     __shared__ int Ps[RPER];
@@ -312,9 +328,11 @@ __device__ __forceinline__ void am_mma_q(float c[4], const uint32_t a[4], uint32
                  : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3])
                  : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
 }
+// ([dfl-batch] the ring is a device pointer: Dfl::ringd for the single path, Dfl::rings (a slot's ring) for a batched step)
 __global__ void __launch_bounds__(256) k_attn_mma(const bf16* __restrict__ q, const bf16* __restrict__ kb,
-                                                       const bf16* __restrict__ vb, Ring ring, int l,
+                                                       const bf16* __restrict__ vb, const Ring* __restrict__ ringp, int l,
                                                        const int* __restrict__ pos, float* __restrict__ work) { QE_IDLE_PROBE_SITE;
+    const Ring ring = *ringp;
     extern __shared__ __align__(16) unsigned char amq_sm[];
     bf16* Ks = reinterpret_cast<bf16*>(amq_sm);                       // [AM_K][AM_KS]
     bf16* Vt = Ks + AM_K * AM_KS;                                   // [DHD][AM_VT] (V transposed)
@@ -508,13 +526,13 @@ __global__ void k_emb_block(const bf16* __restrict__ emb, const int* __restrict_
     const bf16* e = emb_row(emb, tok[t]);
     for (int d = threadIdx.x; d < DH; d += blockDim.x) x[(size_t)t * DH + d] = __bfloat162float(e[d]);
 }
-__global__ void k_ring_inval(Ring ring, int from) { QE_IDLE_PROBE_SITE;
+__global__ void k_ring_inval(const Ring* __restrict__ ringp, int from) { QE_IDLE_PROBE_SITE;
     const int r = blockIdx.x * blockDim.x + threadIdx.x;
-    if (r < RING && ring.tag[r] >= from) ring.tag[r] = -1;
+    if (r < RING && ringp->tag[r] >= from) ringp->tag[r] = -1;
 }
-__global__ void k_ring_fill_test(Ring ring) { QE_IDLE_PROBE_SITE;  // bench: every row holds position r
+__global__ void k_ring_fill_test(const Ring* __restrict__ ringp) { QE_IDLE_PROBE_SITE;  // bench: every row holds position r
     const int r = blockIdx.x * blockDim.x + threadIdx.x;
-    if (r < RING) ring.tag[r] = r;
+    if (r < RING) ringp->tag[r] = r;
 }
 
 // top-16 of the values a block holds (E per thread): out in descending order
@@ -752,6 +770,23 @@ struct Worker::Dfl {
     // positions [tr_lo, tr_hi) (one unbroken run of its steps); other slots' catch-ups never read it
     int tr_slot = -1, tr_lo = 0, tr_hi = 0;
     int ctx_pos = 0;  // host: positions below it are in the ring (decode)
+    // [dfl-batch] FLASH_DFLASH_BATCH=1: the batched step's drafter runs on the segment's own ring, one ring per sequence
+    // slot (sl, nslots of them, allocated once at load and indexed by slot number; the ring above stays the single
+    // path's and the batched path never touches it). rings: the ring the step's block / context pass read, selected per
+    // segment by k_dfl_ring_bind from the slot the step names on the device (never from host state: a captured step
+    // replays it). ringd: the ring above as the device pointer every ring kernel takes. flp / flk: the step's
+    // per-segment plan (k_dfl_plan). bn_*: the plan of the step being launched (batch_launch decides it, batch_body runs
+    // it; both host-side, so a captured step fixes the number of block launches in its graph key).
+    int nslots = 0;
+    dfq::DflSlot* sl = nullptr;   // [nslots] device: the per-slot rings
+    std::vector<dfq::DflSlot> slh;  // host mirror: the ring pointers (fixed) and the per-slot diagnostics above
+    dfq::Ring* ringd = nullptr;   // device: the single path's ring (the pointers of `ring`)
+    dfq::Ring* rings = nullptr;   // device: the batched step's ring (a slot's, bound per segment)
+    const dfq::Ring* crp = nullptr;  // host: the ring the next dfl_block / dfl_ctx launch takes (fixed per capture)
+    int *flp = nullptr, *flk = nullptr;  // [MAXM] device: per segment, its anchor position and its draft clamp
+    bool bn_step = false;  // the step being launched runs the batched drafter
+    int bn_n = 0;          // its segments (all of the step's: the gate refuses mixed steps)
+    int bn_rows = 0;       // rows of one segment (uniform: the gate refuses ragged steps)
     float *y, *kvp, *x, *dyn, *proj, *ov, *gu, *work, *logits, *tk, *pairs, *pairs_all, *unary, *hp, *tokg, *conf;
     dfq::Adapt ad{};  // [q4-dfl-adapt] per-step length rule (fixed at load: the choice never depends on timing)
     bf16 *th, *h, *hc, *q, *kb, *vb, *att, *act, *hid, *pc, *sc;
@@ -1005,6 +1040,36 @@ void Worker::dfl_load(const SafeTensors& st) {
         for (int l = 0; l < NL; l++) d->ring.k[l] = bb(kvb / 2), d->ring.v[l] = bb(kvb / 2);
         d->ring.tag = (int*)dfl_alloc(RING * 4);
         CUDA_CHECK(cudaMemset(d->ring.tag, 0xff, RING * 4));
+        // [dfl-batch] the ring kernels take device-side pointers; the single path's ring is mirrored once (its pointers
+        // never change: dfl_bind / dfl_copy move contents, not pointers), the batched path's ring is bound per segment
+        d->ringd = (dfq::Ring*)dfl_alloc(sizeof(dfq::Ring));
+        d->rings = (dfq::Ring*)dfl_alloc(sizeof(dfq::Ring));
+        d->crp = d->ringd;
+        CUDA_CHECK(cudaMemcpy(d->ringd, &d->ring, sizeof(dfq::Ring), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d->rings, &d->ring, sizeof(dfq::Ring), cudaMemcpyHostToDevice));
+        d->flp = (int*)dfl_alloc((size_t)MAXM * 4);
+        d->flk = (int*)dfl_alloc((size_t)MAXM * 4);
+        // [dfl-batch] FLASH_DFLASH_BATCH=1: one ring per sequence slot, allocated once (a slot's ring is addressed by its
+        // number for the life of the worker, so a captured batched step can name any slot); FLASH_DFLASH_BATCH=0: none,
+        // the batched path sleeps and the single ring above is the only state. The count comes from the environment only
+        // (never from free VRAM): every rank must size its graphs the same way, and a rank that cannot fit the rings
+        // throws DflNoMem, which drops the drafter on all ranks via dfl_agree instead of leaving them with different shapes
+        if (env_int("FLASH_DFLASH_BATCH", 0) != 0) {
+            const int nreq = p_.max_seqs > 0 ? p_.max_seqs : kMaxSlots;
+            const int nsl = std::max(1, std::min(std::min(env_int("FLASH_DFLASH_BATCH_SLOTS", 8), kMaxSlots), nreq));
+            d->slh.assign(nsl, dfq::DflSlot{});
+            for (int s = 0; s < nsl; s++) {
+                for (int l = 0; l < NL; l++) d->slh[s].ring.k[l] = bb(kvb / 2), d->slh[s].ring.v[l] = bb(kvb / 2);
+                d->slh[s].ring.tag = (int*)dfl_alloc(RING * 4);
+                CUDA_CHECK(cudaMemset(d->slh[s].ring.tag, 0xff, RING * 4));
+                d->slh[s].ctx_pos = 0;
+                d->slh[s].cold = 1;
+                d->slh[s].steps = 0;
+            }
+            d->sl = (dfq::DflSlot*)dfl_alloc(sizeof(dfq::DflSlot) * (size_t)nsl);
+            CUDA_CHECK(cudaMemcpy(d->sl, d->slh.data(), sizeof(dfq::DflSlot) * (size_t)nsl, cudaMemcpyHostToDevice));
+            d->nslots = nsl;
+        }
         if (env_int("FLASH_DFLASH_TEST_OOM", -1) == p_.rank) throw DflNoMem{1};  // test only
         CUDA_CHECK(cudaDeviceSynchronize());
     } catch (...) {  // out of memory (DflNoMem), a checkpoint that does not match (DflBad, st.get): free, MTP
@@ -1037,6 +1102,9 @@ void Worker::dfl_load(const SafeTensors& st) {
                 "pinned host, block %d (%s%d drafts per step; FLASH_DFLASH_B%s), draft head %d rows\n", d->bytes / 1e9, w4 ? "INT4" : "INT8", RING, d->tapcap,
                 2.0 * VOCAB * RANK * 2 / 1e9, dfl_b_, d->ad.on ? "0.." : "", dfl_b_ - 1,
                 d->ad.on ? ", length per step from the drafter's confidence, FLASH_DFLASH_ADAPT=0: fixed" : "", d->hreal);
+    if (p_.rank == 0 && d->nslots > 0)  // [dfl-batch]
+        fprintf(stderr, "[flash] DFlash2 batched drafter: %d per-slot rings, %.1f MiB (FLASH_DFLASH_BATCH=1: a step drafts up to %d segments)\n",
+                d->nslots, d->nslots * (2.0 * NL * RING * DNKV * DHD * 2 + RING * 4) / 1048576.0, d->nslots);
 #endif
 }
 
@@ -1101,6 +1169,14 @@ void Worker::dfl_tap(int li, int mc, int off, int n) {
         return;
     }
     if (!pf_) {  // decode verify rows: by position into the tap ring (the step's ring pass or a later catch-up reads them)
+        if (dfl_->bn_step) {
+            // [dfl-batch] the batched step: row t of the step -> tap row t (no position and no tap-ring slot count: two
+            // segments of one step may sit at the same positions, and the step's own drafter reads its segment's rows at
+            // the fixed stride it was captured with, so the hook never touches the per-slot tap ring of a catch-up)
+            dfq::k_tap<<<mc, 256, 0, st_>>>(x_, mc, 0, 0, dfl_->tapcap, j, dfl_->tap);
+            KCHK("dfl tap row");
+            return;
+        }
         dfq::k_tap_pos<<<mc, 256, 0, st_>>>(x_, curpos_, j, dfl_->tring);
         KCHK("dfl tap pos");
         return;
@@ -1131,7 +1207,7 @@ void Worker::dfl_ctx(int rows, const int* pos, int row0) {
         k_rms<<<mb, RMS_T, 0, st_>>>(d.y, DH, d.hn, d.th);
         for (int l = 0; l < NL; l++) {
             gemv_w8_rows(d.L[l].kv, d.th, DH, d.kvp, KVW, mb, st_);
-            k_kv_ctx<<<dim3(mb, 2 * DNKV), 128, 0, st_>>>(d.kvp, d.L[l].kn, d.inv, pos, row0 + r, d.ring, l, l == NL - 1);
+            k_kv_ctx<<<dim3(mb, 2 * DNKV), 128, 0, st_>>>(d.kvp, d.L[l].kn, d.inv, pos, row0 + r, d.ringd, l, l == NL - 1);
         }
     }
     KCHK("dfl ctx");
@@ -1146,8 +1222,12 @@ void Worker::dfl_dbg(const char* tag) {
     unsigned long long tap = 0;
     const size_t nb = (size_t)dfq::DH * 2;  // one tap row of the first tap layer
     std::vector<unsigned char> b(nb);
+    // [dfl-batch] the ring the step's block read: the single path's, or the per-slot ring of the segment a batched step
+    // drafted (Dfl::crp); its pointers live on the device, so they come back with the tags
+    dfq::Ring rp{};
+    if (cudaMemcpy(&rp, dfl_->crp, sizeof(rp), cudaMemcpyDeviceToHost) != cudaSuccess) return;
     if (cudaMemcpy(t, dfl_->tok, 6 * 4, cudaMemcpyDeviceToHost) == cudaSuccess &&
-        cudaMemcpy(tg, dfl_->ring.tag, 8, cudaMemcpyDeviceToHost) == cudaSuccess &&
+        cudaMemcpy(tg, rp.tag, 8, cudaMemcpyDeviceToHost) == cudaSuccess &&
         cudaMemcpy(b.data(), dfl_->tap, nb, cudaMemcpyDeviceToHost) == cudaSuccess)
         for (size_t i = 0; i < nb; i++) tap = (tap ^ b[i]) * 1099511628211ull;
     // [w64-dflpp] numbers, not a hash: PP and TP activations differ in the last bits only, so the two runs
@@ -1159,14 +1239,14 @@ void Worker::dfl_dbg(const char* tag) {
         const int row = dfl_->ctx_pos % dfq::RING;
         if (cudaMemcpy(t6, dfl_->tap, 12, cudaMemcpyDeviceToHost) == cudaSuccess)
             for (int i = 0; i < 6; i++) tv[i] = __bfloat162float(t6[i]);
-        if (cudaMemcpy(k6, dfl_->ring.k[0] + (size_t)row * dfq::DNKV * dfq::DHD, 12, cudaMemcpyDeviceToHost) == cudaSuccess)
+        if (cudaMemcpy(k6, rp.k[0] + (size_t)row * dfq::DNKV * dfq::DHD, 12, cudaMemcpyDeviceToHost) == cudaSuccess)
             for (int i = 0; i < 6; i++) kv[i] = __bfloat162float(k6[i]);
     }
     float nb3[3][2] = {{0, 0}, {0, 0}, {0, 0}};
     for (int q = -1; q <= 1; q++) {
         const int row = ((dfl_->ctx_pos + q) % dfq::RING + dfq::RING) % dfq::RING;
         bf16 v2[2];
-        if (cudaMemcpy(v2, dfl_->ring.k[0] + (size_t)row * dfq::DNKV * dfq::DHD, 4, cudaMemcpyDeviceToHost) == cudaSuccess) {
+        if (cudaMemcpy(v2, rp.k[0] + (size_t)row * dfq::DNKV * dfq::DHD, 4, cudaMemcpyDeviceToHost) == cudaSuccess) {
             nb3[q + 1][0] = __bfloat162float(v2[0]);
             nb3[q + 1][1] = __bfloat162float(v2[1]);
         }
@@ -1174,8 +1254,9 @@ void Worker::dfl_dbg(const char* tag) {
     fprintf(stderr, "[dfldbg] %s %d: ring p-1 %.5f %.5f | p %.5f %.5f | p+1 %.5f %.5f\n",
             tag, n, nb3[0][0], nb3[0][1], nb3[1][0], nb3[1][1], nb3[2][0], nb3[2][1]);
     fprintf(stderr, "[dfldbg] %s %d: tap %.5f %.5f %.5f %.5f | ringk %.5f %.5f %.5f %.5f\n", tag, n, tv[0], tv[1], tv[2], tv[3], kv[0], kv[1], kv[2], kv[3]);
-    fprintf(stderr, "[dfldbg] %s %d: tok %d %d %d %d %d %d ctx_pos %d cur_slot %d dfl_slot %d tag %d %d taphash %llx\n",
-            tag, n, t[0], t[1], t[2], t[3], t[4], t[5], dfl_->ctx_pos, cur_slot_, dfl_slot_, tg[0], tg[1], tap);
+    fprintf(stderr, "[dfldbg] %s %d: tok %d %d %d %d %d %d ctx_pos %d cur_slot %d dfl_slot %d tag %d %d taphash %llx bn %d/%d rows %d\n",
+            tag, n, t[0], t[1], t[2], t[3], t[4], t[5], dfl_->ctx_pos, cur_slot_, dfl_slot_, tg[0], tg[1], tap,
+            (int)dfl_->bn_step, dfl_->bn_n, dfl_->bn_rows);
 }
 void Worker::dfl_block(const int* anchor, const int* acc, const int* pos, int* em) {
     using namespace dfq;
@@ -1195,8 +1276,9 @@ void Worker::dfl_block(const int* anchor, const int* acc, const int* pos, int* e
         dgemv(L.qkv, d.hc, DH, d.proj, QKV, BLK, st);
         k_qkv_block<<<dim3(BLK, DNQ + 2 * DNKV), 128, 0, st>>>(d.proj, L.qn, L.kn, d.inv, pos, d.q, d.kb, d.vb);
         static const bool amma = env_int("FLASH_DFLASH_ATTN_MMA", 1) != 0;
-        if (amma) k_attn_mma<<<dim3(DNKV, SPLITS + 1, QPK / AMQ), 256, AM_SMEM, st>>>(d.q, d.kb, d.vb, d.ring, l, pos, d.work);
-        else k_attn<<<dim3(DNKV, SPLITS + 1, QPK), 256, 0, st>>>(d.q, d.kb, d.vb, d.ring, l, pos, d.work);
+        // (d.crp: the single path's ring, or the segment's per-slot ring of a batched step, k_dfl_ring_bind)
+        if (amma) k_attn_mma<<<dim3(DNKV, SPLITS + 1, QPK / AMQ), 256, AM_SMEM, st>>>(d.q, d.kb, d.vb, d.crp, l, pos, d.work);
+        else k_attn<<<dim3(DNKV, SPLITS + 1, QPK), 256, 0, st>>>(d.q, d.kb, d.vb, d.crp, l, pos, d.work);
         k_attn_combine<<<dim3(DNQ, BLK), 128, 0, st>>>(d.work, d.att);
         dgemv(L.o, d.att, DNQ * DHD, d.ov, DH, BLK, st);
         k_conv<<<dim3(BLK, DH / 256), 256, 0, st>>>(d.ov, nullptr, d.dyn, 1, L.acb + 2 * DH, nullptr, d.x);
@@ -1240,7 +1322,7 @@ void Worker::dfl_block(const int* anchor, const int* acc, const int* pos, int* e
 void Worker::dfl_reset(int from) {
     if (!dfl_) return;
     CUDA_CHECK(cudaSetDevice(dev_));
-    dfq::k_ring_inval<<<(dfq::RING + 255) / 256, 256, 0, st_>>>(dfl_->ring, std::max(0, from));
+    dfq::k_ring_inval<<<(dfq::RING + 255) / 256, 256, 0, st_>>>(dfl_->ringd, std::max(0, from));
     KCHK("dfl reset");
     dfl_->dirty = true;
 }
@@ -1273,6 +1355,7 @@ void Worker::dfl_first(int tok, int pos, int* drafts) {
     CUDA_CHECK(cudaMemcpyAsync(dfl_->anch, &hv[0], 4, cudaMemcpyHostToDevice, st_));
     CUDA_CHECK(cudaMemcpyAsync(dfl_->bpos, &hv[1], 4, cudaMemcpyHostToDevice, st_));
     comm_begin_unit(ctr_, st_);
+    dfl_->crp = dfl_->ringd;  // [dfl-batch] the single path's ring
     dfl_block(dfl_->anch, nullptr, dfl_->bpos);
     int t[dfq::BLK + 1];
     CUDA_CHECK(cudaMemcpyAsync(t, dfl_->tok, dfq::BLK * 4, cudaMemcpyDeviceToHost, st_));
@@ -1299,7 +1382,8 @@ double Worker::dfl_bench(int iters, double* ctx_ms) {
     CUDA_CHECK(cudaSetDevice(dev_));
     std::vector<int> tags(RING);  // (restored after: the bench runs after the prompt's prefill)
     CUDA_CHECK(cudaMemcpy(tags.data(), dfl_->ring.tag, RING * 4, cudaMemcpyDeviceToHost));
-    k_ring_fill_test<<<(RING + 255) / 256, 256, 0, st_>>>(dfl_->ring);
+    dfl_->crp = dfl_->ringd;  // [dfl-batch] the single path's ring
+    k_ring_fill_test<<<(RING + 255) / 256, 256, 0, st_>>>(dfl_->ringd);
     const int hv[3] = {1000, RING - 1, RING - 1 - BLK};
     CUDA_CHECK(cudaMemcpy(dfl_->anch, &hv[0], 4, cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(dfl_->bpos, &hv[1], 4, cudaMemcpyHostToDevice));
@@ -1349,6 +1433,50 @@ __global__ void k_dfl_next_b(int* __restrict__ svt, const int* __restrict__ otok
     for (int i = 0; i < kd; i++) v[1 + i] = dr[i];
 }
 
+// [dfl-batch] a batched step (FLASH_DFLASH_BATCH=1): one plan entry per segment of the step, from the step's own device
+// metadata (segs / srow / lim of k_bmeta's tables, svp after k_accept_b). flp: the segment's anchor position (the block's
+// *pos, svp[slot * 2]), flk: the drafts its block may hand over -- min(rows - 1, the segment's accept limit, BLK - 1), so
+// the accept path reads exactly the drafts the step's row plan can verify and nothing past the block's 8 rows.
+__global__ void k_dfl_plan(int* __restrict__ flp, int* __restrict__ flk, const int* __restrict__ segs, const int* __restrict__ srow,
+                           const int* __restrict__ lim, const int* __restrict__ svp, int nseg) { QE_IDLE_PROBE_SITE;
+    const int i = threadIdx.x;
+    if (i >= nseg) return;
+    const int slot = segs[i], nr = srow[i + 1] - srow[i];
+    flp[i] = svp[slot * 2];
+    flk[i] = min(nr - 1, min(lim[i], dfq::BLK - 1));
+}
+// [dfl-batch] the segment's per-slot ring becomes the ring the step's launches use (rings): the block and the context pass
+// read one slot's K / V and tags. Rows of positions >= *from (the step's first verify row) are dropped first: the rows of
+// the drafts the previous step rejected, and this step's own rows before they are written. The invariant that keeps the
+// ring honest without a per-step bind/save is "no tag above the slot's anchor": rows at or past the anchor are invisible
+// (k_attn's p < apos) and the next step of the slot drops them here.
+__global__ void k_dfl_ring_bind(dfq::Ring* __restrict__ rings, const dfq::DflSlot* __restrict__ sl, const int* __restrict__ slotp,
+                                const int* __restrict__ from) { QE_IDLE_PROBE_SITE;
+    if (threadIdx.x == 0) *rings = sl[*slotp].ring;
+    __syncthreads();
+    const int f = *from;
+    for (int r = threadIdx.x; r < dfq::RING; r += blockDim.x)
+        if (rings->tag[r] >= f) rings->tag[r] = -1;
+}
+// [dfl-batch] the block's chain into the segment's speculative row: the hand-off k_next_b does for the MTP chain, at the
+// same place (svt[slot][0] = the segment's emitted token, svt[slot][1 + j] = draft j) for j < kd; rows past kd keep what
+// the step's MTP chain left there, as a kd < k step did before (the accept path reads at most rows - 1 drafts).
+__global__ void k_dfl_chain_b(int* __restrict__ svt, const int* __restrict__ otok, const int* __restrict__ bac,
+                              const int* __restrict__ dr, const int* __restrict__ kd, const int* __restrict__ segp) { QE_IDLE_PROBE_SITE;
+    const int j = threadIdx.x, slot = *segp;
+    int* v = svt + (size_t)slot * (MAXM + 1);
+    if (j == 0) v[0] = otok[*bac];
+    if (j < *kd) v[1 + j] = dr[j];
+}
+
+// [dfl-batch] a refused batched step (MTP) drops a slot's rows at and above the position the host mirror holds: the rows
+// of the drafts the last drafted step did not get accepted. Without it they would stay trusted (their positions are below
+// the next drafted step's base) and the block would read the KV of tokens that were never emitted.
+__global__ void k_dfl_slot_inval(dfq::DflSlot* __restrict__ sl, int slot, int from) { QE_IDLE_PROBE_SITE;
+    const int r = blockIdx.x * blockDim.x + threadIdx.x;
+    if (r < dfq::RING && sl[slot].ring.tag[r] >= from) sl[slot].ring.tag[r] = -1;
+}
+
 // [w64-dflpp] the batched step of a single conversation on a pipeline last stage: the tap rows of the verify rows are
 // already in the ring (dfl_tap, by position, during trunk_b), so gather them, build the drafter's KV for them and run
 // the block; its chain replaces the MTP drafts of the one segment (k_dfl_next_b). kv: verify rows - 1, kd: drafts.
@@ -1361,7 +1489,55 @@ __global__ void k_dfl_from_vtok(int* __restrict__ svt, const int* __restrict__ v
 }
 
 void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
-    if (!dfl_ || nseg != 1) return;
+    if (!dfl_) return;
+    if (dfl_->bn_step) {
+        // [dfl-batch] FLASH_DFLASH_BATCH=1: a batched step drafts every segment it holds, in row order, each on its own
+        // slot's ring (Dfl::sl -> Dfl::rings, k_dfl_ring_bind). Reused as they are: the block (dfl_block, the same 8-row
+        // pass of the single path), the context pass (gemv_w8_rows / k_rms / k_kv_ctx, whose pos is a device pointer and
+        // whose ring is now a device pointer too) and the tap hook (k_tap, rows by row number). Only the loop, the ring
+        // selection and the chain hand-off are new; the chain lands in svt[slot] exactly where k_next_b puts the MTP
+        // chain, so the accept path is untouched (k_dfl_chain_b, clamped per segment by k_dfl_plan to the rows the step
+        // can verify). A step the path cannot serve never reaches here: batch_launch refuses it (MTP for the whole step).
+        Dfl& d = *dfl_;
+        const int nr = d.bn_rows;  // rows of one segment (uniform: the gate refuses ragged steps)
+        CHECK(nr >= 2 && nr <= MAXP && d.bn_n == nseg && nseg >= 1 && nseg <= d.nslots && nseg * nr <= MAXM,
+              "flash batch: DFlash2 batched drafter cannot serve %d segments x %d rows (%d per-slot rings, %d rows per launch)",
+              nseg, nr, d.nslots, MAXM);
+        d.crp = d.rings;  // (the block and the context pass read the segment's ring; fixed per capture: rings, not a slot)
+        dfq::k_dfl_plan<<<1, MAXM, 0, st_>>>(d.flp, d.flk, segs, bseg_d_ + 2 * MAXM, bseg_d_ + MAXM, svp_, nseg);
+        for (int i = 0; i < nseg; i++) {
+            const int* bp = rpos_ + (size_t)i * nr;  // the segment's first verify row: its position is the block's base
+            dfq::k_dfl_ring_bind<<<1, 256, 0, st_>>>(d.rings, d.sl, segs + i, bp);
+            const bf16* src = d.tap + (size_t)i * nr * dfq::NT * dfq::DH;  // the segment's tap rows (k_tap, by row)
+            gemv_w8_rows(d.fc, src, dfq::NT * dfq::DH, d.y, dfq::DH, nr, st_);
+            dfq::k_rms<<<nr, dfq::RMS_T, 0, st_>>>(d.y, dfq::DH, d.hn, d.th);
+            for (int l = 0; l < dfq::NL; l++) {
+                gemv_w8_rows(d.L[l].kv, d.th, dfq::DH, d.kvp, dfq::KVW, nr, st_);
+                // (only the rows the step accepted stay trusted: k_dfl_ring_bind dropped the tags at and above bp, and
+                // the rows past the anchor that this pass writes are invisible to the block: p < apos in k_attn)
+                dfq::k_kv_ctx<<<dim3(nr, 2 * dfq::DNKV), 128, 0, st_>>>(d.kvp, d.L[l].kn, d.inv, bp, 0, d.rings, l, l == dfq::NL - 1);
+            }
+            dfl_block(otok_, bacc_ + i, d.flp + i, nullptr);
+            dfq::k_dfl_chain_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_ + i, d.tok + 1, d.flk + i, segs + i);
+        }
+        dfl_dbg("batch");
+        KCHK("dfl batch");
+        // [dfl-batch] FLASH_DFLASH_DEBUG=1: the plan only (host side, no device read: the step may be inside a captured
+        // graph, where a D2H copy of the single path's print is not allowed)
+        static const bool bdbg = env_int("FLASH_DFLASH_DEBUG", 0) != 0;
+        if (bdbg) {
+            static int calls = 0;
+            if (++calls <= 6 || calls % 50 == 0) {
+                std::string sl;
+                for (int i = 0; i < nseg && i < 8; i++) sl += " " + std::to_string(bslots_[i]);
+                fprintf(stderr, "[dflbatch] call %d: %d segments x %d rows (%d rows), slots%s, rings %d\n", calls, nseg, nr,
+                        nseg * nr, sl.c_str(), d.nslots);
+            }
+        }
+        return;
+    }
+    if (nseg != 1) return;
+    dfl_->crp = dfl_->ringd;  // (the single-conversation path's ring; fixed per capture)
     // [w64-dflpp] the step's positions are the batched rows' own (rpos_: row base from k_bmeta) and the block is
     // anchored at the emitted token (svp_[2*slot]: k_accept_b already advanced it past the accepted rows); posd_
     // belongs to the single-sequence path and is never written by a batched step
@@ -1388,6 +1564,7 @@ void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
 }
 
 void Worker::dfl_next(int kv, int kd) {
+    dfl_->crp = dfl_->ringd;  // [dfl-batch] the single path's ring (a batched step leaves Dfl::crp on Dfl::rings)
     dfq::k_tap_gather<<<kv + 1, 256, 0, st_>>>(dfl_->tring, mposd_, dfl_->tap);
     dfl_ctx(kv + 1, mposd_, 0);
     dfl_block(otok_, acc_, posd_, em_);

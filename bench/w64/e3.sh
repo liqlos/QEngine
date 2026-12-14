@@ -28,8 +28,8 @@ MODE=${MODE:-}; [ -n "$MODE" ] || MODE=arrivals
 TASKS=${TASKS:-}; [ -n "$TASKS" ] || TASKS=100
 ITEM=${ITEM:-}; [ -n "$ITEM" ] || ITEM=4
 GAP=${GAP:-}; [ -n "$GAP" ] || GAP=6.0
-TURNS=$TURNS; [ -n "$TURNS" ] || TURNS=3
-SEED=$SEED; [ -n "$SEED" ] || SEED=71
+TURNS=${TURNS:-}; [ -n "$TURNS" ] || TURNS=3
+SEED=${SEED:-}; [ -n "$SEED" ] || SEED=71
 OUT=$REPO/bench/w64/results
 mkdir -p $OUT
 # the stand (PP2 23/17, 4 slots, MTP k=2): exactly E1's base flags

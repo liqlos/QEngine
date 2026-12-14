@@ -799,18 +799,24 @@ void Worker::batch_body(int nseg, int k, int m) {
     }
     k_next_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_, bdr_, has_mtp_ ? k : 0, nseg, bseg_d_);
     // [w64-dflpp] one conversation on the last stage: the DFlash2 block replaces the MTP chain. The draft count stays
-    // the plan's k (the next step's row plan is the driver's: a longer chain needs a channel for the count). C > 1
-    // would need a ring per slot, so MTP then.
+    // the plan's k (the next step's row plan is the driver's: a longer chain needs a channel for the count).
+    // [dfl-batch] FLASH_DFLASH_BATCH=1: the batched path (bd_step, planned in batch_launch before the graph key, so the
+    // number of block launches is part of the graph's shape) drafts every segment of any C >= 1 step here, on the
+    // segment's own per-slot ring; the PP graph path below stays for FLASH_DFLASH_BATCH=0.
+    const bool bd_step = dfl_ && dfl_->bn_step;
     static const bool dfl_pp_on = env_int("FLASH_DFLASH_PP", 0) != 0;
     static const bool dfl_in_graph = env_int("FLASH_DFLASH_PP", 0) == 1;  // 2: the step runs after the graph
-    const bool dfl_step = dfl_pp_on && dfl_in_graph && dfl_ && nseg == 1 && k > 0 && m > 1;
-    if (dfl_ && !dfl_step) {
+    const bool dfl_step = !bd_step && dfl_pp_on && dfl_in_graph && dfl_ && nseg == 1 && k > 0 && m > 1;
+    if (dfl_ && !dfl_step && !bd_step) {
         static int g = 0;
         if (++g <= 8)
             fprintf(stderr, "[dflpp-gate] skip %d: nseg %d k %d m %d last %d\n", g, nseg, k, m, (int)p_.last());
     }
-    if (dfl_step) dfl_batch(m - 1, std::min(m - 1, 7), nseg, bseg_d_, bslots_[0]);  // [w64-dflpp] every planned row gets a draft
-    if (blk_ && k > 0 && !dfl_step) {  // lookup drafts replace the MTP drafts of segments whose history repeats
+    if (bd_step) dfl_batch(m - 1, std::min(m - 1, 7), nseg, bseg_d_, bslots_[0]);  // [dfl-batch] every planned row gets a draft
+    else if (dfl_step) dfl_batch(m - 1, std::min(m - 1, 7), nseg, bseg_d_, bslots_[0]);  // [w64-dflpp] every planned row gets a draft
+    // ([dfl-batch] the drafter owns the step's chain: the lookup pass would write the same rows a second time, as it does
+    // not run on a drafter-owned single-conversation step either; combining the two is stage 3 of docs/DFLASH2-BATCH-IMPL.md)
+    if (blk_ && k > 0 && !dfl_step && !bd_step) {  // lookup drafts replace the MTP drafts of segments whose history repeats
         const size_t hs = (size_t)max_ctx_ + 64;
         k_hist_add_b<<<1, 32, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, nseg, bem_);
         k_lk_scan_b<<<dim3((unsigned)((hs + 255) / 256), nseg), 256, 0, st_>>>(hdb_, hnb_, hs, bseg_d_, lkbb_);
@@ -930,9 +936,52 @@ void Worker::batch_launch(const int* slots, const int* bases, const int* lims, i
     bsamp_ = false;
     for (int i = 0; i < nseg; i++) bsamp_ |= sson_.at(slots[i]) != 0;
     if (bsamp_) CUDA_CHECK(cudaMemcpyAsync(spslot_ + cur_slot_, sp_, sizeof(SampleParams), cudaMemcpyDeviceToDevice, st_));
+    // [dfl-batch] FLASH_DFLASH_BATCH=1: the DFlash2 block drafter drafts every segment of this step, one 8-row block per
+    // segment on that slot's own ring (Dfl::sl), and hands the chain over where the MTP chain lands (svt[slot], k_next_b,
+    // by k_dfl_chain_b). The step is served as a whole or not at all: a mixed step would need the per-segment plan in the
+    // graph key and a per-segment tap layout in the device metadata, and stage 1 is one graph shape per (segments, drafts).
+    // What the path cannot serve falls back to MTP for the step (one log line names the limit):
+    //   - uniform rows: a ragged step starts its segments at rows the captured tap source was not built for;
+    //   - one ring per slot: nseg <= FLASH_DFLASH_BATCH_SLOTS (Dfl::nslots, allocated once at load), and every slot < it;
+    //   - a grammar-constrained step (its own draft rows are uploaded by the driver and masked per row).
+    // The row limits (k + 1 <= MAXP per segment, nseg * (k + 1) <= MAXM for the launch) are checked above.
+    static const bool bdenv = env_int("FLASH_DFLASH_BATCH", 0) != 0;
+    bool bd = false;
+    const char* bd_why = "";
+    if (bdenv && dfl_ && k > 0 && m > 1) {
+        if (!p_.last()) bd_why = "not the last pipeline stage";
+        else if (ragged) bd_why = "ragged rows (uniform k + 1 rows per segment only)";
+        else if (nseg > dfl_->nslots) bd_why = "more segments than per-slot rings";
+        else if (bmask_) bd_why = "grammar-constrained step";
+        else
+            for (int i = 0; i < nseg; i++)
+                if (slots[i] >= dfl_->nslots) { bd_why = "a slot without a ring"; break; }
+        bd = bd_why[0] == 0;
+    }
+    if (dfl_) {  // (batch_body runs these launches: the plan is host-side, the number of blocks is in the key)
+        dfl_->bn_step = bd;
+        dfl_->bn_n = bd ? nseg : 0;
+        dfl_->bn_rows = bd ? k + 1 : 0;
+    }
+    if (bdenv && dfl_ && !bd && p_.last() && k > 0 && m > 1) {
+        static int nb = 0;
+        if (++nb <= 8)
+            fprintf(stderr, "[dflbatch-gate] MTP step %d: %d segments x %d rows: %s (limits: %d per-slot rings, %d rows per segment, "
+                    "uniform rows)\n", nb, nseg, k + 1, bd_why[0] ? bd_why : "nothing to draft", dfl_->nslots, MAXP);
+        // [dfl-batch] this step drafts nothing, so the previous step's rejected rows (at and above each slot's anchor,
+        // which the host mirror svpos_ holds) must not stay trusted in the slot rings: the next drafted step of the slot
+        // would read the KV of tokens that were never emitted. Conservative by construction: a stale low mirror drops
+        // history as well (weaker drafts, never a wrong one: rows are only ever dropped).
+        for (int i = 0; i < nseg; i++) {
+            const int s = slots[i];
+            const int at = s < (int)svpos_.size() ? svpos_[s] : 0;
+            if (s < dfl_->nslots && at > 0)
+                dfq::k_dfl_slot_inval<<<(dfq::RING + 255) / 256, 256, 0, st_>>>(dfl_->sl, s, at);
+        }
+    }
     // (the rows' layout is read from device tables: one graph per total row count; m = nseg * (k + 1) is the old key)
     const long long key = ((long long)lpb_ << 43) | ((long long)bmask_ << 42) | ((long long)con_ << 40) | ((long long)(ragged ? m : 0) << 24) | ((long long)nseg << 16) |
-                          ((long long)k << 1) | (bsamp_ ? 1 : 0);
+                          ((long long)k << 1) | (bsamp_ ? 1 : 0) | ((long long)(bd ? 1 : 0) << 44);  // [dfl-batch] the drafter blocks
     if (!ev0_) { CUDA_CHECK(cudaEventCreate(&ev0_)); CUDA_CHECK(cudaEventCreate(&ev1_)); }
     CUDA_CHECK(cudaEventRecord(ev0_, st_));
     bgap_tg_ = bgap_now();
@@ -974,7 +1023,8 @@ void Worker::batch_launch(const int* slots, const int* bases, const int* lims, i
     // per-step protocol (slot bind, catch-up, the position marker) advances exactly as the single-sequence
     // path does; inside the graph the captured launch replays frozen host state
     const int dfl_ppv = env_int("FLASH_DFLASH_PP", 0);
-    if (dfl_ && p_.last() && nseg == 1 && k > 0 && m > 1 && dfl_ppv >= 2) {
+    // ([dfl-batch] not when the step's own batched drafter ran: batch_body drafted it inside the graph, on the slots' rings)
+    if (dfl_ && !dfl_->bn_step && p_.last() && nseg == 1 && k > 0 && m > 1 && dfl_ppv >= 2) {
         cur_slot_ = slots[0];
         if (dfl_ppv >= 3) {
             // [w64-dflpp] no host round trip: the base is the driver's own (bases[0]) and the block's position comes
@@ -993,7 +1043,7 @@ void Worker::batch_launch(const int* slots, const int* bases, const int* lims, i
         dfl_batch(m - 1, std::min(m - 1, 7), nseg, bseg_d_, slots[0]);
     }    // [w64-dflpp] the drafter's host-side position marker advances with the step, as the single sequence
     // path does (dfl_bind / dfl_catchup read it: a frozen value keeps stale ring rows trusted)
-    if (dfl_ && p_.last() && nseg == 1) dfl_->ctx_pos = bases[0] + m;
+    if (dfl_ && !dfl_->bn_step && p_.last() && nseg == 1) dfl_->ctx_pos = bases[0] + m;
     bwatch_last_ = bwatch_ && p_.last() && drh_;
     if (bwatch_last_) CUDA_CHECK(cudaMemcpyAsync(drh_, svt_, slots_.size() * (MAXM + 1) * 4, cudaMemcpyDeviceToHost, st_));
     bwatch_ = false;
