@@ -257,3 +257,8 @@ JSON goodput-кампании §3 лежат в **`/tmp/abrand/{off,w16,w31}-{1.
 
 Этот файл заменил `RESULTS.md`, `BENCH-STATS.md`, `BENCH-AGENTLOAD.md`, `SM86-PROFILE.md`, `PARITY.md`,
 `TOPOLOGY-PLAN.md` и `bench/w64/README.md` — см. [`SUPERSEDED.md`](SUPERSEDED.md).
+
+> **Обязательная оговорка про `FLASH_BLK_LMAX`.** Все числа широкого пути (3.2–3.4× при c=1, +3.4 % EVROWS, +1.2 % под
+> насыщением) сняты с **явным** `FLASH_BLK_LMAX=31`. В сборке `QE_Q35` дефолт этого флага — **8** (своё тюнинг-обоснование:
+> 4×64K edit даёт 660.6 tok/s при 8 против 614.4 при 16 и 507.8 при off). То есть продукт по умолчанию живёт не в той
+> конфигурации, где измерен заголовочный выигрыш — см. `docs/DEFAULTS-AUDIT.md`.
