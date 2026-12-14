@@ -1,4 +1,6 @@
-#!/bin/bash
+# NOTE (2026-12-14 09:37): the KF4 checkpoint weights were DELETED at the owner's request.
+# This script needs /app/models/bpx03/Qwen4-35B-A3B-KF4-DenseINT8-QEngine-mtp1207 and will fail without it.
+# The measurements it produced are recorded in docs/W64.md section 17 and bench/w64/results/kf*.json.#!/bin/bash
 # Two last open questions in one job: (a) does FLASH_DRF_WARM=0 revive the DFlash2 C=1 arm, (b) A-KF vs INT6 at the same arms.
 set -u
 REPO=/data/qe-wt/mig230

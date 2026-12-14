@@ -1,4 +1,6 @@
-#!/bin/bash
+# NOTE (2026-12-14 09:37): the KF4 checkpoint weights were DELETED at the owner's request.
+# This script needs /app/models/bpx03/Qwen4-35B-A3B-KF4-DenseINT8-QEngine-mtp1207 and will fail without it.
+# The measurements it produced are recorded in docs/W64.md section 17 and bench/w64/results/kf*.json.#!/bin/bash
 # A-KF vs INT6 confirmation: 3 reps each, randomized, PP 20/20, edit at c=1 and c=4.
 set -u
 REPO=/data/qe-wt/mig230

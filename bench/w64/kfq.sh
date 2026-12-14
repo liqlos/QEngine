@@ -1,4 +1,6 @@
-#!/bin/bash
+# NOTE (2026-12-14 09:37): the KF4 checkpoint weights were DELETED at the owner's request.
+# This script needs /app/models/bpx03/Qwen4-35B-A3B-KF4-DenseINT8-QEngine-mtp1207 and will fail without it.
+# The measurements it produced are recorded in docs/W64.md section 17 and bench/w64/results/kf*.json.#!/bin/bash
 # KF4 vs INT6 on the AGENT WORKLOAD: the check is solved tasks per hour through the deterministic checks,
 # because parity on six greedy replies says nothing about the quality of a different quantisation.
 set -u
