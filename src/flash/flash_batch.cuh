@@ -697,7 +697,9 @@ void Worker::trunk_b(int m, const int* toks, int nseg, const int* srow) {
         nfs(x_, (size_t)m * H, 1, 4);
         // [w64] the taps are only read when the batched drafter is the one drafting this step: with the drafter loaded but
         // FLASH_DFLASH_BATCH=0 the pass wrote 5 node inputs per step that nothing read (review PERF-DEFAULT worst item)
-        if (dfl_ && dfl_->bn_step) dfl_tap(li, m, 0, m);
+        // [w64] the tap pass feeds the block drafter; the C=1 PP path (FLASH_DFLASH_PP>=2, one segment) drafts from
+        // these rows too, so gating on bn_step alone starved it (AL 4.24 -> 1.04, 96 vs 420 per-stream; docs/DFLASH2-C1-BISECT.md).
+        if (dfl_ && (dfl_->bn_step || p_.nstage > 1)) dfl_tap(li, m, 0, m);  // [w64] the C=1 PP path drafts from the taps too
         if (L.full) qsa_b(L, li, m, rpos_, rbase_, rslot_, srow, nseg);
         else gdn_b(L, li, m, srow, nseg);
         nfs(part_, (size_t)m * H, 0, 5);
