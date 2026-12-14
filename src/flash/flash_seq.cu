@@ -335,7 +335,10 @@ void Worker::alloc_slots() {
     memset(bem_h_, 0, (size_t)MAXM * (MAXM + 2) * 4);
     CUDA_CHECK(cudaHostGetDevicePointer((void**)&bem_, bem_h_, 0));
     // FLASH_PP_LOOKUP=1: batched lookup drafts on pipeline stages too (per-segment rows)
-    blk_ = env_int("FLASH_BATCH_LOOKUP", 1) && (!p_.pp() || env_int("FLASH_PP_LOOKUP", 0));
+    // [w64] default on: measured +10.4 % tasks/hour and -5 % TTFT p50 on the agent workload (80 tasks, 6 slots, 12K
+    // prompts, 3 repeats per arm, arms lkg: 1931.2 -> 2132.6) and +3.4 % on the fixed-width tok/s arm (evclean).
+    // Without a corpus it finds nothing and costs only the buffers; FLASH_PP_LOOKUP=0 restores the old plan.
+    blk_ = env_int("FLASH_BATCH_LOOKUP", 1) && (!p_.pp() || env_int("FLASH_PP_LOOKUP", 1));
     blk_min_ = env_int("FLASH_BATCH_LK_MIN", blk_min_);
     // [q35-lookup] a match of >= FLASH_BLK_HI tokens gives the segment up to FLASH_BLK_LMAX lookup drafts (more rows than
     // the others) in its next batched step; 0: off (every segment k + 1 rows, as before)

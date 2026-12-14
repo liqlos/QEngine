@@ -1243,7 +1243,10 @@ void Worker::batch_finish(int* out, int* cnt) {
         if (dfl_ && (dfl_->bn_step || (fg_pp && bnseg_ == 1))) {
             const int rows = bsrow_h_[i + 1] - bsrow_h_[i];  // drafts the plan carries = what the accept path reads
             const int off = dfl_->bn_step ? dfl_->bn_kd[i] : rows - 1;
-            fg_warm_note({this, bslots_[i], 1, p_.rank, p_.ngpu, p_.stage, p_.nstage, bnseg_}, off, e[0]);
+            // [w64] a step with no drafts offered (lim == 0, e.g. a max_tokens=1 request) must not count as a failed
+            // window: docs/REVIEW-PR4.md B2 - fg_warm_reset is not wired on the MTP path, so 32 such steps aborted a
+            // healthy drafter under FLASH_DRF_WARM_STRICT=1.
+            if (off > 0) fg_warm_note({this, bslots_[i], 1, p_.rank, p_.ngpu, p_.stage, p_.nstage, bnseg_}, off, e[0]);
         }
         blk_got_[i] = blk_ && batch_rps() > 1 ? e[MAXM + 1] : 0;  // [q35-lookup] long lookup drafts found for the segment's next step ([q4int2-review M6]: k = 0 never wrote it)
         cnt[i] = e[0];
