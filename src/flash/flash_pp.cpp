@@ -1184,7 +1184,8 @@ void PpEngine::bg_task(int s, int gi) {
         // [w64] on by default since the confirmed measurement: +22.6 % aggregate at 4 slots (Welch t=105,
         // CI [159.7, 174.8] tok/s, parity 4/4, stdev 1.0) against the equal fair share; an n == 1 group is skipped anyway
         static const bool evrows = env_int("FLASH_PPB_EVROWS", 1) != 0;
-        if (evrows && g.cur.size() > 1) {
+        static const bool evlk = env_int("FLASH_PP_LOOKUP", 1) != 0;  // without lookup no segment can widen, so the alloc is pure cost
+        if (evrows && evlk && g.cur.size() > 1) {
             const int n = (int)g.cur.size();
             std::vector<int> mt(n), vl(n);
             for (int i = 0; i < n; i++) {
