@@ -9097,6 +9097,28 @@ void qe_park_drop(void* p, int h) {
     e->parked.erase(it);
 }
 
+// [sched-park] an idle conversation's slot back to the archive, off a new conversation's start path: the same two steps
+// acquire_slot takes for an idle victim (archive write, slot released), but at idle time and only when the copy is whole.
+// The conversation stays in the archive: its next turn is an ordinary start (best() restores the rows). It refuses rather
+// than evict anything for the copy (ROOM_NONE): a full archive leaves the conversation resident.
+int qe_park_idle(void* p, int slot, long long used) {
+    FE* e = (FE*)p;
+    if (!e->budget || slot < 0 || slot >= (int)e->sl.size()) return -1;
+    e->drain();
+    Slot& q = e->sl[slot];
+    if (q.active || q.paused || !q.conv || q.conv->parked > 0 || e->prefilling(slot)) return 0;
+    if (used >= 0 && (long long)q.conv->used != used) return 0;  // another conversation in it since qe_conv_list
+    if (!q.synced && !e->sync(slot, 1 << 30, true, FE::ROOM_NONE)) return -1;  // it evicts nothing for this copy
+    if (!(q.synced && q.conv->end && q.conv->toks.size() == q.hist.size())) return -1;  // a whole copy or it stays
+    e->evict_slot(slot, false, "parked idle (FLASH_SLOT_PARK)");
+    if (!e->W[0]->kv_stream()) {  // KV in VRAM: the freed region goes back to the bottom of the pool (as the reclaim)
+        e->compact(-1);
+        e->update_top();
+    }
+    e->rebind();
+    return 1;
+}
+
 // the reply may emit at most `tokens` more tokens: no step is launched ahead past it
 void qe_set_limit(void* p, int slot, int tokens) {
     FE* e = (FE*)p;

@@ -1321,6 +1321,26 @@ class Admission:
         # a request pauses others only after waiting this long (a short turn does not pay two full KV transfers of a
         # sequence that would end in seconds; review M1)
         self.pause_wait = getattr(a, "pause_wait", PAUSE_WAIT)
+        # FLASH_SLOT_PARK ([sched-park], docs/SCHED-QUEUE.md): a conversation idle for FLASH_PARK_MS gives its slot
+        # back to the archive (qe_park_idle) instead of waiting for a new conversation's start to evict it: the copy
+        # is made while the engine is idle, the newcomer starts on a free slot, and the next turn restores from the
+        # archive (measured < 0.05 s at 128K) or re-prefills when the archive lost the copy. 0 = off.
+        self.slot_park = env_int("FLASH_SLOT_PARK", 0) != 0
+        self.park_ms = max(0, env_int("FLASH_PARK_MS", 3000))
+        self.park_min = max(0, env_int("FLASH_PARK_MIN_TOKENS", 1024))  # a short one-shot turn is not worth a copy
+        self.park_tick = max(0.25, self.park_ms / 3000.0)  # at most one conversation per tick (a ~0.1 s engine stop)
+        self.n_parked = 0
+        if self.slot_park:
+            print(f"[sched] FLASH_SLOT_PARK: a conversation idle >= {self.park_ms} ms with >= {self.park_min} tokens gives "
+                  f"its slot back to the archive (new requests start on a free slot)", flush=True)
+        # FLASH_ADM_EDF ([sched-edf], docs/SCHED-QUEUE.md): waiting requests are ordered by deadline (arrival +
+        # FLASH_ADM_SLO_MS), not by the aged shortest-prefill order; a request waiting more than 2x its SLO goes
+        # first (starvation guard). The fit / pause / cut-in rules below are unchanged. 0 = off (the default path).
+        self.edf = env_int("FLASH_ADM_EDF", 0) != 0
+        self.slo_s = max(0.05, env_float("FLASH_ADM_SLO_MS", ADM_SLO_MS) / 1000.0)
+        if self.edf:
+            print(f"[sched] FLASH_ADM_EDF: admission by deadline = arrival + {1000 * self.slo_s:.0f} ms; a request waiting "
+                  f"> {2000 * self.slo_s:.0f} ms goes first", flush=True)
         self.k = a.mtp_k
         self.last_note = 0.0
         # several prompts in one prefill batch (Flash-Next): every admitted text prompt joins the next batches
@@ -1464,18 +1484,27 @@ class Admission:
                 j.est = len(j.ids) - e.probe_cached(j.ids)
                 j.t_est = now
 
+    def edf_key(self, j, now):
+        """FLASH_ADM_EDF: the deadline first (arrival + SLO), a request past 2x its SLO before every deadline (the
+        starvation guard: nothing keeps passing it). est only breaks a tie between two requests that arrived together."""
+        starved = 0 if now - j.t_enq > 2.0 * self.slo_s else 1
+        return (starved, j.t_enq + self.slo_s, j.est, j.t_enq)
+
     def pick_next(self, now, prefills):
         """The queued requests that may be prefilled next, best first (empty: keep waiting): the
         least left to compute, aged so that nothing starves (every second of waiting is worth
         `aging` tokens); every conversation alike (no main-thread rule, user decision 2026-11-12).
         While a long prompt is in progress only a request with at most preempt_max tokens left may
         cut in (this cut-in rule only with --long-share 0; with a share the shared-batch rule below
-        applies)."""
+        applies). FLASH_ADM_EDF: the same eligible list, ordered by deadline (edf_key) instead."""
         q = self.g.queue
         if not q:
             return []
         self.estimate(now)
-        order = sorted(range(len(q)), key=lambda i: q[i].est - (now - q[i].t_enq) * self.aging)
+        if self.edf:
+            order = sorted(range(len(q)), key=lambda i: self.edf_key(q[i], now))
+        else:
+            order = sorted(range(len(q)), key=lambda i: q[i].est - (now - q[i].t_enq) * self.aging)
         if not prefills:
             return order
         join = []
@@ -1681,8 +1710,9 @@ class Admission:
         blocked = None
         for i in self.pick_next(now, prefills):
             j = g.queue[i]
-            if blocked is not None and now - blocked.t_enq > self.backfill_wait:
-                continue  # starvation guard: nothing passes it any more
+            if blocked is not None and (now - blocked.t_enq > self.backfill_wait or
+                                        (self.edf and now - blocked.t_enq > 2.0 * self.slo_s)):
+                continue  # starvation guard: nothing passes it any more (EDF: past 2x SLO whatever the backfill)
             need = len(j.ids) + self.k + 2
             if e.can_admit(need):
                 if blocked is not None:
@@ -1710,6 +1740,39 @@ class Admission:
         if blocked is not None:
             self.note(f"[sched] no room for {len(blocked.ids) + self.k + 2} tokens next to the running sequences")
         return None
+
+    def park_idle(self, now):
+        """FLASH_SLOT_PARK: give one idle conversation's slot back to the archive (engine thread, no prefill in flight).
+        One per tick: the copy and the compaction stop the engine for about 0.1 s. Returns the number parked now."""
+        if not self.slot_park:
+            return 0
+        e = self.e
+        n = 0
+        try:
+            convs = e.conv_list() if hasattr(e, "conv_list") else []
+            for c in convs:
+                slot = int(c.get("slot", -1))
+                idle = c.get("idle_s")
+                if slot < 0 or c.get("generating") or idle is None or idle * 1000.0 < self.park_ms:
+                    continue
+                if int(c.get("tokens") or 0) < self.park_min:
+                    continue
+                ok = False
+                if hasattr(e, "park_idle"):
+                    ok = bool(e.park_idle(slot, int(c.get("used") if c.get("used") is not None else -1)))
+                if not ok and hasattr(e, "mark_finished"):  # an engine without qe_park_idle: retire it early (no copy)
+                    ok = bool(e.mark_finished(slot, e.slot_used(slot)))  # the slot's tick, as note_return uses it
+                if not ok:
+                    continue
+                n += 1
+                self.n_parked += 1
+                self.g.sched["slot_park"] = self.g.sched.get("slot_park", 0) + 1
+                self.note(f"[sched] FLASH_SLOT_PARK: conversation {c.get('id')} ({c.get('tokens')} tokens) parked after "
+                          f"{idle:.1f} s idle")
+                break  # one per tick
+        except Exception as ex:
+            print(f"[sched] FLASH_SLOT_PARK: {ex!r}", flush=True)
+        return n
 
 
 class Generator:
@@ -2924,6 +2987,7 @@ class Generator:
             finally:
                 self.cv.acquire()
         last_snap = 0.0
+        last_park = 0.0  # FLASH_SLOT_PARK: the last park pass (one conversation per --park tick)
         # prompts being prefilled chunk by chunk: at most two, the newest first; a short prompt
         # (little left to compute) may be started while a long one is in progress and runs to
         # completion between its chunks (see pick_next)
@@ -2994,6 +3058,9 @@ class Generator:
                     e.mem_guard()
                 except Exception:
                     pass
+            if adm.slot_park and not prefills and time.time() - last_park >= adm.park_tick:
+                last_park = time.time()
+                adm.park_idle(last_park)  # FLASH_SLOT_PARK: an idle conversation gives its slot back now, not on a start
             if not active or time.time() - last_snap > 0.5:  # monitoring: KV pool / archives
                 try:
                     self.metrics.engine_snapshot(e.pool_info())
@@ -3548,6 +3615,7 @@ PARK_RESERVE_MULTI = 4  # the same with shared prefill batches (Flash-Next, [qfn
 QA_TAU = 2.0  # s: the window of the decoders' floor share (queue-aware split, --prefill-share-min)
 MULTI_MAX = 8  # prompts in flight that share prefill batches (the engine's FLASH_MAX_PREFILLS default)
 PAUSE_WAIT = 3.0  # --pause-wait default (s): how long a request that does not fit waits before it pauses others
+ADM_SLO_MS = 5000  # FLASH_ADM_EDF: the per-turn SLO (deadline = arrival + it; past 2x it a request goes first)
 LONG_SHARE = 0.5  # --long-share default where passes are copy-bound (the knee for short appends)
 PASS_BOUND_CHUNK = 4096  # the prefill chunk while others decode on pass-bound servers (measured)
 PF_ITL_MS = 120  # FLASH_PF_TIMER: the inter-token budget of the oldest decoding sequence (a round runs when it is due)

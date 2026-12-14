@@ -61,6 +61,12 @@ int qe_park(void* e, int slot);
 int qe_unpark(void* e, int h, int k, int* extra);
 void qe_park_drop(void* e, int h);
 int qe_num_parked(void* e);
+// [sched-park] an idle conversation (its turn is over, it is not generating) gives its slot back to the archive now,
+// so a new conversation starts on a free slot instead of writing the victim on its own path: 1 parked, 0 the slot is
+// not idle / another conversation is in it, -1 refused (no whole archive copy: it stays resident). used: the
+// conversation's last-use tick from qe_conv_list (-1: do not check). Its next turn is a normal start (archive restore,
+// no unpark handle). Short one-shot turns are the server's choice (FLASH_PARK_MIN_TOKENS).
+int qe_park_idle(void* e, int slot, long long used);
 void qe_set_limit(void* e, int slot, int tokens);  // reply ends after `tokens` more tokens: verify only drafts that fit
 double qe_warmup(void* e, int modes);        // pre-build graphs (bit0 greedy, bit1 sampling); seconds
 void qe_reset(void* e);                      // forget all cached prefixes

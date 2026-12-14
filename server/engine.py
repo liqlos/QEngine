@@ -83,6 +83,7 @@ SIGS = {
     "qe_slot_info": (None, [c_void_p, c_int, P_i64]),
     "qe_archive_info": (None, [c_void_p, P_double]),
     "qe_conv_list": (c_int, [c_void_p, P_i64, c_int]),
+    "qe_park_idle": (c_int, [c_void_p, c_int, c_i64]),
     "qe_pool_counters": (None, [c_void_p, P_i64]),
     "qe_slot_counters": (c_int, [c_void_p, P_i64, c_int]),  # optional (Qwen4 / Flash-Next): dynamic slots
     "qe_watch_stops": (None, [c_void_p, c_int, c_int]),
@@ -734,6 +735,29 @@ class Engine(SteeringMixin):  # + steer_info / set_steering / capture (server/st
             return None
         self.lib.qe_set_return(self.h, int(slot), -1.0)
         return True
+
+    def conv_list(self):
+        """Conversations known to the engine, least recently used first (qe_conv_list): id, tokens, slot (-1: archive
+        only), idle seconds (None: never used), last-use tick, generating. A monitor read, no engine job."""
+        if "qe_conv_list" not in self.fns:
+            return []
+        m = 256
+        cb = (ctypes.c_longlong * (6 * m))()
+        out = []
+        for k in range(self.lib.qe_conv_list(self.h, cb, m)):
+            r = cb[6 * k:6 * k + 6]
+            out.append({"id": int(r[0]), "tokens": int(r[1]), "slot": int(r[2]),
+                        "idle_s": (r[3] / 1000.0) if r[3] >= 0 else None,
+                        "used": int(r[4]), "generating": bool(r[5])})
+        return out
+
+    def park_idle(self, slot, used=-1):
+        """[sched-park] Give an idle conversation's slot back to the archive now (qe_park_idle): 1 parked, 0 the slot
+        is not idle any more / another conversation is in it, -1 refused (no whole archive copy: it stays resident).
+        Its next turn is a normal start that restores the archive copy (or re-prefills if the copy was lost)."""
+        if "qe_park_idle" not in self.fns:
+            return 0
+        return int(self.lib.qe_park_idle(self.h, int(slot), int(used)))
 
     def slot_used(self, slot):
         if "qe_slot_info" not in self.fns:

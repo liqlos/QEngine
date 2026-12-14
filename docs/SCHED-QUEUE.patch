@@ -1,0 +1,346 @@
+diff -ruN a/bench/w64/paced8.sh b/bench/w64/paced8.sh
+--- a/bench/w64/paced8.sh	1970-01-01 01:00:00
++++ b/bench/w64/paced8.sh	2026-12-14 05:32:41
+@@ -0,0 +1,114 @@
++#!/bin/bash
++# SCHED-QUEUE gate (docs/SCHED-QUEUE.md section 4): 8 seats, --conv concurrent conversations, paced arrivals.
++# Arms: off / park (FLASH_SLOT_PARK) / edf (FLASH_ADM_EDF) / both, 3 repeats; each repeat has its own off run,
++# which is also its --ar-baseline. Every arm also runs the 4 greedy fixtures through ab.py for parity.py (4/4).
++#
++# queue p95 is start_lag p95 (task start minus its scheduled arrival, agentload tasks[].start_lag_s): the
++# queue_delay.p95_s of the JSON is measured from run start and at 60 tasks / 0.5 task/s is the arrival schedule
++# itself (docs/SCHED-QUEUE.md section 1.3), not queueing. The gate is printed by the table at the end.
++set -u
++REPO=/data/qe-wt/mig230
++IMG=${IMG:-qengine:w64-cur}
++R=${R:-3}
++SEATS=${SEATS:-8}          # engine seats (FLASH_MAX_SEQS)
++CONV=${CONV:-8}            # concurrent conversations; must be > SEATS for a server-side queue (section 4)
++RATE=${RATE:-0.5}          # task/s: the literal W64 8.3 load; the gate arm uses CONV=16 RATE=1.5
++TOOL=${TOOL:-5}            # tool pause between turns (s); > FLASH_PARK_MS so park can act
++TASKS=${TASKS:-60}
++OUT=${OUT:-/tmp/paced8}; rm -rf $OUT; mkdir -p $OUT $OUT/ab
++PORT=${PORT:-18130}
++B=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=$SEATS --env FLASH_BATCH_K1_N=0 --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)
++P=(--env FLASH_SLOT_PARK=1 --env FLASH_PARK_MS=3000 --env FLASH_PARK_MIN_TOKENS=1024)
++E=(--env FLASH_ADM_EDF=1 --env FLASH_ADM_SLO_MS=5000)
++
++# one arm: start the engine with the arm's env, run the 4 parity fixtures, then the paced load
++run_arm() {
++  local nm=$1; shift; local extra=("$@")
++  local cdir=/tmp/qe-corpus/$nm; rm -rf $cdir; mkdir -p $cdir
++  echo "=== $nm $(date +%H:%M:%S) env: ${extra[*]:-none}"
++  docker rm -f "qe-w64-$nm" >/dev/null 2>&1
++  python3 $REPO/bench/w64/ab.py --name "$nm" --image "$IMG" --corpus $cdir --port $PORT --temperature 0 \
++    --scenarios edit,edit2,fresh,tool --conc 1 --reqs 1 --max-tokens 8 --warm 1 --keep \
++    --out $OUT/ab --args '--max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0' "${B[@]}" "${extra[@]}" >/dev/null 2>&1
++  sleep 4
++  local base=()
++  if [ "${nm%%-*}" != off ]; then base=(--ar-baseline $OUT/off-${REP}.json); fi
++  python3 $REPO/bench/agentload.py --url http://127.0.0.1:$PORT --slots $CONV --tasks $TASKS --turns 3 \
++    --max-tokens 200 --token-len 6000 --tool-wait $TOOL --warm 2 --seeds $REP --arrivals drain \
++    --arrival-rate $RATE --out $OUT/$nm.json "${base[@]}" 2>&1 \
++    | grep -aE 'tasks/hour|TTFT p50|TTCS p95|queue p95|fairness: (service p95|vs baseline)' || true
++  docker rm -f "qe-w64-$nm" >/dev/null 2>&1
++  sleep 3
++}
++
++if python3 -c "import sys; sys.exit(0 if $RATE*3*2.5 < $SEATS else 1)"; then
++  echo "WARNING: offered load is below the seats (Little's law); this is a CONTROL run, not the gate (section 4)"
++fi
++for REP in $(seq 1 $R); do
++  nm=off-$REP; run_arm $nm
++  ORDER=$(python3 -c "import random; random.seed(9000+$REP); a=['park','edf','both']; random.shuffle(a); print(' '.join(a))")
++  for arm in $ORDER; do
++    case $arm in
++      park) run_arm park-$REP "${P[@]}" ;;
++      edf)  run_arm edf-$REP "${E[@]}" ;;
++      both) run_arm both-$REP "${P[@]}" "${E[@]}" ;;
++    esac
++  done
++done
++
++echo '=== PARITY (4 greedy fixtures, per repeat vs off)'
++for REP in $(seq 1 $R); do
++  for arm in park edf both; do
++    if python3 $REPO/bench/w64/parity.py $OUT/ab/off-$REP.json $OUT/ab/$arm-$REP.json >/tmp/parity-$arm-$REP.txt 2>&1; then
++      echo "parity $arm-$REP: PASS (4/4)"
++    else
++      echo "parity $arm-$REP: FAIL"; tail -3 /tmp/parity-$arm-$REP.txt
++    fi
++  done
++done
++
++echo '=== TABLE (mean of the repeats; queue = start_lag p95, arrival-relative)'
++python3 - "$OUT" "$CONV" "$RATE" <<'PYEOF'
++import glob, json, os, statistics as st, sys
++out, conv, rate = sys.argv[1], sys.argv[2], sys.argv[3]
++arms = {}
++for p in sorted(glob.glob(os.path.join(out, '*.json'))):
++    a = os.path.basename(p).rsplit('-', 1)[0]
++    if a not in ('off', 'park', 'edf', 'both'):
++        continue
++    d = json.load(open(p))
++    tasks = d.get('tasks') or []
++    lag = [t.get('start_lag_s') for t in tasks if t.get('start_lag_s') is not None]
++    lag.sort()
++    q95 = lag[min(len(lag) - 1, int(0.95 * len(lag)))] if lag else None
++    f = d.get('fairness') or {}
++    b = f.get('baseline') or {}
++    arms.setdefault(a, []).append((d['rates']['tasks_per_hour'], (d.get('ttft') or {}).get('p50_s'),
++                                   (d.get('ttft') or {}).get('p95_s'), (d.get('latency') or {}).get('ttcs_p50_s'),
++                                   (d.get('latency') or {}).get('ttcs_p95_s'), q95, (d.get('queue_delay') or {}).get('p95_s'),
++                                   (d.get('paced') or {}).get('mean_in_flight'), b.get('share_above')))
++print('%-5s n  tasks/h   TTFT p50/p95 ms   TTCS p50/p95 s   lag p95 s  (run-rel p95 s)  inflight  slow-vs-off' % 'arm')
++for a in ('off', 'park', 'edf', 'both'):
++    v = arms.get(a) or []
++    if not v:
++        continue
++    m = [st.mean(x[i] for x in v if x[i] is not None) if any(x[i] is not None for x in v) else None for i in range(9)]
++    print('%-5s %d  %7.1f   %5.0f/%5.0f       %4.2f/%4.2f      %6.1f    (%6.1f)          %s       %s' % (
++        a, len(v), m[0], 1000 * (m[1] or 0), 1000 * (m[2] or 0), m[3] or 0, m[4] or 0, m[5] or 0, m[6] or 0,
++        ('%.1f' % m[7]) if m[7] is not None else '-', ('%.0f%%' % (100 * m[8])) if m[8] is not None else '-'))
++off = arms.get('off') or []
++if off:
++    q0 = st.mean(x[5] for x in off if x[5] is not None)
++    t0 = st.mean(x[0] for x in off)
++    for a in ('park', 'edf', 'both'):
++        v = arms.get(a) or []
++        if not v:
++            continue
++        q1 = st.mean(x[5] for x in v if x[5] is not None)
++        t1 = st.mean(x[0] for x in v)
++        print('gate %-4s: lag p95 %.1f -> %.1f s (%+.0f%%), tasks/h %.1f -> %.1f (%+.1f%%)' % (
++            a, q0, q1, 100 * (q1 / q0 - 1) if q0 else 0, t0, t1, 100 * (t1 / t0 - 1)))
++    print('note: at CONV=%d RATE=%s the offered load may be below the seats: a control run shows ~0 by design' % (
++        int(conv), rate))
++PYEOF
++echo PACED8_DONE
+diff -ruN a/server/app.py b/server/app.py
+--- a/server/app.py	2026-12-14 05:31:15
++++ b/server/app.py	2026-12-14 05:34:59
+@@ -1321,6 +1321,26 @@
+         # a request pauses others only after waiting this long (a short turn does not pay two full KV transfers of a
+         # sequence that would end in seconds; review M1)
+         self.pause_wait = getattr(a, "pause_wait", PAUSE_WAIT)
++        # FLASH_SLOT_PARK ([sched-park], docs/SCHED-QUEUE.md): a conversation idle for FLASH_PARK_MS gives its slot
++        # back to the archive (qe_park_idle) instead of waiting for a new conversation's start to evict it: the copy
++        # is made while the engine is idle, the newcomer starts on a free slot, and the next turn restores from the
++        # archive (measured < 0.05 s at 128K) or re-prefills when the archive lost the copy. 0 = off.
++        self.slot_park = env_int("FLASH_SLOT_PARK", 0) != 0
++        self.park_ms = max(0, env_int("FLASH_PARK_MS", 3000))
++        self.park_min = max(0, env_int("FLASH_PARK_MIN_TOKENS", 1024))  # a short one-shot turn is not worth a copy
++        self.park_tick = max(0.25, self.park_ms / 3000.0)  # at most one conversation per tick (a ~0.1 s engine stop)
++        self.n_parked = 0
++        if self.slot_park:
++            print(f"[sched] FLASH_SLOT_PARK: a conversation idle >= {self.park_ms} ms with >= {self.park_min} tokens gives "
++                  f"its slot back to the archive (new requests start on a free slot)", flush=True)
++        # FLASH_ADM_EDF ([sched-edf], docs/SCHED-QUEUE.md): waiting requests are ordered by deadline (arrival +
++        # FLASH_ADM_SLO_MS), not by the aged shortest-prefill order; a request waiting more than 2x its SLO goes
++        # first (starvation guard). The fit / pause / cut-in rules below are unchanged. 0 = off (the default path).
++        self.edf = env_int("FLASH_ADM_EDF", 0) != 0
++        self.slo_s = max(0.05, env_float("FLASH_ADM_SLO_MS", ADM_SLO_MS) / 1000.0)
++        if self.edf:
++            print(f"[sched] FLASH_ADM_EDF: admission by deadline = arrival + {1000 * self.slo_s:.0f} ms; a request waiting "
++                  f"> {2000 * self.slo_s:.0f} ms goes first", flush=True)
+         self.k = a.mtp_k
+         self.last_note = 0.0
+         # several prompts in one prefill batch (Flash-Next): every admitted text prompt joins the next batches
+@@ -1464,18 +1484,27 @@
+                 j.est = len(j.ids) - e.probe_cached(j.ids)
+                 j.t_est = now
+ 
++    def edf_key(self, j, now):
++        """FLASH_ADM_EDF: the deadline first (arrival + SLO), a request past 2x its SLO before every deadline (the
++        starvation guard: nothing keeps passing it). est only breaks a tie between two requests that arrived together."""
++        starved = 0 if now - j.t_enq > 2.0 * self.slo_s else 1
++        return (starved, j.t_enq + self.slo_s, j.est, j.t_enq)
++
+     def pick_next(self, now, prefills):
+         """The queued requests that may be prefilled next, best first (empty: keep waiting): the
+         least left to compute, aged so that nothing starves (every second of waiting is worth
+         `aging` tokens); every conversation alike (no main-thread rule, user decision 2026-11-12).
+         While a long prompt is in progress only a request with at most preempt_max tokens left may
+         cut in (this cut-in rule only with --long-share 0; with a share the shared-batch rule below
+-        applies)."""
++        applies). FLASH_ADM_EDF: the same eligible list, ordered by deadline (edf_key) instead."""
+         q = self.g.queue
+         if not q:
+             return []
+         self.estimate(now)
+-        order = sorted(range(len(q)), key=lambda i: q[i].est - (now - q[i].t_enq) * self.aging)
++        if self.edf:
++            order = sorted(range(len(q)), key=lambda i: self.edf_key(q[i], now))
++        else:
++            order = sorted(range(len(q)), key=lambda i: q[i].est - (now - q[i].t_enq) * self.aging)
+         if not prefills:
+             return order
+         join = []
+@@ -1681,8 +1710,9 @@
+         blocked = None
+         for i in self.pick_next(now, prefills):
+             j = g.queue[i]
+-            if blocked is not None and now - blocked.t_enq > self.backfill_wait:
+-                continue  # starvation guard: nothing passes it any more
++            if blocked is not None and (now - blocked.t_enq > self.backfill_wait or
++                                        (self.edf and now - blocked.t_enq > 2.0 * self.slo_s)):
++                continue  # starvation guard: nothing passes it any more (EDF: past 2x SLO whatever the backfill)
+             need = len(j.ids) + self.k + 2
+             if e.can_admit(need):
+                 if blocked is not None:
+@@ -1711,7 +1741,40 @@
+             self.note(f"[sched] no room for {len(blocked.ids) + self.k + 2} tokens next to the running sequences")
+         return None
+ 
++    def park_idle(self, now):
++        """FLASH_SLOT_PARK: give one idle conversation's slot back to the archive (engine thread, no prefill in flight).
++        One per tick: the copy and the compaction stop the engine for about 0.1 s. Returns the number parked now."""
++        if not self.slot_park:
++            return 0
++        e = self.e
++        n = 0
++        try:
++            convs = e.conv_list() if hasattr(e, "conv_list") else []
++            for c in convs:
++                slot = int(c.get("slot", -1))
++                idle = c.get("idle_s")
++                if slot < 0 or c.get("generating") or idle is None or idle * 1000.0 < self.park_ms:
++                    continue
++                if int(c.get("tokens") or 0) < self.park_min:
++                    continue
++                ok = False
++                if hasattr(e, "park_idle"):
++                    ok = bool(e.park_idle(slot, int(c.get("used") if c.get("used") is not None else -1)))
++                if not ok and hasattr(e, "mark_finished"):  # an engine without qe_park_idle: retire it early (no copy)
++                    ok = bool(e.mark_finished(slot, e.slot_used(slot)))  # the slot's tick, as note_return uses it
++                if not ok:
++                    continue
++                n += 1
++                self.n_parked += 1
++                self.g.sched["slot_park"] = self.g.sched.get("slot_park", 0) + 1
++                self.note(f"[sched] FLASH_SLOT_PARK: conversation {c.get('id')} ({c.get('tokens')} tokens) parked after "
++                          f"{idle:.1f} s idle")
++                break  # one per tick
++        except Exception as ex:
++            print(f"[sched] FLASH_SLOT_PARK: {ex!r}", flush=True)
++        return n
+ 
++
+ class Generator:
+     def __init__(self, args):
+         self.args = args
+@@ -2924,6 +2987,7 @@
+             finally:
+                 self.cv.acquire()
+         last_snap = 0.0
++        last_park = 0.0  # FLASH_SLOT_PARK: the last park pass (one conversation per --park tick)
+         # prompts being prefilled chunk by chunk: at most two, the newest first; a short prompt
+         # (little left to compute) may be started while a long one is in progress and runs to
+         # completion between its chunks (see pick_next)
+@@ -2994,6 +3058,9 @@
+                     e.mem_guard()
+                 except Exception:
+                     pass
++            if adm.slot_park and not prefills and time.time() - last_park >= adm.park_tick:
++                last_park = time.time()
++                adm.park_idle(last_park)  # FLASH_SLOT_PARK: an idle conversation gives its slot back now, not on a start
+             if not active or time.time() - last_snap > 0.5:  # monitoring: KV pool / archives
+                 try:
+                     self.metrics.engine_snapshot(e.pool_info())
+@@ -3548,6 +3615,7 @@
+ QA_TAU = 2.0  # s: the window of the decoders' floor share (queue-aware split, --prefill-share-min)
+ MULTI_MAX = 8  # prompts in flight that share prefill batches (the engine's FLASH_MAX_PREFILLS default)
+ PAUSE_WAIT = 3.0  # --pause-wait default (s): how long a request that does not fit waits before it pauses others
++ADM_SLO_MS = 5000  # FLASH_ADM_EDF: the per-turn SLO (deadline = arrival + it; past 2x it a request goes first)
+ LONG_SHARE = 0.5  # --long-share default where passes are copy-bound (the knee for short appends)
+ PASS_BOUND_CHUNK = 4096  # the prefill chunk while others decode on pass-bound servers (measured)
+ PF_ITL_MS = 120  # FLASH_PF_TIMER: the inter-token budget of the oldest decoding sequence (a round runs when it is due)
+diff -ruN a/server/engine.py b/server/engine.py
+--- a/server/engine.py	2026-12-14 05:31:16
++++ b/server/engine.py	2026-12-14 05:32:10
+@@ -83,6 +83,7 @@
+     "qe_slot_info": (None, [c_void_p, c_int, P_i64]),
+     "qe_archive_info": (None, [c_void_p, P_double]),
+     "qe_conv_list": (c_int, [c_void_p, P_i64, c_int]),
++    "qe_park_idle": (c_int, [c_void_p, c_int, c_i64]),
+     "qe_pool_counters": (None, [c_void_p, P_i64]),
+     "qe_slot_counters": (c_int, [c_void_p, P_i64, c_int]),  # optional (Qwen4 / Flash-Next): dynamic slots
+     "qe_watch_stops": (None, [c_void_p, c_int, c_int]),
+@@ -734,6 +735,29 @@
+             return None
+         self.lib.qe_set_return(self.h, int(slot), -1.0)
+         return True
++
++    def conv_list(self):
++        """Conversations known to the engine, least recently used first (qe_conv_list): id, tokens, slot (-1: archive
++        only), idle seconds (None: never used), last-use tick, generating. A monitor read, no engine job."""
++        if "qe_conv_list" not in self.fns:
++            return []
++        m = 256
++        cb = (ctypes.c_longlong * (6 * m))()
++        out = []
++        for k in range(self.lib.qe_conv_list(self.h, cb, m)):
++            r = cb[6 * k:6 * k + 6]
++            out.append({"id": int(r[0]), "tokens": int(r[1]), "slot": int(r[2]),
++                        "idle_s": (r[3] / 1000.0) if r[3] >= 0 else None,
++                        "used": int(r[4]), "generating": bool(r[5])})
++        return out
++
++    def park_idle(self, slot, used=-1):
++        """[sched-park] Give an idle conversation's slot back to the archive now (qe_park_idle): 1 parked, 0 the slot
++        is not idle any more / another conversation is in it, -1 refused (no whole archive copy: it stays resident).
++        Its next turn is a normal start that restores the archive copy (or re-prefills if the copy was lost)."""
++        if "qe_park_idle" not in self.fns:
++            return 0
++        return int(self.lib.qe_park_idle(self.h, int(slot), int(used)))
+ 
+     def slot_used(self, slot):
+         if "qe_slot_info" not in self.fns:
+diff -ruN a/server/qe_capi.h b/server/qe_capi.h
+--- a/server/qe_capi.h	2026-12-14 05:31:16
++++ b/server/qe_capi.h	2026-12-14 05:32:14
+@@ -61,6 +61,12 @@
+ int qe_unpark(void* e, int h, int k, int* extra);
+ void qe_park_drop(void* e, int h);
+ int qe_num_parked(void* e);
++// [sched-park] an idle conversation (its turn is over, it is not generating) gives its slot back to the archive now,
++// so a new conversation starts on a free slot instead of writing the victim on its own path: 1 parked, 0 the slot is
++// not idle / another conversation is in it, -1 refused (no whole archive copy: it stays resident). used: the
++// conversation's last-use tick from qe_conv_list (-1: do not check). Its next turn is a normal start (archive restore,
++// no unpark handle). Short one-shot turns are the server's choice (FLASH_PARK_MIN_TOKENS).
++int qe_park_idle(void* e, int slot, long long used);
+ void qe_set_limit(void* e, int slot, int tokens);  // reply ends after `tokens` more tokens: verify only drafts that fit
+ double qe_warmup(void* e, int modes);        // pre-build graphs (bit0 greedy, bit1 sampling); seconds
+ void qe_reset(void* e);                      // forget all cached prefixes
+diff -ruN a/src/flash/flash_capi.cpp b/src/flash/flash_capi.cpp
+--- a/src/flash/flash_capi.cpp	2026-12-14 05:31:17
++++ b/src/flash/flash_capi.cpp	2026-12-14 05:32:14
+@@ -9097,6 +9097,28 @@
+     e->parked.erase(it);
+ }
+ 
++// [sched-park] an idle conversation's slot back to the archive, off a new conversation's start path: the same two steps
++// acquire_slot takes for an idle victim (archive write, slot released), but at idle time and only when the copy is whole.
++// The conversation stays in the archive: its next turn is an ordinary start (best() restores the rows). It refuses rather
++// than evict anything for the copy (ROOM_NONE): a full archive leaves the conversation resident.
++int qe_park_idle(void* p, int slot, long long used) {
++    FE* e = (FE*)p;
++    if (!e->budget || slot < 0 || slot >= (int)e->sl.size()) return -1;
++    e->drain();
++    Slot& q = e->sl[slot];
++    if (q.active || q.paused || !q.conv || q.conv->parked > 0 || e->prefilling(slot)) return 0;
++    if (used >= 0 && (long long)q.conv->used != used) return 0;  // another conversation in it since qe_conv_list
++    if (!q.synced && !e->sync(slot, 1 << 30, true, FE::ROOM_NONE)) return -1;  // it evicts nothing for this copy
++    if (!(q.synced && q.conv->end && q.conv->toks.size() == q.hist.size())) return -1;  // a whole copy or it stays
++    e->evict_slot(slot, false, "parked idle (FLASH_SLOT_PARK)");
++    if (!e->W[0]->kv_stream()) {  // KV in VRAM: the freed region goes back to the bottom of the pool (as the reclaim)
++        e->compact(-1);
++        e->update_top();
++    }
++    e->rebind();
++    return 1;
++}
++
+ // the reply may emit at most `tokens` more tokens: no step is launched ahead past it
+ void qe_set_limit(void* p, int slot, int tokens) {
+     FE* e = (FE*)p;
