@@ -1,32 +1,27 @@
 diff -ruN a/src/flash/flash_batch.cuh b/src/flash/flash_batch.cuh
---- a/src/flash/flash_batch.cuh	2026-12-14 03:21:16
-+++ b/src/flash/flash_batch.cuh	2026-12-14 03:21:16
-@@ -1233,6 +1233,13 @@
+--- a/src/flash/flash_batch.cuh	2026-12-14 03:27:23
++++ b/src/flash/flash_batch.cuh	2026-12-14 03:27:23
+@@ -1231,8 +1231,16 @@
+         }
+     }
      if (!p_.last()) return;  // pipeline stage before the last: no tokens here (the state comes from spec_state_set)
++    // [drf-warm] docs/GUARDS.md: sample only the steps whose chain the DFlash2 block wrote (PP=1/2/3: FLASH_DFLASH_PP
++    // and one segment; C>1: bn_step). MTP / lookup chains keep their own accounting - they are not this drafter.
++    static const bool fg_pp = env_int("FLASH_DFLASH_PP", 0) != 0;
      for (int i = 0; i < bnseg_; i++) {
          const int* e = bem_h_ + i * (MAXM + 2);
-+        // [drf-warm] docs/GUARDS.md: the batched step's drafter acceptance, per segment (PP=1/2/3 and C>1
-+        // alike); e[0] = emitted tokens (1 + accepted), off = the drafts the step's chain wrote / its plan carries.
-+        if (dfl_) {
-+            const int rows = bsrow_h_[i + 1] - bsrow_h_[i];
++        if (dfl_ && (dfl_->bn_step || (fg_pp && bnseg_ == 1))) {
++            const int rows = bsrow_h_[i + 1] - bsrow_h_[i];  // drafts the plan carries = what the accept path reads
 +            const int off = dfl_->bn_step ? dfl_->bn_kd[i] : rows - 1;
-+            fg_warm_note({this, bslots_[i], dfl_->bn_step ? 1 : 2, p_.rank, p_.ngpu, p_.stage, p_.nstage, bnseg_}, off, e[0]);
++            fg_warm_note({this, bslots_[i], 1, p_.rank, p_.ngpu, p_.stage, p_.nstage, bnseg_}, off, e[0]);
 +        }
          blk_got_[i] = blk_ && batch_rps() > 1 ? e[MAXM + 1] : 0;  // [q35-lookup] long lookup drafts found for the segment's next step ([q4int2-review M6]: k = 0 never wrote it)
          cnt[i] = e[0];
          for (int j = 0; j < e[0]; j++) out[i * 64 + j] = e[1 + j];
 diff -ruN a/src/flash/flash_dfl.cuh b/src/flash/flash_dfl.cuh
---- a/src/flash/flash_dfl.cuh	2026-12-14 03:21:16
-+++ b/src/flash/flash_dfl.cuh	2026-12-14 03:21:16
-@@ -9,6 +9,7 @@
- // size runs the 8-row pass and the step verifies b - 1 drafts. Layer weights INT4 RTN g128 (FLASH_DFLASH_W4=0: INT8), draft head INT8, replicated on every
- // card; the drafts of rank 0 go to every rank. The drafter only proposes: the target's verify step decides (lossless).
- #pragma once
-+#include "flash_guards.h"  // [drf-warm] docs/GUARDS.md: the drafter warmup / width guards (FLASH_DRF_WARM)
- 
- namespace dfq {
- constexpr int DH = 2048, DNQ = 16, DNKV = 2, DHD = 128, NL = 5, NT = 5, BLK = 8, ND = BLK - 1, WIN = 2048, DTOPK = 16,
-@@ -1352,7 +1353,10 @@
+--- a/src/flash/flash_dfl.cuh	2026-12-14 03:27:23
++++ b/src/flash/flash_dfl.cuh	2026-12-14 03:27:23
+@@ -1352,7 +1352,10 @@
      dfl_bind(cur_slot_, n >= dfq::WIN ? 0 : pos);
      if (dfl_->tr_slot == cur_slot_) dfl_->tr_slot = -1;  // (its tap-ring rows below pos + n: of the old history)
      dfl_->ctx_pos = pos + n;
@@ -38,7 +33,7 @@ diff -ruN a/src/flash/flash_dfl.cuh b/src/flash/flash_dfl.cuh
      const int rows = std::min(n, dfl_->tapcap);
      const int p0 = pos + n - rows;
      CUDA_CHECK(cudaMemcpyAsync(dfl_->cpos, &p0, 4, cudaMemcpyHostToDevice, st_));
-@@ -1569,6 +1573,9 @@
+@@ -1569,6 +1572,9 @@
          return;
      }
      if (nseg != 1) return;
@@ -48,18 +43,7 @@ diff -ruN a/src/flash/flash_dfl.cuh b/src/flash/flash_dfl.cuh
      dfl_->crp = dfl_->ringd;  // (the single-conversation path's ring; fixed per capture)
      // [w64-dflpp] the step's positions are the batched rows' own (rpos_: row base from k_bmeta) and the block is
      // anchored at the emitted token (svp_[2*slot]: k_accept_b already advanced it past the accepted rows); posd_
-@@ -1751,6 +1758,10 @@
-     if (lm.first == 1 && dfl_slot_ == cur_slot_) dfl_->ctx_pos = spos_;
-     if (lm.first != lm.second) return;
-     const int md = lm.first;
-+    // [drf-warm] FLASH_DRF_WARM: the step's drafts (dfl_lkv_) and tokens (1 + accepted) into the slot's window.
-+    // (dfl_steps_ / dfl_toks_ above are lifetime totals - flash_main's status line - and cannot see a
-+    // failure that starts after the first replies.)
-+    fg_warm_note({this, cur_slot_, md, p_.rank, p_.ngpu, p_.stage, p_.nstage, 1}, dfl_lkv_, n);
-     if (dfl_->ad.on) { dfl_account_rate(s, md, n); return; }
-     // (no GPU-time EMA: per-rank times made TP ranks pick different drafters, 48dad985e; f1_f8_review N4 removed the
-     // EMA that stayed behind unread)
-@@ -2000,7 +2011,10 @@
+@@ -2002,7 +2008,10 @@
  void Worker::dfl_ext_end(int t0, int t1, bool d3) {
      if (!dfl_ || t1 <= t0) return;
      Dfl& d = *dfl_;
@@ -71,7 +55,7 @@ diff -ruN a/src/flash/flash_dfl.cuh b/src/flash/flash_dfl.cuh
      const int lo = t1 - d.tapcap, p0 = std::max(t0, lo), rows = t1 - p0;
      const bool cap = d3 && d.d3cap && d.d3tap;
      dfl_bind(cur_slot_, cap && rows >= dfq::WIN ? 0 : t0);  // (the capture covers the window: the old rows need not come back; [q35-dfl-rev2 L2] WIN, rows <= tapcap)
-@@ -2146,7 +2160,10 @@
+@@ -2148,7 +2157,10 @@
          CUDA_CHECK(cudaMemcpyAsync(d.cpos, &p0, 4, cudaMemcpyHostToDevice, st_));
          dfl_ctx_src(q, d.cpos, d.tap + (size_t)t * dfq::NT * dfq::DH);
          d.ctx_pos = sg[j].pos + sg[j].n;
@@ -83,7 +67,7 @@ diff -ruN a/src/flash/flash_dfl.cuh b/src/flash/flash_dfl.cuh
          CUDA_CHECK(cudaStreamSynchronize(st_));  // (p0 is on the stack)
      }
      (void)s0;
-@@ -2169,6 +2186,7 @@
+@@ -2171,6 +2183,7 @@
      for (cudaEvent_t& x : dfl_ev_)
          if (x && x != ev0_ && x != ev1_ && x != ev1p_) { CUDA_CHECK(cudaEventDestroy(x)); x = nullptr; }
      delete dfl_;

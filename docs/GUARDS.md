@@ -1,20 +1,22 @@
 # GUARDS: warmup / width guards for silent drafters
 
 `src/flash/flash_guards.h` (new, standalone, checked) + `docs/GUARDS.patch` (the complete, apply-tested diff).
-Status: **header landed; the wiring is one patch away** — `flash_dfl.cuh` / `flash_batch.cuh` are owned by
-`dflash2-batched` (his final state: `flash_dfl.cuh` md5 `4debc754efd20fb6f60bbf6c0cbc10c4`, `flash_batch.cuh` md5
-`9ff63fd6d851c9a425e15346fec0f49e`), he confirmed the five sites map 1:1 and does not apply them himself (one writer
-per the lead), so `docs/GUARDS.patch` is applied **exactly once** by the lead:
+Status: the lead applied two pieces by hand — `#include "flash_guards.h"` at **global scope** in `flash.cu:83`
+(before `namespace flash {`, so `flash_dfl.cuh` needs no include) and the `fg_warm_note` call in `Worker::dfl_account`
+(line ~1755, after `const int md = lm.first;`) — and the tree compiles green. `docs/GUARDS.patch` holds only the
+**remaining four pieces** (the three window resets, `fg_warm_forget`, `fg_width_check`, the `batch_finish` sample),
+rebased on the current tree:
 
 ```sh
-cd /data/qe-wt/mig230 && patch -p1 --dry-run < docs/GUARDS.patch   # 7 hunks in flash_dfl.cuh, 1 in flash_batch.cuh
+cd /data/qe-wt/mig230 && patch -p1 --dry-run < docs/GUARDS.patch   # 5 hunks in flash_dfl.cuh, 1 in flash_batch.cuh
 cd /data/qe-wt/mig230 && patch -p1 < docs/GUARDS.patch             # then recompile; no other file changes
 ```
 
-Expected after applying: `flash_dfl.cuh` md5 `af015c8238488c7eba6f7f78220c0167`,
-`flash_batch.cuh` md5 `af67bc90ed6277b0c5d2f87cd910923b` (the patch was generated from those exact results, validated
-with `patch --dry-run` on a fresh copy of the owner's final files, and the patched tree compiles — see §6).
-The code blocks below are the same change, human-readable; line numbers are from the owner's final state and drift.
+Targets exactly `flash_dfl.cuh` md5 `8c9d9a622dc3059fd90bf990f27dfe92` + `flash_batch.cuh` md5
+`9ff63fd6d851c9a425e15346fec0f49e`; result `flash_dfl.cuh` md5 `3041f086a94f105ff761f590ff9aaf1f` +
+`flash_batch.cuh` md5 `cd870fe3622b1a9f42b52e37e74d13ff` (validated with `patch --dry-run` on a fresh copy of the
+worktree, and the patched tree compiles — §6).
+The code blocks below are the same change, human-readable; line numbers drift.
 
 Коротко по-русски: два стража из `docs/PLAN-STATUS.md` §7.1 (строки про vLLM #71719 и SGLang #34189).
 `fg_warm_note` — окно на слот: после `FLASH_DRF_WARM` шагов (по умолчанию 32, `0` = выкл), если черновики
@@ -66,20 +68,23 @@ namespace and prefixes every name with `fg_`: included from `flash_dfl.cuh` its 
 include the header at global scope in `flash.cu` before `namespace flash {` (line 83; then it is fully
 self-contained), or keep those includes above it.
 
-## 2. Wiring, step 1: the include (one line)
+## 2. Wiring, step 1: the include (APPLIED, global scope)
 
-`src/flash/flash_dfl.cuh`, right after `#pragma once` (`flash_dfl.cuh:11`):
+`flash.cu`, at **global scope**, just before `namespace flash {` (`flash.cu:83`) — the variant that needs no
+include-order care (§1):
 
 ```c
-#pragma once
-+#include "flash_guards.h"  // [drf-warm] docs/GUARDS.md: the drafter warmup / width guards (FLASH_DRF_WARM)
- 
-namespace dfq {
+#include "flash_guards.h"  // [drf-warm] docs/GUARDS.md: drafter warmup / width guards (FLASH_DRF_WARM)
+
+namespace flash {
 ```
 
-(Equivalent and free of the include-order requirement of §1: the same line in `flash.cu` just before
-`namespace flash {` at line 83. `flash_batch.cuh` is included at global scope already (`flash.cu:13297`) and needs
-nothing.)
+At global scope the header's inline functions are `::fg_warm_note` etc., and both call sites still see them: the
+single-path site is inside `namespace flash` (an enclosing namespace), and `flash_batch.cuh` is a set of out-of-line
+`flash::Worker` member definitions at global scope (a member body looks in its class's namespace *and* the global one).
+The alternative — the include after `#pragma once` in `flash_dfl.cuh` — also works, but then every `<...>` header the
+guard header uses (`<map>`, `<mutex>`, `<algorithm>`, `<functional>`, `<cstdio>`) and `env.h` must be included at
+global scope *before* it (`flash.h` / `flash.cu:3` do that today).
 
 ## 3. Wiring, step 2: the call sites
 
@@ -97,6 +102,9 @@ drafter (the drafts' producer is the mode that verified them):
 +   fg_warm_note({this, cur_slot_, md, p_.rank, p_.ngpu, p_.stage, p_.nstage, 1}, dfl_lkv_, n);
     if (dfl_->ad.on) { dfl_account_rate(s, md, n); return; }
 ```
+
+**APPLIED** by the lead. It must come *after* `const int md = lm.first;` — a first attempt that put the call before
+that declaration failed with `error: identifier "md" is undefined`.
 
 `dfl_lkv_` is the number of drafts this step verified (set by `spec_launch`), `n` the step's emitted tokens. `c` is 1:
 that path serves one sequence at a time. The call sits after the `lm.first != lm.second` return on purpose — a step
@@ -126,9 +134,11 @@ still runs on the host after each launch, and `bem_h_[0]` holds the step's emitt
         blk_got_[i] = blk_ && batch_rps() > 1 ? e[MAXM + 1] : 0;
 ```
 
-`dfl_` is the last stage's drafter (the loop is under `if (!p_.last()) return;`); `bn_step` is the C>1 arm, so the
-drafter label is `1` there and `2` ("mtp/dflash2": with `FLASH_DFLASH_PP` the chain is the DFlash2 block, otherwise the
-MTP chain) for the other batched steps. `bnseg_` is the step's concurrency (`c`), `bslots_[i]` its slots.
+`dfl_` is the last stage's drafter (the loop is under `if (!p_.last()) return;`). The gate samples **only** steps whose
+chain the DFlash2 block wrote: the C>1 arm (`bn_step`) or the PP arm (`FLASH_DFLASH_PP != 0` with one segment) — with
+lookup on (`FLASH_BATCH_LOOKUP`, which is independent of the drafter) or with an MTP chain the drafts are somebody
+else's and must not count against this drafter; the single path still covers MTP steps itself (`dfl_account`, md = 0).
+The label is therefore `1` (dflash2). `bnseg_` is the step's concurrency (`c`), `bslots_[i]` its slots.
 
 The name resolves even though `flash_batch.cuh` is included at global scope (`flash.cu:13297`) and the header (via
 `flash_dfl.cuh`) inside `namespace flash`: a name in the body of an out-of-line member function is looked up in the
@@ -260,10 +270,12 @@ g++ -std=c++17 -fsyntax-only -Wall -Wextra -Isrc -Isrc/flash /tmp/fg_tu_g.cpp /t
 ```sh
 # on homelab, scratch copy only (nothing in the worktree):
 rm -rf /tmp/mig230-guardcheck && mkdir -p /tmp/mig230-guardcheck && cp -a /data/qe-wt/mig230/src /tmp/mig230-guardcheck/src
-cd /tmp/mig230-guardcheck && patch -p1 < docs/GUARDS.patch   # from a copy of docs/GUARDS.patch
-nvcc -std=c++17 -arch=sm_86 -Isrc -Isrc/flash -DQE_Q35=1 --expt-relaxed-constexpr -c src/flash/flash.cu -o /tmp/flash_guardcheck.o
-# -> 0 errors (--expt-relaxed-constexpr is the project's flag, CMakeLists:46: the TU needs it for pre-existing
-#    ngram_row_bytes constexpr calls in flash_kernels.cuh, not for this patch)
+cd /tmp/mig230-guardcheck && patch -p1 < /tmp/guards.patch   # the copy of docs/GUARDS.patch
+# -> patching file 'src/flash/flash_batch.cuh'; patching file 'src/flash/flash_dfl.cuh'
+#    md5 after: flash_dfl.cuh 3041f086a94f105ff761f590ff9aaf1f, flash_batch.cuh cd870fe3622b1a9f42b52e37e74d13ff
+nvcc -std=c++17 -arch=sm_86 -Isrc -Isrc/flash -DQE_Q35=1 --expt-relaxed-constexpr -c src/flash/flash.cu -o /tmp/flash_guardcheck4.o
+# -> NVCC_EXIT=0, errors: 0, 13,523,736-byte object (--expt-relaxed-constexpr is the project's flag, CMakeLists:46:
+#    the TU needs it for pre-existing ngram_row_bytes constexpr calls in flash_kernels.cuh, not for this patch)
 ```
 
 `/tmp/fg_tu_g.cpp`:

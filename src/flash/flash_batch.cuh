@@ -1231,8 +1231,16 @@ void Worker::batch_finish(int* out, int* cnt) {
         }
     }
     if (!p_.last()) return;  // pipeline stage before the last: no tokens here (the state comes from spec_state_set)
+    // [drf-warm] docs/GUARDS.md: sample only the steps whose chain the DFlash2 block wrote (PP=1/2/3: FLASH_DFLASH_PP
+    // and one segment; C>1: bn_step). MTP / lookup chains keep their own accounting - they are not this drafter.
+    static const bool fg_pp = env_int("FLASH_DFLASH_PP", 0) != 0;
     for (int i = 0; i < bnseg_; i++) {
         const int* e = bem_h_ + i * (MAXM + 2);
+        if (dfl_ && (dfl_->bn_step || (fg_pp && bnseg_ == 1))) {
+            const int rows = bsrow_h_[i + 1] - bsrow_h_[i];  // drafts the plan carries = what the accept path reads
+            const int off = dfl_->bn_step ? dfl_->bn_kd[i] : rows - 1;
+            fg_warm_note({this, bslots_[i], 1, p_.rank, p_.ngpu, p_.stage, p_.nstage, bnseg_}, off, e[0]);
+        }
         blk_got_[i] = blk_ && batch_rps() > 1 ? e[MAXM + 1] : 0;  // [q35-lookup] long lookup drafts found for the segment's next step ([q4int2-review M6]: k = 0 never wrote it)
         cnt[i] = e[0];
         for (int j = 0; j < e[0]; j++) out[i * 64 + j] = e[1 + j];

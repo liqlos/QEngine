@@ -1352,7 +1352,10 @@ void Worker::dfl_prefill_end(int pos, int n) {
     dfl_bind(cur_slot_, n >= dfq::WIN ? 0 : pos);
     if (dfl_->tr_slot == cur_slot_) dfl_->tr_slot = -1;  // (its tap-ring rows below pos + n: of the old history)
     dfl_->ctx_pos = pos + n;
-    if (pos == 0) dfl_sel_.erase(cur_slot_);  // a new conversation: the drafter choice starts over
+    if (pos == 0) {  // a new conversation: the drafter choice and its warmup window start over
+        dfl_sel_.erase(cur_slot_);
+        fg_warm_reset(this, cur_slot_);
+    }
     const int rows = std::min(n, dfl_->tapcap);
     const int p0 = pos + n - rows;
     CUDA_CHECK(cudaMemcpyAsync(dfl_->cpos, &p0, 4, cudaMemcpyHostToDevice, st_));
@@ -1569,6 +1572,9 @@ void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
         return;
     }
     if (nseg != 1) return;
+    // [drf-warm] docs/DEAD-ENDS.md item 2: a short write leaves plan rows reading the previous step's chain tokens.
+    // kv = m - 1 = the plan's draft rows (the accept path reads exactly those); kd = what k_dfl_next_b writes.
+    fg_width_check(kv, kd, "dfl_batch");
     dfl_->crp = dfl_->ringd;  // (the single-conversation path's ring; fixed per capture)
     // [w64-dflpp] the step's positions are the batched rows' own (rpos_: row base from k_bmeta) and the block is
     // anchored at the emitted token (svp_[2*slot]: k_accept_b already advanced it past the accepted rows); posd_
@@ -2002,7 +2008,10 @@ void Worker::cp_tap_set(bf16* dst0, bf16* dst1, int cap) {
 void Worker::dfl_ext_end(int t0, int t1, bool d3) {
     if (!dfl_ || t1 <= t0) return;
     Dfl& d = *dfl_;
-    if (t0 == 0) dfl_sel_.erase(cur_slot_);  // a new conversation: the drafter choice starts over
+    if (t0 == 0) {  // a new conversation: the drafter choice and its warmup window start over
+        dfl_sel_.erase(cur_slot_);
+        fg_warm_reset(this, cur_slot_);
+    }
     const int lo = t1 - d.tapcap, p0 = std::max(t0, lo), rows = t1 - p0;
     const bool cap = d3 && d.d3cap && d.d3tap;
     dfl_bind(cur_slot_, cap && rows >= dfq::WIN ? 0 : t0);  // (the capture covers the window: the old rows need not come back; [q35-dfl-rev2 L2] WIN, rows <= tapcap)
@@ -2148,7 +2157,10 @@ void Worker::dfl_multi_end(const PfSeg* sg, int nseg) {
         CUDA_CHECK(cudaMemcpyAsync(d.cpos, &p0, 4, cudaMemcpyHostToDevice, st_));
         dfl_ctx_src(q, d.cpos, d.tap + (size_t)t * dfq::NT * dfq::DH);
         d.ctx_pos = sg[j].pos + sg[j].n;
-        if (sg[j].pos == 0) dfl_sel_.erase(sg[j].slot);
+        if (sg[j].pos == 0) {
+            dfl_sel_.erase(sg[j].slot);
+            fg_warm_reset(this, sg[j].slot);  // [drf-warm] a new prompt: the acceptance window starts over
+        }
         CUDA_CHECK(cudaStreamSynchronize(st_));  // (p0 is on the stack)
     }
     (void)s0;
@@ -2171,6 +2183,7 @@ void Worker::dfl_drop(bool failed_load) {
     for (cudaEvent_t& x : dfl_ev_)
         if (x && x != ev0_ && x != ev1_ && x != ev1p_) { CUDA_CHECK(cudaEventDestroy(x)); x = nullptr; }
     delete dfl_;
+    fg_warm_forget(this);  // [drf-warm] the windows of the dropped drafter
     dfl_ = nullptr;
     {  // [q35-dfl-rev L4] the codebooks go with the last drafter of the process
         std::lock_guard<std::mutex> lk(g_dfl_cb_mu);

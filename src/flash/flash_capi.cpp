@@ -8212,6 +8212,11 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
                 }
             }
         }
+        // [w64] the caller gives every slot 64 ints (kMaxStepOut) and reads cnt[i] of them: a step that carries
+        // more is a caller/engine disagreement, and truncating it silently would emit the remainder out of order.
+        // Refuse it by name instead of writing into the neighbouring slot.
+        CHECK(toks[j].size() <= (size_t)kMaxStepOut, "qe_step_batch: slot %d produced %zu tokens, room is %d",
+              (int)j, toks[j].size(), (int)kMaxStepOut);
         for (size_t t = 0; t < toks[j].size(); t++) out[i * 64 + t] = toks[j][t];
         cnt[i] = (int)toks[j].size();
     }

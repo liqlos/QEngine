@@ -7093,7 +7093,7 @@ void Worker::hc_read(const HcW& w, int m, bool inject) {
             steer_flush(m);
         }
     }
-    if (!hcs && (m > MAXM || !fuse || !R2_)) flush_y(m);
+    if (!hcs && (m > hc_dec_max || !fuse || !R2_)) flush_y(m);  // [w64] hcs is (m <= hc_dec_max) now, not (m <= MAXM)
     if (w.uq && m > hc_dec_max) {
         static const int v2 = env_int("FLASH_HCPF", 2);
         if (v2 == 2) {  // staged activations + K-split atomics, separate mid step
