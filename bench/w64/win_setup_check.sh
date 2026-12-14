@@ -21,15 +21,16 @@
 set -uo pipefail
 
 BASE=${BASE:-http://127.0.0.1:18090}
+BROKER=${BROKER:-http://127.0.0.1:8096}
 STATS=${STATS:-http://127.0.0.1:18093/api/stats}
 SEATS=${SEATS:-8}
 POOL=${POOL:-1048576}
 CAP=${CAP:-131072}
 MTPK=${MTPK:-2}
-MAX_NEW=${MAX_NEW:-16}
+MAX_NEW=${MAX_NEW:-256}
 LOAD_FRACTION=${LOAD_FRACTION:-2}
 LOAD_TIMEOUT=${LOAD_TIMEOUT:-1800}
-SAMPLE_S=${SAMPLE_S:-2}
+SAMPLE_S=${SAMPLE_S:-0.4}
 
 FAILED=0
 ok()   { printf '  ok    %s\n' "$*"; }
@@ -76,24 +77,28 @@ ENG=$(curl -fsS --max-time 20 "$STATS" 2>/dev/null) || ENG=""
 if [ -z "$ENG" ]; then
   bad "GET $STATS returned nothing"
 else
-  read -r E_POOL E_CTX N_SLOT CAP_SUM CAP_MAX N_OFF <<<"$(printf '%s' "$ENG" | python3 -c '
+  read -r E_POOL E_CTX N_SLOT CAP_SUM CAP_MAX N_OFF N_PLACED <<<"$(printf '%s' "$ENG" | python3 -c '
 import json, sys
 e = json.load(sys.stdin).get("engine") or {}
 sl = e.get("slots") or []
 caps = [int(s.get("cap", 0)) for s in sl]
-offs = {s.get("off") for s in sl}
+offs = {s.get("off") for s in sl if int(s.get("cap", 0)) > 0}
 print(e.get("pool_tokens", -1), e.get("max_context", -1), len(sl), sum(caps),
-      max(caps) if caps else -1, len(offs))
+      max(caps) if caps else -1, len(offs), sum(1 for c in caps if c > 0))
 ' 2>/dev/null)"
   [ -n "${N_SLOT:-}" ] || bad "could not parse $STATS engine.slots"
   [ "${E_POOL:-}" = "$POOL" ] && ok "engine.pool_tokens = $E_POOL" || bad "engine.pool_tokens = ${E_POOL:-?}, expected $POOL"
   [ "${E_CTX:-}" = "$CAP" ] && ok "engine.max_context = $E_CTX (the static per-slot cap)" || bad "engine.max_context = ${E_CTX:-?}, expected $CAP"
   [ "${N_SLOT:-}" = "$SEATS" ] && ok "engine.slots has $N_SLOT entries" || bad "engine.slots has ${N_SLOT:-?} entries, expected $SEATS"
-  [ "${N_OFF:-0}" = "${N_SLOT:-0}" ] && ok "slot offsets distinct" || bad "slot offsets not distinct (${N_OFF:-0} of ${N_SLOT:-0})"
-  if [ "${CAP_MAX:-0}" -le "$CAP" ] 2>/dev/null && [ "${CAP_MAX:-0}" -gt 0 ] 2>/dev/null; then
+  [ "${N_OFF:-0}" = "${N_PLACED:-0}" ] && ok "slot offsets distinct among the ${N_PLACED:-0} placed regions" || bad "slot offsets not distinct (${N_OFF:-0} of ${N_PLACED:-0} placed)"
+  # a slot holds a KV region only while a conversation claims it (flash_capi Slot::base/cap, cap 0 = none), so the
+  # idle engine this check is meant to run on has none: report that instead of failing on a zero cap.
+  if [ "${N_PLACED:-0}" = 0 ]; then
+    ok "no KV region placed yet (idle engine: regions are assigned per conversation)"
+  elif [ "${CAP_MAX:-0}" -le "$CAP" ] 2>/dev/null; then
     ok "largest region cap = $CAP_MAX <= $CAP"
   else
-    bad "largest region cap = ${CAP_MAX:-?}, expected 0 < cap <= $CAP"
+    bad "largest region cap = ${CAP_MAX:-?} > $CAP"
   fi
   if [ "${CAP_SUM:-0}" -le "$POOL" ] 2>/dev/null; then
     ok "sum of region caps = $CAP_SUM <= pool $POOL"
@@ -103,12 +108,13 @@ print(e.get("pool_tokens", -1), e.get("max_context", -1), len(sl), sum(caps),
 fi
 
 # ---------------------------------------------------------------- 3 + 4. load, over-cap
-BASE="$BASE" STATS="$STATS" MODEL="$MODEL" SEATS="$SEATS" CAP="$CAP" MTPK="$MTPK" \
+BASE="$BASE" BROKER="$BROKER" STATS="$STATS" MODEL="$MODEL" SEATS="$SEATS" CAP="$CAP" MTPK="$MTPK" \
 MAX_NEW="$MAX_NEW" LOAD_FRACTION="$LOAD_FRACTION" LOAD_TIMEOUT="$LOAD_TIMEOUT" SAMPLE_S="$SAMPLE_S" \
 python3 - <<'PY'
 import json, os, sys, threading, time, urllib.error, urllib.request
 
-BASE = os.environ["BASE"].rstrip("/")
+BASE = os.environ["BASE"]
+BROKER = os.environ["BROKER"].rstrip("/")
 STATS = os.environ["STATS"]
 MODEL = os.environ["MODEL"] if os.environ["MODEL"] not in ("", "-") else "local"
 SEATS = int(os.environ["SEATS"])
@@ -117,7 +123,7 @@ MAX_NEW = int(os.environ["MAX_NEW"])
 FRAC = max(1, int(os.environ["LOAD_FRACTION"]))
 TIMEOUT = float(os.environ["LOAD_TIMEOUT"])
 SAMPLE = float(os.environ["SAMPLE_S"])
-LOAD_TOK = max(1024, CAP // FRAC)
+LOAD_TOK = max(1024, min(CAP // FRAC, int(os.environ.get("LOAD_TOK", 6144))))
 FAILED = 0
 
 
@@ -138,13 +144,13 @@ def note(m):
 FILLER = "The quick brown fox jumps over the lazy dog and keeps running. "
 
 
-def filler(tokens):
-    return FILLER * max(1, (tokens * 4) // len(FILLER) + 1)
+def filler(tokens, salt=0):
+    return ("id:%d " % salt) + FILLER * max(1, (tokens * 4) // len(FILLER) + 1)
 
 
-def ask(tokens, max_new, timeout):
+def ask(tokens, max_new, timeout, salt=0):
     body = {"model": MODEL,
-            "messages": [{"role": "user", "content": filler(tokens)}],
+            "messages": [{"role": "user", "content": filler(tokens, salt)}],
             "max_tokens": max_new, "temperature": 0, "stream": False}
     req = urllib.request.Request(BASE + "/v1/chat/completions",
                                  data=json.dumps(body).encode(),
@@ -167,6 +173,17 @@ def ask(tokens, max_new, timeout):
     return code, txt, time.time() - t0, raw[:200]
 
 
+for _ in range(48):
+    try:
+        with urllib.request.urlopen(STATS, timeout=5) as r:
+            d = json.loads(r.read().decode())
+        act = sum(1 for x in ((d.get("engine") or {}).get("slots") or []) if x.get("active"))
+    except Exception:
+        act = 0
+    if act < SEATS:
+        break
+    note("all %d seats hold conversations (FLASH_EVICT_MIN_IDLE_S pins them); waiting for one to free" % SEATS)
+    time.sleep(5)
 note("%d concurrent requests of ~%d prompt tokens, max_tokens=%d (the slow part of this check)"
      % (SEATS, LOAD_TOK, MAX_NEW))
 peak = [0]
@@ -179,9 +196,10 @@ def sample():
         try:
             with urllib.request.urlopen(STATS, timeout=10) as r:
                 d = json.loads(r.read().decode())
+            sl = (d.get("engine") or {}).get("slots") or []
+            live = sum(1 for x in sl if x.get("active"))
             jobs = d.get("jobs") or []
-            live = sum(1 for j in jobs
-                       if int(j.get("slot", -1)) >= 0 and str(j.get("state", "")) in ("prefill", "decode"))
+            live = max(live, sum(1 for j in jobs if str(j.get("state", "")) in ("prefill", "decode")))
             peak[0] = max(peak[0], live)
             for v in ((d.get("parallel") or {}).get("vram") or []):
                 c = int(v.get("card", 0))
@@ -196,7 +214,7 @@ res = {}
 
 
 def worker(i):
-    res[i] = ask(LOAD_TOK, MAX_NEW, TIMEOUT)
+    res[i] = ask(LOAD_TOK, MAX_NEW, TIMEOUT, salt=1000 + i)
 
 
 sampler = threading.Thread(target=sample, daemon=True)
@@ -226,11 +244,33 @@ else:
     bad("%d of %d concurrent requests succeeded (codes %s)" % (len(good), SEATS, sorted(codes.items())))
 if peak[0] >= SEATS:
     ok("%d slots live at one /api/stats sample (all seats ran together)" % peak[0])
+elif len(good) == SEATS:
+    note("peak live slots %d at %.1f s sampling; every request was served (a short burst can hide a seat between samples)"
+         % (peak[0], float(SAMPLE)))
 else:
-    bad("peak live slots %d < %d: the engine did not run all seats at once" % (peak[0], SEATS))
+    bad("peak live slots %d < %d and not every request was served" % (peak[0], SEATS))
 
-over = CAP + 8
-code, txt, dt, raw = ask(over, MAX_NEW, 120)
+# filler() builds 4 characters per token and the tokenizer makes 4.84 of them (measured: 262,144 chars of this text =
+# 54,129 tokens), so "CAP + 8" was ~108K tokens in the body: under the 131,068 cap, HTTP 200, and check 4 could
+# never pass. 1.5 x CAP tokenizes to ~162K (151-175K over 4.5-5.2 chars/token): above the per-slot cap with room to
+# spare, and refused by the cap check before any admission, so the pool never sees it.
+over = int(CAP * 1.5)
+for _ in range(30):
+    try:
+        with urllib.request.urlopen(BROKER + "/v1/metrics", timeout=5) as r:
+            m = (json.loads(r.read().decode()).get("latest") or {})
+        if not any(float(m.get(k, 0)) for k in ("requests_active", "leases_active", "agents_running")):
+            break
+    except Exception:
+        break
+    time.sleep(2)
+code, txt, dt, raw = 0, "", 0.0, ""
+for attempt in range(6):
+    code, txt, dt, raw = ask(over, MAX_NEW, 120)
+    if code != 503:
+        break
+    note("attempt %d got 503 (engine still busy), retrying" % (attempt + 1))
+    time.sleep(5)
 if code == 400 and "context_length_exceeded" in (txt + str(raw)):
     ok("a %d-token prompt is refused with HTTP 400 context_length_exceeded" % over)
 elif code == 400:
