@@ -1485,6 +1485,12 @@ class Admission:
                 j.t_est = now
 
     def edf_key(self, j, now):
+        """REMOVED SEMANTICS (review SCHED B-3): with a constant SLO the key (starved, t_enq + SLO, est, t_enq) is
+        monotone in t_enq, i.e. exactly FIFO; starved and est could never change an order. The flag now raises so
+        nobody measures it thinking it is a deadline scheduler."""
+        raise RuntimeError("FLASH_ADM_EDF is FIFO with a constant SLO (review SCHED B-3); use the SRPT default")
+
+    def edf_key_unused(self, j, now):
         """FLASH_ADM_EDF: the deadline first (arrival + SLO), a request past 2x its SLO before every deadline (the
         starvation guard: nothing keeps passing it). est only breaks a tie between two requests that arrived together."""
         starved = 0 if now - j.t_enq > 2.0 * self.slo_s else 1
@@ -1759,10 +1765,15 @@ class Admission:
                     continue
                 ok = False
                 if hasattr(e, "park_idle"):
-                    ok = bool(e.park_idle(slot, int(c.get("used") if c.get("used") is not None else -1)))
-                if not ok and hasattr(e, "mark_finished"):  # an engine without qe_park_idle: retire it early (no copy)
-                    ok = bool(e.mark_finished(slot, e.slot_used(slot)))  # the slot's tick, as note_return uses it
+                    # review SCHED B-1: only 1 is a parked conversation - -1 (archive off/full, torn copy) is a
+                    # FAILED park and bool(-1) is True, which used to count as success and stop the tick
+                    ok = e.park_idle(slot, int(c.get("used") if c.get("used") is not None else -1)) == 1
+                if not hasattr(e, "park_idle") and hasattr(e, "mark_finished"):  # ONLY an engine without qe_park_idle
+                    ok = bool(e.mark_finished(slot, e.slot_used(slot)))  # a failed park must not retire a live conversation (review SCHED B-2)
                 if not ok:
+                    if hasattr(e, "park_idle") and getattr(self, "_park_err", 0) < 3:  # a failed park: say so once, do not retire
+                        self._park_err = getattr(self, "_park_err", 0) + 1
+                        self.note(f"[sched] FLASH_SLOT_PARK: park failed for conversation {c.get('id')} (rc != 1); see review SCHED B-1")
                     continue
                 n += 1
                 self.n_parked += 1
