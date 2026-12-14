@@ -14,3 +14,13 @@
 * Реестр флагов: `docs/FLAGS.md`; аудит дефолтов: `docs/DEFAULTS-AUDIT.md`.
 * Точка входа по программе: `docs/README.md`.
 * PR-ветки: `docs/PR-BRANCHES.md`, тела: `docs/PR-DESCRIPTIONS.md`. Ничего не пушим без решения владельца.
+
+## Убирай за собой
+
+Места на диске мало: после любой сборки или прогона чисти за собой.
+
+* `docker builder prune -af` после серии сборок — build cache занимает десятки ГБ;
+* старые образы: держи один prod + один test, остальное `docker rmi`;
+* worktree: `git worktree remove --force <dir>` и `git worktree prune`;
+* `/tmp`-каталоги прогонов удаляй, если результат уже в `bench/w64/results` или `docs/`;
+* после сборки проверь `df -h /home/aleksei` и `docker system df`.

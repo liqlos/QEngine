@@ -963,3 +963,19 @@ release»), поэтому принятое просто закрывают; м�
 **Вывод: одним PR всё не делаем** — это не их практика: 6 веток соответствуют ей, pr/1 идёт первым, pr/2..4 —
 стеком на нём. Все шесть ещё у нас, на форк ничего не пушилось: `git ls-remote fork | grep ^pr/` показывает
 только три старые ветки старых PR (#124–126).
+
+## 49. Прод переключён на `qengine:w64-r20` (14:46)
+
+До этого: в конфиге модели стоял `qengine:2.2.0-vision-lk7e`, а такого образа на диске не было — прод не мог запуститься.
+
+Сделано:
+* runtime-образ **`qengine:w64-r20`** собран из HEAD (`1e1a6ed`, ветка `feat/w64-pp`), `VISION=1`, `CUDA_ARCHS=86` — 10.2 ГБ;
+* `config/local/models/qwen4-35b-a3b-qengine.toml`: `image = "qengine:w64-r20"` (бэкап `...toml.bak-20261214`);
+* `POST http://127.0.0.1:8096/v1/config/reload` → `{"changed":["container_runtime"],"restart_required":[]}`;
+* `gpu_status`: artifact `ready: true`, model `loaded: true`, `image: qengine:w64-r20`, ctx 817152, seqs 4;
+* живой запрос через `/v1/chat/completions`: «What is 2+2?» → «4», 6 completion tokens, ~205 tok/s eval.
+
+Что не менялось: контекст 840K, 4 слота, `FLASH_PP_LOOKUP=1`, KV-архив 12 ГБ, `FLASH_BLK_LMAX` дефолт (8).
+
+**Диск:** build cache был 94 ГБ (83.9 reclaimable) — `docker builder prune -af` освободил ~73 ГБ (25 → 98 ГБ свободно).
+Правило «убирай за собой» добавлено в `AGENTS.md`.
