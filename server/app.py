@@ -1327,6 +1327,41 @@ class Admission:
         self.multi = gen.engine.can_prefill_multi() if hasattr(gen.engine, "can_prefill_multi") else False
         # passes bound by the PCIe copies of the host-backed experts (2 cards): the large batch also while requests wait
         self.pass_bound = self.multi and gen.engine.prefill_pass_bound()
+        # FLASH_PF_ROUND=1: a prefill *pass* is the unit of the split, not a token chunk. A pass is the row batch the
+        # engine restages its host-backed experts for (on 2 cards ~0.55 s whatever its rows), so one call is one full
+        # pass of pass_rows rows (the engine's own pass buffer), one round of every decoding sequence follows it, and
+        # the rounds per pass come from the measured inter-token gap (rounds_now). The priority rule is the same first
+        # line: decode first - after a pass no further pass starts until the rounds of every active sequence have run
+        # (the engine starts none while a decode call is in flight, flash_pp.cpp srv_decode's hold).
+        self.pf_round = env_int("FLASH_PF_ROUND", 0) != 0
+        self.gaps = collections.deque(maxlen=512)  # inter-token gaps (s) of the decoding rounds
+        self.gap_p50 = self.gap_p95 = 0.0
+        self.rounds = max(1, env_int("FLASH_PF_ROUNDS", PF_ROUNDS))
+        self.pass_rows = 0
+        if self.pf_round:
+            f = getattr(gen.engine, "prefill_chunk", None)  # the engine: rows of one pass while sequences decode
+            self.pass_rows = max(PFM_ROWS, int(f()) if f is not None else 0)
+            if self.pass_rows <= PFM_ROWS:
+                self.pass_rows = PASS_BOUND_CHUNK  # an engine that does not report its pass (an older build)
+            print(f"[sched] FLASH_PF_ROUND: one prefill pass ({self.pass_rows} rows) per call, then {self.rounds} decode "
+                  f"round(s) of every active sequence; the chunk is the pass (ITL p95 target {PF_ITL_X:.2f} x p50)",
+                  flush=True)
+        # FLASH_PF_TIMER=1: a decode round starts when the ITL budget of the oldest decoding sequence is about to be
+        # missed, not when a prefill pass ends. The prefill work is cut into slices of FLASH_PF_SLICE rows (default
+        # 2048 = the engine's own busy micro-batch); one prefill call is one slice and the server checks the deadline
+        # after it, running exactly one round when due. The rows per engine batch stay the default path's
+        # (FLASH_PPB_MB_BUSY, 2048 while sequences decode), so no larger pass is forced and no pass is split: a slice
+        # costs what the batch of the default path already costs, only the *decision* moves from the pass boundary to
+        # the deadline. FLASH_PF_ROUND (the pass-bound design) is not needed here and must stay 0.
+        self.pf_timer = env_int("FLASH_PF_TIMER", 0) != 0
+        self.itl_s = max(0.001, env_float("FLASH_PF_ITL_MS", PF_ITL_MS) / 1000.0)
+        self.slice = max(PFM_ROWS, env_int("FLASH_PF_SLICE", PF_SLICE))
+        self.timer_log = env_int("FLASH_PF_TIMER_LOG", 0) != 0
+        self.checks = self.due = 0  # deadline checks / rounds the deadline ordered (FLASH_PF_TIMER_LOG)
+        if self.pf_timer:
+            print(f"[sched] FLASH_PF_TIMER: one decode round when the oldest decoding sequence has waited more than "
+                  f"{1000 * self.itl_s:.0f} ms since its last token; the deadline is checked after every prefill slice "
+                  f"of {self.slice} rows", flush=True)
         # shared batches: cut-ins at any time, the longest prompt in flight keeps this share of the rows (0: the old
         # cut-in rounds with the preempt_min gap). Default (None): 0.5 where passes are copy-bound (measured there,
         #), else 0; an explicit value applies on any Flash-Next server
@@ -1361,7 +1396,8 @@ class Admission:
         self.share_min = min(max(0.0, smin), smax)
         self.short = max(1, int(getattr(a, "prefill_short", 4096)))
         self.qa = (self.share_min < smax and getattr(a, "prefill_chunk", 0) > 0 and
-                   getattr(a, "prefill_turns", "time") != "slices")
+                   getattr(a, "prefill_turns", "time") != "slices" and not self.pf_round and
+                   not self.pf_timer)  # (pf_round/pf_timer: rounds, not a share)
         # (the cut-in rule between the chunks of a long prompt: engines that prefill one prompt per pass only)
         self.qa_cut = self.qa and not self.multi
         if self.qa:
@@ -1401,6 +1437,10 @@ class Admission:
             a.prefill_chunk = busy
             print(f"[sched] prefill chunk {a.prefill_chunk} also while sequences decode (passes bound by expert copies)",
                   flush=True)
+        if self.pf_round and self.multi and self.pass_rows > 0 and \
+                (getattr(a, "prefill_chunk_auto", False) or a.prefill_chunk < self.pass_rows):
+            a.prefill_chunk = self.pass_rows  # FLASH_PF_ROUND: one call = one pass, so the chunk *is* the pass
+            print(f"[sched] prefill chunk {a.prefill_chunk} = one engine pass (FLASH_PF_ROUND)", flush=True)
         if self.long_share > 0:
             print(f"[sched] cut-ins up to {self.pre_max} tokens join the shared prefill batches at once; the longest prompt "
                   f"keeps {self.long_share:.2f} of the rows", flush=True)
@@ -1500,7 +1540,62 @@ class Admission:
 
     def join_cap(self):  # prompt rows in flight that still share one prefill batch (the idle batch + a tail chunk)
         # (the idle batch only where prompts share batches: gpt-oss's idle chunk is one prompt's call, review pfidle M1)
+        if self.pf_round:  # FLASH_PF_ROUND: the prompts in flight share one pass of rows (the chunk is the pass)
+            return self.pass_rows + 512
         return max(self.g.args.prefill_chunk, self.g.args.prefill_chunk_idle if self.multi else 0) + 512
+
+    def itl_add(self, gap_s):
+        """FLASH_PF_ROUND: one inter-token gap of a decoding sequence - the round it waited for its next token. A decode
+        round is short; the prefill pass between two of them is the one long gap. p50 / p95 of the last 512 are
+        refreshed every 64 gaps: sorted() of <= 512 floats is negligible next to one decode round."""
+        self.gaps.append(gap_s)
+        if len(self.gaps) % 64 == 0:
+            g = sorted(self.gaps)
+            self.gap_p50 = g[len(g) // 2]
+            self.gap_p95 = g[min(len(g) - 1, int(0.95 * len(g)))]
+
+    def rounds_now(self):
+        """FLASH_PF_ROUND: the decode rounds of every active sequence after one prefill pass. One pass may be at most
+        one gap in twenty (5 %) of a sequence's gaps, so the p95 gap stays at the decode step; the count is raised while
+        the measured p95 gap is above PF_ITL_X x its p50 and lowered when it fits with a 10 % margin. The pass itself
+        cannot be made shorter by fewer rows on a copy-bound stand (the expert copies dominate), so the duty cycle is
+        the lever here, not the chunk: fewer rows would only add passes, and one stall each."""
+        if self.gap_p95 > 0 and self.gap_p50 > 0:
+            old = self.rounds
+            if self.gap_p95 > PF_ITL_X * self.gap_p50:
+                self.rounds = min(PF_ROUNDS_MAX, int(self.rounds * 1.25) + 1)
+            elif self.gap_p95 < PF_ITL_X * 0.9 * self.gap_p50:
+                self.rounds = max(1, int(self.rounds * 0.8))
+            if self.rounds != old:  # (E3 reads the last one: the ITL guard's verdict in the log)
+                print(f"[sched] FLASH_PF_ROUND: {self.rounds} decode rounds per pass (gap p95 "
+                      f"{1000 * self.gap_p95:.0f} vs p50 {1000 * self.gap_p50:.0f} ms)", flush=True)
+        return self.rounds
+
+    def itl_due(self, active, now=None):
+        """FLASH_PF_TIMER: the ITL budget of the oldest *decoding* sequence is about to be missed, so one decode round
+        must run before the next prefill slice. Only sequences that already hold a token are counted: a prompt still
+        being prefilled has no inter-token gap (its wait is TTFT, bounded by the admission order and by the slice), and
+        a finished sequence has nothing to keep. t_tok is the time of its last token, written on every step that fed
+        one, so the scan is O(active) and runs once per slice."""
+        t = time.time() if now is None else now
+        oldest = 0.0
+        for j in active:
+            if j.finished:
+                continue
+            last = getattr(j, "t_tok", None)
+            if last is None:
+                continue
+            g = t - last
+            if g > oldest:
+                oldest = g
+        self.checks += 1
+        due = oldest > self.itl_s
+        if due:
+            self.due += 1
+            if self.timer_log:
+                self.note(f"[sched] PF-TIMER: the oldest decoding sequence waited {1000 * oldest:.0f} ms "
+                          f"(> {1000 * self.itl_s:.0f} ms): one decode round ({self.due}/{self.checks} checks)")
+        return due
 
     def batch_order(self, now, prefills, budget=None):
         """Prompts in flight in the order they get rows of a shared prefill batch: least left first, aged (as
@@ -2836,7 +2931,8 @@ class Generator:
         decode_until = 0.0  # while another prompt is prefilled, decode steps run until this time
         # --prefill-turns slices (DSV4's profile default, dsv4_app's policy): after a prompt chunk every decoding request
         # gets one slice of --slice-passes passes before the next chunk, instead of the --prefill-share time split
-        turns = getattr(self.args, "prefill_turns", "time") == "slices"
+        turns = (getattr(self.args, "prefill_turns", "time") == "slices"
+                 or env_int("FLASH_PF_ROUND", 0) != 0)  # FLASH_PF_ROUND: one pass per decode round (DSV4's slices)
         dec_left = 0
         bg_done = True  # idle archiving has nothing left (reset only when a request ends without a decode step; else the idle persist)
         # [ink-ctx-arch] Inkling, [gptoss-rearm] gpt-oss: re-armed after every finished reply too (their archive is host RAM
@@ -2846,6 +2942,7 @@ class Generator:
         burst_wait = max(0.0, getattr(self.args, "burst_wait", 5.0)) / 1000.0
 
         adm = Admission(self)
+        turns = turns or adm.pf_timer  # FLASH_PF_TIMER: the loop's decode steps come from dec_left, which the deadline sets
         # (shared prefill batches: short prompts next leave the decoders the floor share after every pass too, not only over
         # the window: arrivals during that short decode window join the next shared batch; back to back passes at 16 in
         # flight: TTFT p50 0.55 s vs 0.35 s)
@@ -3176,12 +3273,19 @@ class Generator:
                 # adaptive chunk: no other slot decoding or waiting -> the larger idle chunk (Flash-Next: its
                 # 4096-row batch); decided per chunk, so a request that arrives meanwhile gets 2048 again
                 budget = self.idle_budget(budget, busy, prefills, adm)
+                if adm.pf_round:
+                    budget = adm.pass_rows  # FLASH_PF_ROUND: one call prefills one pass of rows, no more
+                if adm.pf_timer:
+                    budget = min(budget, adm.slice)  # FLASH_PF_TIMER: one prefill call prefills one slice of rows
                 share = self.args.prefill_share if busy and self.args.prefill_chunk > 0 else 0.0
+                if adm.pf_timer:
+                    share = 0.0  # FLASH_PF_TIMER: no time share - the deadline alone decides when a round runs
                 try:
                     finished = []
                     if busy and (dec_left > 0 if turns else time.time() < decode_until):  # the decoders' share
                         dec_left -= 1  # (slices: one engine decode call per loop below)
                     else:
+                        t_pf_gap = None  # FLASH_PF_ROUND: a prefill call feeds no token, so it is not a gap itself
                         tc = time.time()
                         ready = None
                         self.beat("prefill", self.call_limit("prefill"))  # (DSV4: a whole prompt is one call)
@@ -3210,14 +3314,20 @@ class Generator:
                         adm.account(prefills, budget)  # (a no-op unless batch_order set a long prompt's share)
                         self.pf_progress(order if ready is not None else [cur], prefills)  # /api/stats: rows done so far
                         tc = time.time() - tc
-                        if adm.qa and share > 0:  # queue-aware split (busy, chunked)
-                            qa.add(0, tc)
-                            decode_until = time.time() + qa.window(tc, adm, [j for j in prefills if j not in finished],
-                                                                   self.queue, active)
+                        if adm.pf_timer:  # FLASH_PF_TIMER: one round iff the oldest decoding sequence is due
+                            dec_left = 1 if adm.itl_due(active) else 0
                         else:
-                            decode_until = time.time() + (tc * share / (1 - share) if 0 < share < 1 else 0)
-                        if turns and share > 0:  # (busy, chunked)
-                            dec_left = max(1, int(getattr(self.args, "slice_passes", 16))) * sum(1 for j in active if not j.finished)
+                            if adm.qa and share > 0:  # queue-aware split (busy, chunked)
+                                qa.add(0, tc)
+                                decode_until = time.time() + qa.window(tc, adm, [j for j in prefills if j not in finished],
+                                                                       self.queue, active)
+                            else:
+                                decode_until = time.time() + (tc * share / (1 - share) if 0 < share < 1 else 0)
+                            if turns and share > 0:  # (busy, chunked)
+                                if adm.pf_round:  # FLASH_PF_ROUND: exactly the guard's rounds of every active sequence
+                                    dec_left = adm.rounds_now()
+                                else:
+                                    dec_left = max(1, int(getattr(self.args, "slice_passes", 16))) * sum(1 for j in active if not j.finished)
                     if finished:
                         self.retry_gen += 1  # a prefill ended (in-flight limit, donor done)
                     for cur in finished:
@@ -3293,6 +3403,7 @@ class Generator:
                 active = [j for j in active if not (j.cancelled() and j.check_done())]
                 self.retry_gen += 1
                 bg_done = False
+            t_pf_gap = getattr(active[0], "t_tok", None) if adm.pf_round else None  # FLASH_PF_ROUND: its last token
             t_dec = time.time()
             outbox.batch_begin()
             try:
@@ -3391,6 +3502,8 @@ class Generator:
                 active = []
             finally:
                 outbox.batch_end()
+            if t_pf_gap:  # FLASH_PF_ROUND: the inter-token gap this round gave a decoding sequence (a pass: one long one)
+                adm.itl_add(time.time() - t_pf_gap)
             if adm.qa:
                 qa.add(1, time.time() - t_dec)
             n_active = len(active)
@@ -3437,6 +3550,15 @@ MULTI_MAX = 8  # prompts in flight that share prefill batches (the engine's FLAS
 PAUSE_WAIT = 3.0  # --pause-wait default (s): how long a request that does not fit waits before it pauses others
 LONG_SHARE = 0.5  # --long-share default where passes are copy-bound (the knee for short appends)
 PASS_BOUND_CHUNK = 4096  # the prefill chunk while others decode on pass-bound servers (measured)
+PF_ITL_MS = 120  # FLASH_PF_TIMER: the inter-token budget of the oldest decoding sequence (a round runs when it is due)
+PF_SLICE = 2048  # FLASH_PF_TIMER: rows of one prefill call (one engine micro-batch) while sequences decode
+PFM_ROWS = 512  # the engine's prefill row quantum (PFM, flash.cu): every prefill batch is a multiple of it
+PF_ROUNDS = 20  # FLASH_PF_ROUND: decode rounds of every active sequence after every prefill pass. One pass may be one
+# gap in twenty (5 %) of a sequence's inter-token gaps: the p95 gap then stays at the decode step, which is what bounds
+# the stall. A pass is copy-bound (~0.55 s on 2 cards whatever its rows), so fewer rows do not shorten it - every extra
+# pass is one more stall, and the rows of the pass are what buys goodput
+PF_ITL_X = 1.25  # FLASH_PF_ROUND: target of the inter-token-gap p95 over its p50 (the rounds per pass follow it)
+PF_ROUNDS_MAX = 64  # the rounds the ITL guard may raise to (a pass per 64 rounds: 1.6 % of the gaps are stalls)
 
 
 class Job:

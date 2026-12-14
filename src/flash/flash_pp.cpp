@@ -883,7 +883,10 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
             // time, so the next decode calls run on free stages
             // ([pf-round] FLASH_PF_ROUND=1: no time share after a decode call - the server runs its rounds and then
             // calls prefill for exactly one pass, so a block window here would only idle the stages)
-            static const double sh = std::clamp(env_double("FLASH_PPB_DSHARE", env_int("FLASH_PF_ROUND", 0) ? 0.0 : 0.5), 0.0, 0.95);
+            // ([pf-timer] FLASH_PF_TIMER=1: the server's deadline orders the rounds, so no decoder's share window here
+            // either - it would block the stage queues for time the timer does not account for)
+            static const double sh = std::clamp(env_double("FLASH_PPB_DSHARE",
+                (env_int("FLASH_PF_ROUND", 0) || env_int("FLASH_PF_TIMER", 0)) ? 0.0 : 0.5), 0.0, 0.95);
             if (--e->fhold_ == 0) {
                 const bool queued = !e->fposted_.empty() && e->fdone_.back() < e->fq0_ + (long long)e->fq_.size();
                 if (queued && sh > 0 && e->fwave_ms_ > 0) {

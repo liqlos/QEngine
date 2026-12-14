@@ -4109,9 +4109,16 @@ static void ppb_submit(FE* e, FE::Pf& pf) {
     // it. FLASH_PPB_MB / FLASH_PPB_MB_BUSY still override the rows both ways.
     static const bool pf_round = env_int("FLASH_PF_ROUND", 0) != 0;
     static const int pass_rows = env_int("FLASH_PF_PASS_ROWS", 16384);
-    static const int mbmin = env_int("FLASH_PPB_MB_MIN", pf_round ? pass_rows : 4096);
+    // [pf-timer] FLASH_PF_TIMER=1: the deadline decides when a decode round runs, so the unit it must observe is the
+    // engine's prefill wave: every micro-batch is cut to at most FLASH_PF_SLICE rows (the server checks its ITL predicate
+    // after every slice and can slip one decode round between two of them). No pass is forced - the rows per batch are
+    // the default path's (busy 2048), so no extra expert restage is paid; a decoder waits one wave, not a 16K pass.
+    static const bool pf_timer = env_int("FLASH_PF_TIMER", 0) != 0;
+    static const int pf_slice = std::max(PFM, env_int("FLASH_PF_SLICE", 2048));
+    static const int mbmin = env_int("FLASH_PPB_MB_MIN", pf_round ? pass_rows : (pf_timer ? pf_slice : 4096));
     int b = env_set("FLASH_PPB_MB") ? env_int("FLASH_PPB_MB", 4096) : pp_microbatch(e->W, e->ppb_bounds, pf.n - pf.i, nullptr, pf.i, ux, mbmin);
     if (busy) b = std::min(b, env_int("FLASH_PPB_MB_BUSY", pf_round ? pass_rows : 2048));
+    if (pf_timer) b = std::min(b, pf_slice);  // [pf-timer] one wave <= one slice, whatever the planner chose
     const int cap = pp.srv_cap(j->base, pf.n);
     b = std::max(PFM, std::min(b, cap - PFM) / PFM * PFM);
     // cuts: the checkpoints, then between two of them as few batches as b allows, of equal rows (multiples of PFM; a
