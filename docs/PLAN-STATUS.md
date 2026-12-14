@@ -62,7 +62,7 @@
 | # | пункт | статус | подтверждение |
 |---|---|---|---|
 | 6.1 | рандомизированный A/B с CI | [x] | `bench/w64/abrun.sh` + `bench/w64/stats.py` (Welch + bootstrap), `docs/BENCH-STATS.md`; прогон off/w16/w31 x3 в перемешанном порядке |
-| 6.2 | вердикт по goodput | [x] | off 2015.7 (n=3), w16 2060.9 (+2.2 %, NO DIFFERENCE), w31 2187.0 (+8.5 %, BORDERLINE — Welch p=0.34) |
+| 6.2 | вердикт по goodput | [x] | off 2015.7, w16 2060.9 (+2.2 %, NO DIFFERENCE), w31 **2117.6 (+5.06 %, p=0.3952, NO DIFFERENCE)** — ранее записанное 2187.0/+8.5 % BORDERLINE отозвано (это было n=2) |
 | 6.3 | сколько повторов нужно | [x] | MDE: при sigma=5 % и n=3 видно только 15 %; 6 % требует 12 прогонов на арм |
 | 6.4 | paced arrivals | [x] | `agentload.py --arrivals drain --arrival-rate` (self-test 165 проверок) |
 | 6.5 | корпус на PP-полосе | [~] | `bench/w64/corpus_pp.sh` готов (0/5/5 строк, loaded 5, тёплая >0 против холодной 0/0), **не запускался** |

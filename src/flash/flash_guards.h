@@ -37,9 +37,11 @@ struct FgWarm {
 struct FgKey {
     const void* worker;  // &Worker: a process runs one worker per rank / pp stage, each keeps its own windows
     int slot;            // conversation slot
+    int drafter = 0;     // 0 mtp, 1 dflash2: an accept of one must not mask a dead other (review LANDED risk 2)
     bool operator<(const FgKey& o) const {
         if (worker != o.worker) return std::less<const void*>()(worker, o.worker);
-        return slot < o.slot;
+        if (slot != o.slot) return slot < o.slot;
+        return drafter < o.drafter;
     }
 };
 inline std::map<FgKey, FgWarm>& fg_warm_table() {
@@ -84,7 +86,7 @@ inline void fg_warm_note(const FgStep& s, int offered, int emitted) {
     static const int kSteps = env_int("FLASH_DRF_WARM", 32);  // 0: off (read once, like the drafter's other switches)
     if (kSteps <= 0) return;
     std::lock_guard<std::mutex> lk(fg_warm_mu());
-    FgWarm& w = fg_warm_table()[FgKey{s.worker, s.slot}];
+    FgWarm& w = fg_warm_table()[FgKey{s.worker, s.slot, s.drafter == 2 ? 0 : s.drafter}];  // an unlabelled step counts as mtp
     w.steps++;
     w.offered += std::max(0, offered);
     w.acc += std::max(0, emitted - 1);
@@ -97,7 +99,7 @@ inline void fg_warm_note(const FgStep& s, int offered, int emitted) {
 // a new prompt on a slot (position 0): its window starts over
 inline void fg_warm_reset(const void* worker, int slot) {
     std::lock_guard<std::mutex> lk(fg_warm_mu());
-    fg_warm_table().erase(FgKey{worker, slot});
+    for (int d = 0; d < 2; d++) fg_warm_table().erase(FgKey{worker, slot, d});
 }
 
 // the drafter was dropped (Worker::dfl_drop): the windows of its worker go (a few bytes per worker / slot otherwise)

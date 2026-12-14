@@ -1574,7 +1574,7 @@ void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
     if (nseg != 1) return;
     // [drf-warm] docs/DEAD-ENDS.md item 2: a short write leaves plan rows reading the previous step's chain tokens.
     // kv = m - 1 = the plan's draft rows (the accept path reads exactly those); kd = what k_dfl_next_b writes.
-    fg_width_check(kv, kd, "dfl_batch");
+    fg_width_check(std::min(kv, (int)BLK - 1), kd, "dfl_batch");  // [w64] a plan wider than the block is clamped, not an error (review LANDED blocker 1)
     dfl_->crp = dfl_->ringd;  // (the single-conversation path's ring; fixed per capture)
     // [w64-dflpp] the step's positions are the batched rows' own (rpos_: row base from k_bmeta) and the block is
     // anchored at the emitted token (svp_[2*slot]: k_accept_b already advanced it past the accepted rows); posd_
