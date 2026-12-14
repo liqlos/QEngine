@@ -1213,10 +1213,35 @@ void PpEngine::bg_task(int s, int gi) {
                 vl[i] = v;
             }
             static const int evceil = env_int("FLASH_PPB_EVCEIL", 0);
+            static const double evdrop = env_double("FLASH_PPB_EVDROP", 0.0);  // [evrows2] lambda; 0 = today
             const int ceil_rows = evceil > 0 ? evceil : lkb::row_ceiling(MAXM, n, bk_);
             g.currows.assign((size_t)n, bk_ + 1);
             g.curlim.assign((size_t)n, bk_);
             lkb::alloc_rows(mt.data(), vl.data(), bk_, n, MAXM, g.currows.data(), ceil_rows);
+            if (evdrop > 0.0) {  // [evrows2] price a row stage pass before cutting it
+                constexpr int EH = 8;  // steps of history per segment
+                std::vector<int> sh((size_t)n * EH, 0), lh((size_t)n * EH, 0), hh((size_t)n, 0);
+                double ahat = 0.0;
+                long long plan = 0;
+                for (int i = 0; i < n; i++) plan += g.currows[i];  // today EVROWS plan: the operating point
+                for (int i = 0; i < n; i++) {
+                    const BgSlot& b = bs_[g.cur[i]];
+                    const int h = std::min<int>((int)b.steps.size(), EH);
+                    const bool hl = (int)b.lims.size() >= h;
+                    for (int j = 0; j < h; j++) {  // the last h steps, oldest first
+                        sh[(size_t)i * EH + j] = b.steps[b.steps.size() - h + j];
+                        lh[(size_t)i * EH + j] = hl ? b.lims[b.lims.size() - h + j] : 0;
+                    }
+                    hh[i] = h;
+                    ahat += b.steps.empty() ? (double)(bk_ + 1) : (double)std::max(bk_ + 1, b.steps.back());
+                }
+                // c_row = 0.56 ms/row * the launch tok/ms rate: one row full stage pass in accepted tokens
+                const double rate = ahat / (10.71 + 0.424 * (double)std::max<long long>(1, plan));
+                std::vector<int> sv((size_t)n * lkb::ev_max, -1);
+                lkb::ev_surv_tables(sh.data(), lh.data(), n, EH, hh.data(), lkb::ev_max - 1, sv.data());
+                lkb::alloc_rows_ev(sv.data(), mt.data(), vl.data(), bk_, n, MAXM, g.currows.data(), ceil_rows, evdrop,
+                                   0.56 * rate);
+            }
             for (int i = 0; i < n; i++) {  // the accept limit follows the rows; the reply's room and MAXP still clamp
                 const lkb::SegRows sr = lkb::seg_rows(g.currows[i], bs_[g.cur[i]].rem, bk_, MAXP);
                 g.currows[i] = sr.rows;

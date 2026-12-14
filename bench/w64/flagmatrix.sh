@@ -18,7 +18,10 @@ run() {
 }
 run fm_ref "$REF_IMG"
 run fm_base "$IMG"
+KNOWN=$(python3 "$REPO/bench/w64/flag_names.py" 2>/dev/null || echo "")
 for spec in "FLASH_PP_LOOKUP=1" "FLASH_PPB_EVROWS=1" "FLASH_PF_ROUND=1" "FLASH_BATCH_INVARIANT=1" "FLASH_HC_DEC_MAX=40" "FLASH_DFLASH_PP=2" "FLASH_DFLASH_BATCH=1" "FLASH_LK_EMA=1" "FLASH_LK_COST=1" "FLASH_DRF_T=1.0" "FLASH_DMTP=1"; do
+  fname=${spec%%=*}
+  if [ -n "$KNOWN" ] && ! echo " $KNOWN " | grep -q " $fname "; then echo "SKIP unknown flag $fname (not in bench/w64/flags.py)"; continue; fi
   nm=fm_$(echo $spec | tr '=.' '__')
   run $nm "$IMG" --env "$spec"
 done

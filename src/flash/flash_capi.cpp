@@ -8162,6 +8162,15 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
         }
         for (int j = 0; j < nr; j++) rows[j] = brows(e, e->sl[run[j]], kb, lims[j], nr);
         brows_fit(rows, lims, kb);
+        // [w64] one call hands the caller kMaxStepOut (64) ints per slot and may run R rounds ahead, so R * rows must
+        // fit that budget: without this the non-persistent branch produced up to 68 tokens at LMAX=16 with two slots
+        // (review PPB F4) and the write below ran past the slot.
+        {
+            const int per = std::max(kb + 1, kMaxStepOut / std::max(1, R));
+            bool cut = false;
+            for (int j = 0; j < nr; j++) if (rows[j] > per) { rows[j] = per; cut = true; }
+            if (cut) brows_fit(rows, lims, kb);
+        }
     }
     e->ppb->srv_decode(run, bases, lims, kb, R, cont, nullptr, &bad, pplk ? &rows : nullptr, pplk ? &lkm : nullptr);
     for (int j = 0; j < nr; j++)  // non-finite rows: only their slots fail
@@ -8212,10 +8221,9 @@ static void ppb_step(FE* e, const std::vector<int>& run, std::vector<int> lims, 
                 }
             }
         }
-        // [w64] the caller gives every slot 64 ints (kMaxStepOut) and reads cnt[i] of them: a step that carries
-        // more is a caller/engine disagreement, and truncating it silently would emit the remainder out of order.
-        // Refuse it by name instead of writing into the neighbouring slot.
-        CHECK(toks[j].size() <= (size_t)kMaxStepOut, "qe_step_batch: slot %d produced %zu tokens, room is %d",
+        // [w64] defensive: the row clamp above keeps R * rows inside kMaxStepOut, so this can only fire if a future change
+        // bypasses it - a loud stop beats writing past the slot (review PPB F4).
+        CHECK(toks[j].size() <= (size_t)kMaxStepOut, "qe_step_batch: slot %d produced %zu tokens, room is %d (the row clamp was bypassed)",
               (int)j, toks[j].size(), (int)kMaxStepOut);
         for (size_t t = 0; t < toks[j].size(); t++) out[i * 64 + t] = toks[j][t];
         cnt[i] = (int)toks[j].size();

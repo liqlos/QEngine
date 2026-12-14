@@ -348,4 +348,124 @@ inline int alloc_rows(const int* match, const int* val, int kb, int n, int maxm,
     return sum;
 }
 
+// [evrows2] the per-row survival of a segment's rows under the launch's lossy stage: S_i(d) = P(the step's chain
+// reaches draft d), i.e. the probability that a row allocated at depth d pays one accepted token. The input is the
+// segment's own step history: steps[j] = tokens the j-th step returned (accepted drafts + one anchor row), lims[j] =
+// the accept limit it was offered (rows - 1). Kaplan-Meier by cohort: of the steps that offered row d, the share that
+// reached it. A segment's counts are blended with the launch's other segments (leave-one-out) so a fresh segment
+// inherits a prior instead of nothing; Beta(1,1) smoothing keeps a 1-2 step history from reading exactly 0 or 1.
+// Depths past the deepest offered row continue the last estimate at a 1/2 hazard per row (conservative: the match
+// cap, 1 + blk_got, is the only other bound the allocator has). Q16 fixed point, no FP: deterministic across
+// compilers. sv is [n][ev_max], draft d at sv[i * ev_max + d] for d = 1..ev_max-1; -1 = no evidence anywhere, and
+// alloc_rows_ev then keeps today's plan for that segment.
+constexpr int ev_max = 64;  // the engine's MAXP: one anchor row + at most 63 drafts
+
+inline void ev_surv_tables(const int* steps, const int* lims, int n, int stride, const int* hist, int kmax, int* sv) {
+    if (n <= 0 || !sv || stride <= 0 || kmax <= 0) return;
+    if (kmax > ev_max - 1) kmax = ev_max - 1;
+    const int W = kmax + 1;
+    std::vector<int> num((size_t)n * W, 0), den((size_t)n * W, 0);
+    for (int i = 0; i < n; i++) {
+        const int h = std::max(0, std::min(hist ? hist[i] : 0, stride));
+        for (int j = 0; j < h; j++) {
+            const int L = std::max(0, lims[(size_t)i * stride + j]);
+            const int A = std::max(0, std::min(L, steps[(size_t)i * stride + j] - 1));
+            const int top = std::min(L, kmax);
+            for (int d = 1; d <= top; d++) {
+                den[(size_t)i * W + d]++;
+                if (A >= d) num[(size_t)i * W + d]++;
+            }
+        }
+    }
+    std::vector<int> prev((size_t)n, -1);  // survival is non-increasing: a cohort ratio of a small sample is not
+    for (int d = 1; d <= kmax; d++) {
+        long long pn = 0, pd = 0;
+        for (int i = 0; i < n; i++) pn += num[(size_t)i * W + d], pd += den[(size_t)i * W + d];
+        for (int i = 0; i < n; i++) {
+            const long long ni = num[(size_t)i * W + d], di = den[(size_t)i * W + d];
+            const long long on = pn - ni, od = pd - di;  // the other segments: a prior, never this segment twice
+            long long s = -1;
+            if (di > 0 && od > 0) {
+                const long long so = ((on + 1) << 16) / (od + 2);  // the pooled prior, smoothed
+                s = ((ni << 16) + 2 * so) / (di + 2);              // this segment, two pseudo-observations of it
+            } else if (di > 0) {
+                s = ((ni + 1) << 16) / (di + 2);
+            } else if (od > 0) {
+                s = ((on + 1) << 16) / (od + 2);
+            }
+            if (s >= 0 && prev[i] >= 0 && s > prev[i]) s = prev[i];
+            sv[(size_t)i * ev_max + d] = (int)s;
+            prev[i] = (int)s;
+        }
+    }
+    for (int i = 0; i < n; i++) {  // no evidence at a depth anywhere: halve the deepest estimate per row
+        int prev = -1;
+        for (int d = 1; d <= kmax; d++) {
+            int& s = sv[(size_t)i * ev_max + d];
+            if (s < 0) s = prev >= 0 ? prev >> 1 : -1;
+            prev = s;
+        }
+    }
+}
+
+// [evrows2] the rows of every segment with the stage's loss priced in. Same contract as alloc_rows (kb + 1 rows
+// are mandatory; sum(out) <= maxm; never past the match, the ceiling or maxm; ties: larger value of the next row,
+// then the larger val weight, then the larger remaining room, then the lower index), but the value of a row is no
+// longer linear in the rows held: the next row of segment i is worth S_i(d) - lambda * c_row accepted tokens, where
+// S_i is that segment's own survival at draft depth d (ev_surv_tables) and c_row is one row's full stage pass in
+// accepted-token units (0.56 ms/row for the added lookup row; the 0.424 average also prices the two MTP rows).
+// highest next-row value: the water-fill of a concave value, which stops at the interior maximum where the next row
+// no longer pays for the stage time it occupies (sum(out) may then stay below maxm: the unused rows are the win).
+// lambda <= 0 (FLASH_PPB_EVDROP=0, the default) or no survival table: alloc_rows exactly - today's plan.
+// Pure: no env, no state, no log; unit-tested next to alloc_rows.
+inline int alloc_rows_ev(const int* sv, const int* match, const int* val, int kb, int n, int maxm, int* out, int ceiling,
+                         double lambda, double c_row) {
+    if (n <= 0 || !out) return 0;
+    bool any = false;
+    for (int i = 0; sv && i < n && !any; i++)
+        for (int d = 1; d < ev_max && !any; d++) any = sv[(size_t)i * ev_max + d] >= 0;
+    if (!any || !(lambda > 0.0) || !(c_row > 0.0)) return alloc_rows(match, val, kb, n, maxm, out, ceiling);
+    const int base = std::max(0, kb) + 1;
+    int sum = 0;
+    for (int i = 0; i < n; i++) out[i] = base, sum += base;
+    if (maxm <= sum) return sum;
+    std::vector<int> room((size_t)n, 0);
+    std::vector<long long> w((size_t)n, 0);
+    for (int i = 0; i < n; i++) {
+        const int m = match ? std::max(0, std::min(match[i], maxm)) : 0;
+        int hi = 1 + m;
+        if (ceiling > 0) hi = std::min(hi, ceiling);
+        room[i] = std::max(0, hi - base);
+        w[i] = val ? std::max(0, val[i]) : 0;
+        if (w[i] == 0) w[i] = m;
+    }
+    long long cost = (long long)(lambda * c_row * 65536.0 + 0.5);  // one row's pass, Q16 accepted tokens
+    if (cost < 0) cost = 0;
+    int left = maxm - sum;
+    while (left > 0) {
+        int best = -1;
+        long long bestv = 0;
+        for (int i = 0; i < n; i++) {
+            if (out[i] - base >= room[i]) continue;
+            const int d = out[i];  // rows held = 1 anchor + d drafts: the next row offers draft d
+            if (d <= 0 || d >= ev_max) continue;
+            const int s = sv[(size_t)i * ev_max + d];
+            if (s < 0) continue;
+            const long long v = (long long)s - cost;
+            bool take;
+            if (best < 0) take = true;
+            else if (v != bestv) take = v > bestv;
+            else if (w[i] != w[best]) take = w[i] > w[best];
+            else take = (room[i] - (out[i] - base)) > (room[best] - (out[best] - base));
+            if (take) best = i, bestv = v;
+        }
+        if (best < 0 || bestv <= 0) break;  // the interior maximum: no next row pays for its stage pass
+        out[best]++;
+        left--;
+    }
+    sum = 0;
+    for (int i = 0; i < n; i++) sum += out[i];
+    return sum;
+}
+
 }
