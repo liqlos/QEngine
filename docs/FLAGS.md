@@ -74,7 +74,7 @@ python3 bench/w64/flags.py --roots src,server --filter QE_     # плюс сер
 | `FLASH_BLK_HI` | 12 в сборке QE_Q35, 0 иначе | Порог длины матча, после которого сегмент получает широкий шаг | 1 карта Qwen4: hi 12 / lmax 8 = 660.6 против 507.8 off, lmax 16 = 614.4 (flash_seq.cu:341-348) | default-on |
 | `FLASH_BLK_Q` | 4 | Кратность числа драфтов: меньше форм графов, меньше кэша графов | 1 в лестничных армах, чтобы ширина была точной (REPORT-FOCUSED §2.3) | default-on |
 | `FLASH_BLK_L0` | 0 | Разгон первого длинного шага прогона | NOT TESTED | experimental |
-| `FLASH_NGRAM_PIN` | 0 | Пин n-грам таблицы в host RAM | таблица 20.80 ГБ pinned, общая для чекпойнтов (REPORT-FOCUSED §1.2) | default-off |
+| `FLASH_NGRAM_PIN` | **1 (код: `flash_capi.cpp:5078`, unset → pin)** | Пин n-грам таблицы в host RAM | таблица 20.80 ГБ pinned, общая для чекпойнтов | **реестр врал: код по умолчанию пинит**, проверено в docs/DEFAULTS-AUDIT.md |
 | `FLASH_LK_AIMD` | 0 | AIMD-ширина по доле приёма | 463/567 против 674/792 у фикс. W16 (W64 §1); арм вырождался в фиксированную ширину (REPORT-FOCUSED §5 п.9) | do-not-use |
 | `FLASH_LK_EMA` | 0 | Ширина по EMA принятой длины | тот же проигранный класс: 463/567 против 674/792 (W64 §1) | do-not-use |
 | `FLASH_LK_COST` | 0 | Cost-gate: ширина по принятым токенам на миллисекунду | тот же класс; на TP-пути мёртв — `q.blk_acc` там не выставляется (REVIEW-W64-ROUND2 §4) | do-not-use |
