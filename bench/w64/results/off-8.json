@@ -1,13 +1,13 @@
 {
  "tool": "agentload",
  "version": 1,
- "url": "http://127.0.0.1:18119",
+ "url": "http://127.0.0.1:18129",
  "model": "qwen4-35b-a3b-qengine",
  "note": "",
- "started_at": "2026-12-14T02:41:20",
- "ended_at": "2026-12-14T02:42:46",
+ "started_at": "2026-12-14T05:02:33",
+ "ended_at": "2026-12-14T05:04:35",
  "config": {
-  "url": "http://127.0.0.1:18119",
+  "url": "http://127.0.0.1:18129",
   "model": "qwen4-35b-a3b-qengine",
   "slots": 4,
   "turns": 3,
@@ -31,11 +31,11 @@
   "timeout": 300.0,
   "task_timeout": 600.0,
   "retries": 1,
-  "arrivals": "burst",
-  "arrival_rate": 0.0
+  "arrivals": "drain",
+  "arrival_rate": 0.5
  },
  "server": {
-  "url": "http://127.0.0.1:18119",
+  "url": "http://127.0.0.1:18129",
   "models": [
    "qwen4-35b-a3b-qengine"
   ],
@@ -58,109 +58,726 @@
  "warm": {
   "tasks": 2,
   "solved": 2,
-  "wall_s": 4.4472
+  "wall_s": 5.4914
  },
  "run": {
-  "wall_s": 86.5621,
-  "wall_hours": 0.024045,
+  "wall_s": 121.2546,
+  "wall_hours": 0.033682,
   "tasks_planned": 60,
   "tasks_attempted": 60
  },
  "counts": {
   "tasks": 60,
-  "solved": 50,
-  "failed": 10,
+  "solved": 49,
+  "failed": 11,
   "turns_planned": 180,
-  "checks": 189,
-  "turn_passes": 161,
-  "first_try_turns": 153,
-  "retries": 18,
+  "checks": 187,
+  "turn_passes": 157,
+  "first_try_turns": 149,
+  "retries": 19,
   "timeouts": 0,
   "request_errors": 0,
   "task_deadlines": 0,
   "failed_by_type": {
-   "edit": 10
+   "edit": 11
   }
  },
  "rates": {
-  "tasks_per_hour": 2079.431,
-  "success_rate": 0.8333,
-  "clean_rate": 0.7333,
-  "check_pass_rate": 0.8519
+  "tasks_per_hour": 1454.7906,
+  "success_rate": 0.8167,
+  "clean_rate": 0.7167,
+  "check_pass_rate": 0.8396
  },
  "latency": {
-  "ttcs_p50_s": 5.2603,
-  "ttcs_p95_s": 9.1155,
-  "ttcs_mean_s": 5.5244,
-  "n": 50
+  "ttcs_p50_s": 3.5744,
+  "ttcs_p95_s": 5.1301,
+  "ttcs_mean_s": 3.7403,
+  "n": 49
  },
  "ttft": {
-  "p50_s": 0.5209,
-  "p95_s": 1.1533,
-  "n": 189
+  "p50_s": 0.3122,
+  "p95_s": 0.7136,
+  "n": 187
  },
  "tokens": {
-  "prompt": 485226,
-  "completion": 12760,
-  "total": 497986,
-  "per_task": 8299.7667,
-  "per_solved_task": 9959.72,
+  "prompt": 474106,
+  "completion": 12791,
+  "total": 486897,
+  "per_task": 8114.95,
+  "per_solved_task": 9936.6735,
   "estimated": false
  },
  "queue_delay": {
-  "p50_s": 38.9141,
-  "p95_s": 76.7724,
-  "mean_s": 40.0652
+  "p50_s": 59.0001,
+  "p95_s": 112.1001,
+  "mean_s": 59.0001
  },
  "starvation": {
-  "total_s": 5.51,
-  "max_slot_s": 3.4018,
-  "mean_slot_s": 1.3775,
-  "ratio": 0.0159,
+  "total_s": 259.4895,
+  "max_slot_s": 70.096,
+  "mean_slot_s": 64.8724,
+  "ratio": 0.535,
   "slots": [
    {
     "slot": 0,
     "tasks": 15,
     "solved": 12,
-    "busy_s": 79.6473,
-    "idle_s": 6.9148,
-    "starved_s": 3.4018,
-    "tokens": 124411
+    "busy_s": 55.9436,
+    "idle_s": 65.311,
+    "starved_s": 62.0565,
+    "tokens": 124014
    },
    {
     "slot": 1,
     "tasks": 15,
     "solved": 12,
-    "busy_s": 80.9441,
-    "idle_s": 5.618,
-    "starved_s": 2.105,
-    "tokens": 119418
+    "busy_s": 57.0186,
+    "idle_s": 64.236,
+    "starved_s": 60.9815,
+    "tokens": 124684
    },
    {
     "slot": 2,
     "tasks": 15,
-    "solved": 13,
-    "busy_s": 83.5237,
-    "idle_s": 3.0384,
-    "starved_s": 0.0014,
-    "tokens": 123442
+    "solved": 12,
+    "busy_s": 49.7927,
+    "idle_s": 71.4619,
+    "starved_s": 70.096,
+    "tokens": 111635
    },
    {
     "slot": 3,
     "tasks": 15,
     "solved": 13,
-    "busy_s": 86.5601,
-    "idle_s": 0.002,
-    "starved_s": 0.0018,
-    "tokens": 130715
+    "busy_s": 54.8989,
+    "idle_s": 66.3557,
+    "starved_s": 66.3555,
+    "tokens": 126564
    }
   ]
  },
  "paced": {
-  "mode": "burst",
-  "offered_rate": 0.0,
-  "mean_in_flight": 3.8201,
+  "mode": "drain",
+  "offered_rate": 0.5,
+  "mean_in_flight": 1.795,
   "peak_in_flight": 4
+ },
+ "fairness": {
+  "basis": "per-task TTCS: first request to correct solution, tool waits and retries included; solved tasks only",
+  "service": {
+   "p50_s": 3.5744,
+   "p95_s": 5.1301,
+   "p99_s": 6.1673,
+   "mean_s": 3.7403,
+   "min_s": 2.8674,
+   "max_s": 6.7183,
+   "n": 49
+  },
+  "unsolved": 11,
+  "baseline": null,
+  "note": "no --ar-baseline FILE: per-task service distribution only; the slow-task share is not computed",
+  "tasks": [
+   {
+    "task": 0,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 3.5905,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 1,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 4.8499,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 2,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 3,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 5.5703,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 4,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 5.1947,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 5,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 4.2935,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 6,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 4.2541,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 7,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 8,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 5.0333,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 9,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.0747,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 10,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 2.8962,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 11,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.3252,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 12,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 13,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 3.8874,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 14,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.2618,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 15,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 2.9183,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 16,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.2307,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 17,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 18,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 3.8301,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 19,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.2028,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 20,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 2.942,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 21,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.7948,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 22,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 23,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 4.3648,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 24,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.0217,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 25,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 3.0832,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 26,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.1683,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 27,
+    "seed": 8,
+    "type": "edit",
+    "solved": true,
+    "service_s": 4.8493,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 28,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 4.2653,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 29,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.5649,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 30,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 3.0209,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 31,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.0354,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 32,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 33,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 3.5744,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 34,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.0833,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 35,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 2.8674,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 36,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.8457,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 37,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 38,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 6.7183,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 39,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 4.6221,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 40,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 4.4749,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 41,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.9793,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 42,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 43,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 4.3507,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 44,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 2.9945,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 45,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 3.0276,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 46,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.0566,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 47,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 48,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 4.3279,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 49,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.0283,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 50,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 3.0155,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 51,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.6702,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 52,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 53,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 3.9151,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 54,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.4517,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 55,
+    "seed": 8,
+    "type": "exact-answer",
+    "solved": true,
+    "service_s": 2.8975,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 56,
+    "seed": 8,
+    "type": "json-schema",
+    "solved": true,
+    "service_s": 3.7049,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 57,
+    "seed": 8,
+    "type": "edit",
+    "solved": false,
+    "service_s": null,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 58,
+    "seed": 8,
+    "type": "arithmetic",
+    "solved": true,
+    "service_s": 3.8886,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   },
+   {
+    "task": 59,
+    "seed": 8,
+    "type": "multiturn",
+    "solved": true,
+    "service_s": 3.2543,
+    "baseline_s": null,
+    "delta_s": null,
+    "slower": null
+   }
+  ]
  },
  "tasks": [
   {
@@ -176,18 +793,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 6.208,
+   "ttcs_s": 3.5905,
    "fail": null,
    "start_s": 0.0001,
    "queue_delay_s": 0.0001,
-   "end_s": 6.2082,
+   "end_s": 3.5906,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.7343,
-    0.5442,
-    1.8004
+    0.2924,
+    0.494,
+    0.5269
    ],
    "turns": [
     {
@@ -196,8 +813,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 1.2125,
-     "ttft_s": 0.7343,
+     "latency_s": 0.3908,
+     "ttft_s": 0.2924,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -208,8 +825,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.9552,
-     "ttft_s": 0.5442,
+     "latency_s": 0.5968,
+     "ttft_s": 0.494,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -220,15 +837,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 2.0399,
-     "ttft_s": 1.8004,
+     "latency_s": 0.6025,
+     "ttft_s": 0.5269,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 0.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 1,
@@ -243,18 +860,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 9.6245,
+   "ttcs_s": 4.8499,
    "fail": null,
-   "start_s": 0.0008,
-   "queue_delay_s": 0.0008,
-   "end_s": 9.6253,
+   "start_s": 2.0001,
+   "queue_delay_s": 2.0001,
+   "end_s": 6.85,
    "prompt_tokens": 7911,
-   "completion_tokens": 245,
+   "completion_tokens": 191,
    "estimated_tokens": false,
    "ttfts": [
-    0.8664,
-    2.4334,
-    1.3692
+    0.2857,
+    0.6061,
+    0.657
    ],
    "turns": [
     {
@@ -263,10 +880,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 1.5853,
-     "ttft_s": 0.8664,
+     "latency_s": 0.6119,
+     "ttft_s": 0.2857,
      "prompt_tokens": 1340,
-     "completion_tokens": 110,
+     "completion_tokens": 100,
      "error": null
     },
     {
@@ -275,10 +892,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 4.2724,
-     "ttft_s": 2.4334,
+     "latency_s": 0.9309,
+     "ttft_s": 0.6061,
      "prompt_tokens": 2636,
-     "completion_tokens": 93,
+     "completion_tokens": 49,
      "error": null
     },
     {
@@ -287,15 +904,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 1.7664,
-     "ttft_s": 1.3692,
+     "latency_s": 1.3067,
+     "ttft_s": 0.657,
      "prompt_tokens": 3935,
      "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 2.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 2,
@@ -312,16 +929,16 @@
    "deadline_hit": false,
    "ttcs_s": null,
    "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 0.0012,
-   "queue_delay_s": 0.0012,
-   "end_s": 7.1887,
+   "start_s": 4.0001,
+   "queue_delay_s": 4.0001,
+   "end_s": 7.72,
    "prompt_tokens": 6545,
-   "completion_tokens": 270,
+   "completion_tokens": 275,
    "estimated_tokens": false,
    "ttfts": [
-    0.8641,
-    1.5742,
-    0.9545
+    0.4906,
+    1.2065,
+    0.1544
    ],
    "turns": [
     {
@@ -330,10 +947,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 1.5203,
-     "ttft_s": 0.8641,
+     "latency_s": 0.814,
+     "ttft_s": 0.4906,
      "prompt_tokens": 1322,
-     "completion_tokens": 93,
+     "completion_tokens": 98,
      "error": null
     },
     {
@@ -342,8 +959,8 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.9164,
-     "ttft_s": 1.5742,
+     "latency_s": 1.2777,
+     "ttft_s": 1.2065,
      "prompt_tokens": 2580,
      "completion_tokens": 21,
      "error": null
@@ -354,15 +971,15 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 2.7503,
-     "ttft_s": 0.9545,
+     "latency_s": 0.6279,
+     "ttft_s": 0.1544,
      "prompt_tokens": 2643,
      "completion_tokens": 156,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 4.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 3,
@@ -372,24 +989,23 @@
    "solved": true,
    "turns_total": 3,
    "turns_ok": 3,
-   "checks": 4,
-   "retries": 1,
+   "checks": 3,
+   "retries": 0,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 9.9074,
+   "ttcs_s": 5.5703,
    "fail": null,
-   "start_s": 0.0017,
-   "queue_delay_s": 0.0017,
-   "end_s": 9.9091,
-   "prompt_tokens": 10889,
-   "completion_tokens": 441,
+   "start_s": 6.0001,
+   "queue_delay_s": 6.0001,
+   "end_s": 11.5703,
+   "prompt_tokens": 7993,
+   "completion_tokens": 285,
    "estimated_tokens": false,
    "ttfts": [
-    1.1859,
-    0.9872,
-    1.0472,
-    0.7654
+    0.6359,
+    0.7196,
+    0.9624
    ],
    "turns": [
     {
@@ -398,8 +1014,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 1.4106,
-     "ttft_s": 1.1859,
+     "latency_s": 1.0775,
+     "ttft_s": 0.6359,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -407,24 +1023,12 @@
     {
      "i": 1,
      "attempt": 1,
-     "ok": false,
-     "why": "codes ['ERR-2474', 'ERR-5686'] != ['ERR-2474', 'ERR-5686', 'ERR-6885']",
-     "reply": "ERR-743,ERR-2474,ERR-5686",
-     "latency_s": 3.1528,
-     "ttft_s": 0.9872,
-     "prompt_tokens": 2704,
-     "completion_tokens": 156,
-     "error": null
-    },
-    {
-     "i": 1,
-     "attempt": 2,
      "ok": true,
      "why": "code set matched",
-     "reply": "ERR-2474,ERR-5686,ERR-6885,ERR-743",
-     "latency_s": 2.1326,
-     "ttft_s": 1.0472,
-     "prompt_tokens": 2800,
+     "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
+     "latency_s": 1.3098,
+     "ttft_s": 0.7196,
+     "prompt_tokens": 2704,
      "completion_tokens": 163,
      "error": null
     },
@@ -434,15 +1038,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 1.2107,
-     "ttft_s": 0.7654,
-     "prompt_tokens": 4065,
+     "latency_s": 1.1822,
+     "ttft_s": 0.9624,
+     "prompt_tokens": 3969,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 6.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 4,
@@ -457,18 +1061,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.8745,
+   "ttcs_s": 5.1947,
    "fail": null,
-   "start_s": 6.2082,
-   "queue_delay_s": 6.2082,
-   "end_s": 11.0827,
+   "start_s": 8.0001,
+   "queue_delay_s": 8.0001,
+   "end_s": 13.1948,
    "prompt_tokens": 7614,
-   "completion_tokens": 81,
+   "completion_tokens": 105,
    "estimated_tokens": false,
    "ttfts": [
-    0.5621,
-    0.5209,
-    0.7545
+    0.6075,
+    0.6164,
+    0.7413
    ],
    "turns": [
     {
@@ -477,8 +1081,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.6551,
-     "ttft_s": 0.5621,
+     "latency_s": 0.8583,
+     "ttft_s": 0.6075,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -489,10 +1093,10 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 1.3802,
-     "ttft_s": 0.5209,
+     "latency_s": 1.5074,
+     "ttft_s": 0.6164,
      "prompt_tokens": 2533,
-     "completion_tokens": 38,
+     "completion_tokens": 62,
      "error": null
     },
     {
@@ -501,15 +1105,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 0.8388,
-     "ttft_s": 0.7545,
+     "latency_s": 0.8284,
+     "ttft_s": 0.7413,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 8.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 5,
@@ -524,18 +1128,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.281,
+   "ttcs_s": 4.2935,
    "fail": null,
-   "start_s": 9.6253,
-   "queue_delay_s": 9.6253,
-   "end_s": 13.9063,
+   "start_s": 10.0001,
+   "queue_delay_s": 10.0001,
+   "end_s": 14.2936,
    "prompt_tokens": 7778,
-   "completion_tokens": 88,
+   "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.2414,
-    0.5981,
-    0.4811
+    0.8838,
+    0.3152,
+    0.5373
    ],
    "turns": [
     {
@@ -544,8 +1148,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.5174,
-     "ttft_s": 0.2414,
+     "latency_s": 1.0201,
+     "ttft_s": 0.8838,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -556,10 +1160,10 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 1.009,
-     "ttft_s": 0.5981,
+     "latency_s": 0.6466,
+     "ttft_s": 0.3152,
      "prompt_tokens": 2593,
-     "completion_tokens": 34,
+     "completion_tokens": 30,
      "error": null
     },
     {
@@ -568,15 +1172,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 0.7543,
-     "ttft_s": 0.4811,
+     "latency_s": 0.6263,
+     "ttft_s": 0.5373,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 10.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 6,
@@ -591,18 +1195,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.9913,
+   "ttcs_s": 4.2541,
    "fail": null,
-   "start_s": 7.1887,
-   "queue_delay_s": 7.1887,
-   "end_s": 12.18,
+   "start_s": 12.0001,
+   "queue_delay_s": 12.0001,
+   "end_s": 16.2542,
    "prompt_tokens": 7911,
-   "completion_tokens": 213,
+   "completion_tokens": 212,
    "estimated_tokens": false,
    "ttfts": [
-    0.1645,
-    0.6889,
-    0.6376
+    0.3239,
+    0.374,
+    0.4149
    ],
    "turns": [
     {
@@ -611,10 +1215,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 0.5838,
-     "ttft_s": 0.1645,
+     "latency_s": 0.8677,
+     "ttft_s": 0.3239,
      "prompt_tokens": 1340,
-     "completion_tokens": 91,
+     "completion_tokens": 90,
      "error": null
     },
     {
@@ -623,8 +1227,8 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 1.3325,
-     "ttft_s": 0.6889,
+     "latency_s": 0.5852,
+     "ttft_s": 0.374,
      "prompt_tokens": 2636,
      "completion_tokens": 80,
      "error": null
@@ -635,15 +1239,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 1.0745,
-     "ttft_s": 0.6376,
+     "latency_s": 0.8007,
+     "ttft_s": 0.4149,
      "prompt_tokens": 3935,
      "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 12.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 7,
@@ -660,16 +1264,16 @@
    "deadline_hit": false,
    "ttcs_s": null,
    "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 9.9091,
-   "queue_delay_s": 9.9091,
-   "end_s": 13.8847,
+   "start_s": 14.0001,
+   "queue_delay_s": 14.0001,
+   "end_s": 16.8592,
    "prompt_tokens": 6545,
-   "completion_tokens": 267,
+   "completion_tokens": 203,
    "estimated_tokens": false,
    "ttfts": [
-    0.2022,
-    0.5635,
-    0.181
+    0.3011,
+    0.6221,
+    0.1988
    ],
    "turns": [
     {
@@ -678,10 +1282,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 0.9559,
-     "ttft_s": 0.2022,
+     "latency_s": 0.6347,
+     "ttft_s": 0.3011,
      "prompt_tokens": 1322,
-     "completion_tokens": 90,
+     "completion_tokens": 91,
      "error": null
     },
     {
@@ -690,8 +1294,8 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 0.6438,
-     "ttft_s": 0.5635,
+     "latency_s": 0.7051,
+     "ttft_s": 0.6221,
      "prompt_tokens": 2580,
      "completion_tokens": 21,
      "error": null
@@ -702,15 +1306,15 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.3756,
-     "ttft_s": 0.181,
+     "latency_s": 0.5188,
+     "ttft_s": 0.1988,
      "prompt_tokens": 2643,
-     "completion_tokens": 156,
+     "completion_tokens": 91,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 14.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 8,
@@ -720,23 +1324,24 @@
    "solved": true,
    "turns_total": 3,
    "turns_ok": 3,
-   "checks": 3,
-   "retries": 0,
+   "checks": 4,
+   "retries": 1,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.9598,
+   "ttcs_s": 5.0333,
    "fail": null,
-   "start_s": 11.0827,
-   "queue_delay_s": 11.0827,
-   "end_s": 17.0424,
-   "prompt_tokens": 7993,
-   "completion_tokens": 285,
+   "start_s": 16.0001,
+   "queue_delay_s": 16.0001,
+   "end_s": 21.0333,
+   "prompt_tokens": 10883,
+   "completion_tokens": 435,
    "estimated_tokens": false,
    "ttfts": [
-    0.647,
-    0.4167,
-    0.7127
+    0.2589,
+    0.1998,
+    0.1909,
+    0.3559
    ],
    "turns": [
     {
@@ -745,8 +1350,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 1.3653,
-     "ttft_s": 0.647,
+     "latency_s": 0.5205,
+     "ttft_s": 0.2589,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -754,13 +1359,25 @@
     {
      "i": 1,
      "attempt": 1,
+     "ok": false,
+     "why": "codes ['ERR-2474', 'ERR-5686'] != ['ERR-2474', 'ERR-5686', 'ERR-6885']",
+     "reply": "ERR-2474,ERR-5686,ERR-743",
+     "latency_s": 0.9671,
+     "ttft_s": 0.1998,
+     "prompt_tokens": 2704,
+     "completion_tokens": 156,
+     "error": null
+    },
+    {
+     "i": 1,
+     "attempt": 2,
      "ok": true,
      "why": "code set matched",
-     "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
-     "latency_s": 1.4099,
-     "ttft_s": 0.4167,
-     "prompt_tokens": 2704,
-     "completion_tokens": 163,
+     "reply": "ERR-2474,ERR-5686,ERR-6885",
+     "latency_s": 0.7518,
+     "ttft_s": 0.1909,
+     "prompt_tokens": 2800,
+     "completion_tokens": 157,
      "error": null
     },
     {
@@ -769,15 +1386,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 1.1842,
-     "ttft_s": 0.7127,
-     "prompt_tokens": 3969,
+     "latency_s": 0.7934,
+     "ttft_s": 0.3559,
+     "prompt_tokens": 4059,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 16.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 9,
@@ -792,18 +1409,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.4839,
+   "ttcs_s": 3.0747,
    "fail": null,
-   "start_s": 13.9063,
-   "queue_delay_s": 13.9063,
-   "end_s": 19.3902,
+   "start_s": 18.0001,
+   "queue_delay_s": 18.0001,
+   "end_s": 21.0747,
    "prompt_tokens": 7614,
    "completion_tokens": 85,
    "estimated_tokens": false,
    "ttfts": [
-    0.3739,
-    0.7441,
-    0.7883
+    0.2105,
+    0.1878,
+    0.3604
    ],
    "turns": [
     {
@@ -812,8 +1429,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.4643,
-     "ttft_s": 0.3739,
+     "latency_s": 0.278,
+     "ttft_s": 0.2105,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -824,8 +1441,8 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 1.5121,
-     "ttft_s": 0.7441,
+     "latency_s": 0.3544,
+     "ttft_s": 0.1878,
      "prompt_tokens": 2533,
      "completion_tokens": 42,
      "error": null
@@ -836,15 +1453,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.5069,
-     "ttft_s": 0.7883,
+     "latency_s": 0.4419,
+     "ttft_s": 0.3604,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 18.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 10,
@@ -859,18 +1476,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.4222,
+   "ttcs_s": 2.8962,
    "fail": null,
-   "start_s": 12.18,
-   "queue_delay_s": 12.18,
-   "end_s": 16.6022,
+   "start_s": 20.0001,
+   "queue_delay_s": 20.0001,
+   "end_s": 22.8963,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.2502,
-    0.5229,
-    0.9011
+    0.1632,
+    0.1785,
+    0.352
    ],
    "turns": [
     {
@@ -879,8 +1496,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.5335,
-     "ttft_s": 0.2502,
+     "latency_s": 0.2355,
+     "ttft_s": 0.1632,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -891,8 +1508,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.6675,
-     "ttft_s": 0.5229,
+     "latency_s": 0.2444,
+     "ttft_s": 0.1785,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -903,15 +1520,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 1.2209,
-     "ttft_s": 0.9011,
+     "latency_s": 0.4159,
+     "ttft_s": 0.352,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 20.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 11,
@@ -926,18 +1543,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.7889,
+   "ttcs_s": 3.3252,
    "fail": null,
-   "start_s": 13.8847,
-   "queue_delay_s": 13.8847,
-   "end_s": 19.6736,
+   "start_s": 22.0001,
+   "queue_delay_s": 22.0001,
+   "end_s": 25.3252,
    "prompt_tokens": 7911,
-   "completion_tokens": 219,
+   "completion_tokens": 218,
    "estimated_tokens": false,
    "ttfts": [
-    0.3541,
-    0.6192,
-    1.1794
+    0.1663,
+    0.1795,
+    0.347
    ],
    "turns": [
     {
@@ -946,10 +1563,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 0.7764,
-     "ttft_s": 0.3541,
+     "latency_s": 0.3837,
+     "ttft_s": 0.1663,
      "prompt_tokens": 1340,
-     "completion_tokens": 97,
+     "completion_tokens": 78,
      "error": null
     },
     {
@@ -958,10 +1575,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 1.3601,
-     "ttft_s": 0.6192,
+     "latency_s": 0.5075,
+     "ttft_s": 0.1795,
      "prompt_tokens": 2636,
-     "completion_tokens": 80,
+     "completion_tokens": 98,
      "error": null
     },
     {
@@ -970,15 +1587,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 1.652,
-     "ttft_s": 1.1794,
+     "latency_s": 0.4334,
+     "ttft_s": 0.347,
      "prompt_tokens": 3935,
      "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 22.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 12,
@@ -995,16 +1612,16 @@
    "deadline_hit": false,
    "ttcs_s": null,
    "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 17.0425,
-   "queue_delay_s": 17.0425,
-   "end_s": 20.5737,
+   "start_s": 24.0001,
+   "queue_delay_s": 24.0001,
+   "end_s": 26.5459,
    "prompt_tokens": 6545,
-   "completion_tokens": 275,
+   "completion_tokens": 269,
    "estimated_tokens": false,
    "ttfts": [
-    0.1595,
-    0.8839,
-    0.3437
+    0.1723,
+    0.3271,
+    0.4197
    ],
    "turns": [
     {
@@ -1013,10 +1630,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 0.4669,
-     "ttft_s": 0.1595,
+     "latency_s": 0.3429,
+     "ttft_s": 0.1723,
      "prompt_tokens": 1322,
-     "completion_tokens": 98,
+     "completion_tokens": 74,
      "error": null
     },
     {
@@ -1025,10 +1642,10 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.1485,
-     "ttft_s": 0.8839,
+     "latency_s": 0.4752,
+     "ttft_s": 0.3271,
      "prompt_tokens": 2580,
-     "completion_tokens": 21,
+     "completion_tokens": 39,
      "error": null
     },
     {
@@ -1037,15 +1654,15 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 0.9155,
-     "ttft_s": 0.3437,
+     "latency_s": 0.7274,
+     "ttft_s": 0.4197,
      "prompt_tokens": 2643,
      "completion_tokens": 156,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 24.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 13,
@@ -1060,18 +1677,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.1085,
+   "ttcs_s": 3.8874,
    "fail": null,
-   "start_s": 19.3902,
-   "queue_delay_s": 19.3902,
-   "end_s": 24.4987,
+   "start_s": 26.0001,
+   "queue_delay_s": 26.0001,
+   "end_s": 29.8875,
    "prompt_tokens": 7993,
    "completion_tokens": 285,
    "estimated_tokens": false,
    "ttfts": [
-    0.2694,
-    0.4759,
-    0.5667
+    0.2498,
+    0.1804,
+    0.5013
    ],
    "turns": [
     {
@@ -1080,8 +1697,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.7925,
-     "ttft_s": 0.2694,
+     "latency_s": 0.3606,
+     "ttft_s": 0.2498,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -1091,9 +1708,9 @@
      "attempt": 1,
      "ok": true,
      "why": "code set matched",
-     "reply": "ERR-2474, ERR-5686, ERR-6885, ERR-743",
-     "latency_s": 1.4006,
-     "ttft_s": 0.4759,
+     "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
+     "latency_s": 0.9,
+     "ttft_s": 0.1804,
      "prompt_tokens": 2704,
      "completion_tokens": 163,
      "error": null
@@ -1104,15 +1721,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 0.9149,
-     "ttft_s": 0.5667,
+     "latency_s": 0.6264,
+     "ttft_s": 0.5013,
      "prompt_tokens": 3969,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 26.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 14,
@@ -1127,18 +1744,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.1375,
+   "ttcs_s": 3.2618,
    "fail": null,
-   "start_s": 16.6022,
-   "queue_delay_s": 16.6022,
-   "end_s": 21.7397,
+   "start_s": 28.0001,
+   "queue_delay_s": 28.0001,
+   "end_s": 31.2618,
    "prompt_tokens": 7614,
-   "completion_tokens": 71,
+   "completion_tokens": 85,
    "estimated_tokens": false,
    "ttfts": [
-    0.2623,
-    1.0126,
-    1.0009
+    0.1685,
+    0.5009,
+    0.3336
    ],
    "turns": [
     {
@@ -1147,8 +1764,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.3583,
-     "ttft_s": 0.2623,
+     "latency_s": 0.249,
+     "ttft_s": 0.1685,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -1159,10 +1776,10 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 1.6372,
-     "ttft_s": 1.0126,
+     "latency_s": 0.6085,
+     "ttft_s": 0.5009,
      "prompt_tokens": 2533,
-     "completion_tokens": 28,
+     "completion_tokens": 42,
      "error": null
     },
     {
@@ -1171,15 +1788,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.1416,
-     "ttft_s": 1.0009,
+     "latency_s": 0.4039,
+     "ttft_s": 0.3336,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 28.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 15,
@@ -1194,18 +1811,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.2423,
+   "ttcs_s": 2.9183,
    "fail": null,
-   "start_s": 19.6737,
-   "queue_delay_s": 19.6737,
-   "end_s": 23.9159,
+   "start_s": 30.0001,
+   "queue_delay_s": 30.0001,
+   "end_s": 32.9183,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.33,
-    0.4601,
-    0.6134
+    0.1679,
+    0.2073,
+    0.3401
    ],
    "turns": [
     {
@@ -1214,8 +1831,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.4625,
-     "ttft_s": 0.33,
+     "latency_s": 0.2406,
+     "ttft_s": 0.1679,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -1226,8 +1843,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.7717,
-     "ttft_s": 0.4601,
+     "latency_s": 0.2732,
+     "ttft_s": 0.2073,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -1238,15 +1855,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 1.0077,
-     "ttft_s": 0.6134,
+     "latency_s": 0.4041,
+     "ttft_s": 0.3401,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 30.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 16,
@@ -1261,18 +1878,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.4679,
+   "ttcs_s": 3.2307,
    "fail": null,
-   "start_s": 20.5737,
-   "queue_delay_s": 20.5737,
-   "end_s": 26.0416,
+   "start_s": 32.0001,
+   "queue_delay_s": 32.0001,
+   "end_s": 35.2307,
    "prompt_tokens": 7911,
-   "completion_tokens": 192,
+   "completion_tokens": 231,
    "estimated_tokens": false,
    "ttfts": [
-    0.5131,
-    0.475,
-    0.5606
+    0.1689,
+    0.1788,
+    0.3389
    ],
    "turns": [
     {
@@ -1281,10 +1898,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 1.6907,
-     "ttft_s": 0.5131,
+     "latency_s": 0.4888,
+     "ttft_s": 0.1689,
      "prompt_tokens": 1340,
-     "completion_tokens": 101,
+     "completion_tokens": 109,
      "error": null
     },
     {
@@ -1293,10 +1910,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 1.0708,
-     "ttft_s": 0.475,
+     "latency_s": 0.3158,
+     "ttft_s": 0.1788,
      "prompt_tokens": 2636,
-     "completion_tokens": 49,
+     "completion_tokens": 80,
      "error": null
     },
     {
@@ -1305,15 +1922,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 0.7059,
-     "ttft_s": 0.5606,
+     "latency_s": 0.4256,
+     "ttft_s": 0.3389,
      "prompt_tokens": 3935,
      "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 32.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 17,
@@ -1330,16 +1947,16 @@
    "deadline_hit": false,
    "ttcs_s": null,
    "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 24.4987,
-   "queue_delay_s": 24.4987,
-   "end_s": 29.4302,
+   "start_s": 34.0001,
+   "queue_delay_s": 34.0001,
+   "end_s": 37.0761,
    "prompt_tokens": 6545,
-   "completion_tokens": 347,
+   "completion_tokens": 349,
    "estimated_tokens": false,
    "ttfts": [
-    0.1672,
-    0.6963,
-    0.2357
+    0.179,
+    0.339,
+    0.2495
    ],
    "turns": [
     {
@@ -1348,10 +1965,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 0.5859,
-     "ttft_s": 0.1672,
+     "latency_s": 0.4517,
+     "ttft_s": 0.179,
      "prompt_tokens": 1322,
-     "completion_tokens": 98,
+     "completion_tokens": 93,
      "error": null
     },
     {
@@ -1360,10 +1977,10 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.255,
-     "ttft_s": 0.6963,
+     "latency_s": 0.9127,
+     "ttft_s": 0.339,
      "prompt_tokens": 2580,
-     "completion_tokens": 93,
+     "completion_tokens": 100,
      "error": null
     },
     {
@@ -1372,15 +1989,15 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 2.0903,
-     "ttft_s": 0.2357,
+     "latency_s": 0.7113,
+     "ttft_s": 0.2495,
      "prompt_tokens": 2643,
      "completion_tokens": 156,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 34.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 18,
@@ -1395,18 +2012,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.3292,
+   "ttcs_s": 3.8301,
    "fail": null,
-   "start_s": 21.7397,
-   "queue_delay_s": 21.7397,
-   "end_s": 27.0689,
-   "prompt_tokens": 7987,
-   "completion_tokens": 279,
+   "start_s": 36.0001,
+   "queue_delay_s": 36.0001,
+   "end_s": 39.8301,
+   "prompt_tokens": 7993,
+   "completion_tokens": 285,
    "estimated_tokens": false,
    "ttfts": [
-    0.1909,
-    0.3976,
-    0.7498
+    0.1914,
+    0.1651,
+    0.5167
    ],
    "turns": [
     {
@@ -1415,8 +2032,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.422,
-     "ttft_s": 0.1909,
+     "latency_s": 0.3016,
+     "ttft_s": 0.1914,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -1426,11 +2043,11 @@
      "attempt": 1,
      "ok": true,
      "why": "code set matched",
-     "reply": "ERR-2474, ERR-5686, ERR-6885",
-     "latency_s": 1.8672,
-     "ttft_s": 0.3976,
+     "reply": "ERR-743, ERR-2474, ERR-5686, ERR-6885",
+     "latency_s": 0.8909,
+     "ttft_s": 0.1651,
      "prompt_tokens": 2704,
-     "completion_tokens": 157,
+     "completion_tokens": 163,
      "error": null
     },
     {
@@ -1439,15 +2056,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 1.0395,
-     "ttft_s": 0.7498,
-     "prompt_tokens": 3963,
+     "latency_s": 0.6372,
+     "ttft_s": 0.5167,
+     "prompt_tokens": 3969,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 36.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 19,
@@ -1462,18 +2079,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.2441,
+   "ttcs_s": 3.2028,
    "fail": null,
-   "start_s": 23.9159,
-   "queue_delay_s": 23.9159,
-   "end_s": 29.16,
+   "start_s": 38.0001,
+   "queue_delay_s": 38.0001,
+   "end_s": 41.2028,
    "prompt_tokens": 7614,
-   "completion_tokens": 90,
+   "completion_tokens": 85,
    "estimated_tokens": false,
    "ttfts": [
-    0.3396,
-    0.5544,
-    0.8269
+    0.196,
+    0.4546,
+    0.3194
    ],
    "turns": [
     {
@@ -1482,8 +2099,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.4379,
-     "ttft_s": 0.3396,
+     "latency_s": 0.2526,
+     "ttft_s": 0.196,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -1494,10 +2111,10 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 1.4825,
-     "ttft_s": 0.5544,
+     "latency_s": 0.5667,
+     "ttft_s": 0.4546,
      "prompt_tokens": 2533,
-     "completion_tokens": 47,
+     "completion_tokens": 42,
      "error": null
     },
     {
@@ -1506,15 +2123,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.3233,
-     "ttft_s": 0.8269,
+     "latency_s": 0.3831,
+     "ttft_s": 0.3194,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 38.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 20,
@@ -1529,18 +2146,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.7575,
+   "ttcs_s": 2.942,
    "fail": null,
-   "start_s": 26.0416,
-   "queue_delay_s": 26.0416,
-   "end_s": 30.7991,
+   "start_s": 40.0001,
+   "queue_delay_s": 40.0001,
+   "end_s": 42.942,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.725,
-    0.8107,
-    0.3313
+    0.1746,
+    0.1772,
+    0.3799
    ],
    "turns": [
     {
@@ -1549,8 +2166,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.872,
-     "ttft_s": 0.725,
+     "latency_s": 0.2466,
+     "ttft_s": 0.1746,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -1561,8 +2178,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 1.4668,
-     "ttft_s": 0.8107,
+     "latency_s": 0.2432,
+     "ttft_s": 0.1772,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -1573,15 +2190,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 0.4183,
-     "ttft_s": 0.3313,
+     "latency_s": 0.4518,
+     "ttft_s": 0.3799,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 40.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 21,
@@ -1596,18 +2213,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.2009,
+   "ttcs_s": 3.7948,
    "fail": null,
-   "start_s": 29.4302,
-   "queue_delay_s": 29.4302,
-   "end_s": 34.631,
-   "prompt_tokens": 7887,
-   "completion_tokens": 163,
+   "start_s": 42.0001,
+   "queue_delay_s": 42.0001,
+   "end_s": 45.7948,
+   "prompt_tokens": 7911,
+   "completion_tokens": 231,
    "estimated_tokens": false,
    "ttfts": [
-    0.2292,
-    0.4134,
-    0.9348
+    0.1671,
+    0.3226,
+    0.3453
    ],
    "turns": [
     {
@@ -1615,11 +2232,11 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\":26333,\"retries\":5,\"cached\":true,\"duration_ms\":1958,\"status\":\"queued\"}",
-     "latency_s": 0.8097,
-     "ttft_s": 0.2292,
+     "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
+     "latency_s": 0.8892,
+     "ttft_s": 0.1671,
      "prompt_tokens": 1340,
-     "completion_tokens": 93,
+     "completion_tokens": 109,
      "error": null
     },
     {
@@ -1627,11 +2244,11 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\":54531,\"retries\":1,\"cached\":true,\"duration_ms\":2625,\"status\":\"queued\"}",
-     "latency_s": 0.685,
-     "ttft_s": 0.4134,
-     "prompt_tokens": 2628,
-     "completion_tokens": 36,
+     "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
+     "latency_s": 0.4731,
+     "ttft_s": 0.3226,
+     "prompt_tokens": 2636,
+     "completion_tokens": 80,
      "error": null
     },
     {
@@ -1639,96 +2256,70 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\":76086,\"retries\":2,\"cached\":true,\"duration_ms\":2950,\"status\":\"degraded\"}",
-     "latency_s": 1.7057,
-     "ttft_s": 0.9348,
-     "prompt_tokens": 3919,
-     "completion_tokens": 34,
+     "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
+     "latency_s": 0.432,
+     "ttft_s": 0.3453,
+     "prompt_tokens": 3935,
+     "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 42.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 22,
    "seed": 8,
    "slot": 2,
    "type": "edit",
-   "solved": true,
+   "solved": false,
    "turns_total": 3,
-   "turns_ok": 3,
-   "checks": 4,
+   "turns_ok": 0,
+   "checks": 2,
    "retries": 1,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 8.4935,
-   "fail": null,
-   "start_s": 27.0689,
-   "queue_delay_s": 27.0689,
-   "end_s": 35.5624,
-   "prompt_tokens": 10447,
-   "completion_tokens": 512,
+   "ttcs_s": null,
+   "fail": "turn 1: replacement line(s) missing or not exact",
+   "start_s": 44.0001,
+   "queue_delay_s": 44.0001,
+   "end_s": 45.2,
+   "prompt_tokens": 2707,
+   "completion_tokens": 233,
    "estimated_tokens": false,
    "ttfts": [
-    0.1677,
-    0.3457,
-    0.2237,
-    1.2675
+    0.2236,
+    0.1881
    ],
    "turns": [
     {
      "i": 0,
      "attempt": 1,
-     "ok": true,
-     "why": "replacement lines exact",
-     "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 0.7249,
-     "ttft_s": 0.1677,
-     "prompt_tokens": 1322,
-     "completion_tokens": 98,
-     "error": null
-    },
-    {
-     "i": 1,
-     "attempt": 1,
      "ok": false,
      "why": "replacement line(s) missing or not exact",
-     "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.1707,
-     "ttft_s": 0.3457,
-     "prompt_tokens": 2580,
-     "completion_tokens": 98,
+     "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
+     "latency_s": 0.4643,
+     "ttft_s": 0.2236,
+     "prompt_tokens": 1322,
+     "completion_tokens": 77,
      "error": null
     },
     {
-     "i": 1,
+     "i": 0,
      "attempt": 2,
-     "ok": true,
-     "why": "replacement lines exact",
-     "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.9886,
-     "ttft_s": 0.2237,
-     "prompt_tokens": 2643,
-     "completion_tokens": 157,
-     "error": null
-    },
-    {
-     "i": 2,
-     "attempt": 1,
-     "ok": true,
-     "why": "replacement lines exact",
-     "reply": "total = lift_rows_0c(cleaned) return lift_rows_0c(cleaned)",
-     "latency_s": 2.6087,
-     "ttft_s": 1.2675,
-     "prompt_tokens": 3902,
-     "completion_tokens": 159,
+     "ok": false,
+     "why": "replacement line(s) missing or not exact",
+     "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
+     "latency_s": 0.7355,
+     "ttft_s": 0.1881,
+     "prompt_tokens": 1385,
+     "completion_tokens": 156,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 44.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 23,
@@ -1743,19 +2334,19 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 7.6878,
+   "ttcs_s": 4.3648,
    "fail": null,
-   "start_s": 29.16,
-   "queue_delay_s": 29.16,
-   "end_s": 36.8478,
+   "start_s": 46.0001,
+   "queue_delay_s": 46.0001,
+   "end_s": 50.3648,
    "prompt_tokens": 10883,
    "completion_tokens": 435,
    "estimated_tokens": false,
    "ttfts": [
-    0.2531,
-    0.3097,
-    0.4879,
-    0.6229
+    0.1648,
+    0.1763,
+    0.3852,
+    0.4306
    ],
    "turns": [
     {
@@ -1764,8 +2355,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.652,
-     "ttft_s": 0.2531,
+     "latency_s": 0.2636,
+     "ttft_s": 0.1648,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -1775,9 +2366,9 @@
      "attempt": 1,
      "ok": false,
      "why": "codes ['ERR-2474', 'ERR-5686'] != ['ERR-2474', 'ERR-5686', 'ERR-6885']",
-     "reply": "ERR-743, ERR-2474, ERR-5686",
-     "latency_s": 1.4036,
-     "ttft_s": 0.3097,
+     "reply": "ERR-743,ERR-2474,ERR-5686",
+     "latency_s": 0.6466,
+     "ttft_s": 0.1763,
      "prompt_tokens": 2704,
      "completion_tokens": 156,
      "error": null
@@ -1787,9 +2378,9 @@
      "attempt": 2,
      "ok": true,
      "why": "code set matched",
-     "reply": "ERR-2474, ERR-5686, ERR-6885",
-     "latency_s": 2.6851,
-     "ttft_s": 0.4879,
+     "reply": "ERR-2474,ERR-5686,ERR-6885",
+     "latency_s": 0.8676,
+     "ttft_s": 0.3852,
      "prompt_tokens": 2800,
      "completion_tokens": 157,
      "error": null
@@ -1800,15 +2391,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 0.9467,
-     "ttft_s": 0.6229,
+     "latency_s": 0.5864,
+     "ttft_s": 0.4306,
      "prompt_tokens": 4059,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 46.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 24,
@@ -1823,18 +2414,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.114,
+   "ttcs_s": 3.0217,
    "fail": null,
-   "start_s": 30.7991,
-   "queue_delay_s": 30.7991,
-   "end_s": 34.9131,
+   "start_s": 48.0001,
+   "queue_delay_s": 48.0001,
+   "end_s": 51.0218,
    "prompt_tokens": 7614,
    "completion_tokens": 85,
    "estimated_tokens": false,
    "ttfts": [
-    0.3207,
-    0.4944,
-    0.7053
+    0.3075,
+    0.1595,
+    0.3321
    ],
    "turns": [
     {
@@ -1843,8 +2434,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.4219,
-     "ttft_s": 0.3207,
+     "latency_s": 0.3706,
+     "ttft_s": 0.3075,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -1855,8 +2446,8 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 0.6542,
-     "ttft_s": 0.4944,
+     "latency_s": 0.2546,
+     "ttft_s": 0.1595,
      "prompt_tokens": 2533,
      "completion_tokens": 42,
      "error": null
@@ -1867,15 +2458,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.0376,
-     "ttft_s": 0.7053,
+     "latency_s": 0.3962,
+     "ttft_s": 0.3321,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 48.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 25,
@@ -1890,18 +2481,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 3.783,
+   "ttcs_s": 3.0832,
    "fail": null,
-   "start_s": 34.631,
-   "queue_delay_s": 34.631,
-   "end_s": 38.414,
+   "start_s": 50.0001,
+   "queue_delay_s": 50.0001,
+   "end_s": 53.0833,
    "prompt_tokens": 7778,
    "completion_tokens": 88,
    "estimated_tokens": false,
    "ttfts": [
-    0.2518,
-    0.3761,
-    0.5785
+    0.2857,
+    0.1922,
+    0.3232
    ],
    "turns": [
     {
@@ -1910,8 +2501,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.5631,
-     "ttft_s": 0.2518,
+     "latency_s": 0.3903,
+     "ttft_s": 0.2857,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -1922,8 +2513,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.5594,
-     "ttft_s": 0.3761,
+     "latency_s": 0.3059,
+     "ttft_s": 0.1922,
      "prompt_tokens": 2593,
      "completion_tokens": 34,
      "error": null
@@ -1934,15 +2525,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 0.6602,
-     "ttft_s": 0.5785,
+     "latency_s": 0.3867,
+     "ttft_s": 0.3232,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 50.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 26,
@@ -1957,18 +2548,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 6.0619,
+   "ttcs_s": 3.1683,
    "fail": null,
-   "start_s": 35.5624,
-   "queue_delay_s": 35.5624,
-   "end_s": 41.6242,
-   "prompt_tokens": 7887,
-   "completion_tokens": 163,
+   "start_s": 52.0001,
+   "queue_delay_s": 52.0001,
+   "end_s": 55.1683,
+   "prompt_tokens": 7911,
+   "completion_tokens": 213,
    "estimated_tokens": false,
    "ttfts": [
-    0.162,
-    0.5791,
-    0.8642
+    0.1548,
+    0.1631,
+    0.3543
    ],
    "turns": [
     {
@@ -1976,11 +2567,11 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\":26333,\"retries\":5,\"cached\":true,\"duration_ms\":1958,\"status\":\"queued\"}",
-     "latency_s": 1.1788,
-     "ttft_s": 0.162,
+     "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
+     "latency_s": 0.4268,
+     "ttft_s": 0.1548,
      "prompt_tokens": 1340,
-     "completion_tokens": 93,
+     "completion_tokens": 91,
      "error": null
     },
     {
@@ -1988,11 +2579,11 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\":54531,\"retries\":1,\"cached\":true,\"duration_ms\":2625,\"status\":\"queued\"}",
-     "latency_s": 1.4434,
-     "ttft_s": 0.5791,
-     "prompt_tokens": 2628,
-     "completion_tokens": 36,
+     "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
+     "latency_s": 0.2998,
+     "ttft_s": 0.1631,
+     "prompt_tokens": 2636,
+     "completion_tokens": 80,
      "error": null
     },
     {
@@ -2000,16 +2591,16 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\":76086,\"retries\":2,\"cached\":true,\"duration_ms\":2950,\"status\":\"degraded\"}",
-     "latency_s": 1.4393,
-     "ttft_s": 0.8642,
-     "prompt_tokens": 3919,
-     "completion_tokens": 34,
+     "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
+     "latency_s": 0.4412,
+     "ttft_s": 0.3543,
+     "prompt_tokens": 3935,
+     "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 52.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 27,
@@ -2019,25 +2610,24 @@
    "solved": true,
    "turns_total": 3,
    "turns_ok": 3,
-   "checks": 5,
-   "retries": 2,
+   "checks": 4,
+   "retries": 1,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 11.4548,
+   "ttcs_s": 4.8493,
    "fail": null,
-   "start_s": 36.8478,
-   "queue_delay_s": 36.8478,
-   "end_s": 48.3026,
-   "prompt_tokens": 14414,
-   "completion_tokens": 671,
+   "start_s": 54.0001,
+   "queue_delay_s": 54.0001,
+   "end_s": 58.8494,
+   "prompt_tokens": 10447,
+   "completion_tokens": 401,
    "estimated_tokens": false,
    "ttfts": [
-    0.1709,
-    0.6587,
-    0.2336,
-    1.2192,
-    1.0104
+    0.1627,
+    0.3336,
+    0.2439,
+    0.399
    ],
    "turns": [
     {
@@ -2046,10 +2636,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 0.6323,
-     "ttft_s": 0.1709,
+     "latency_s": 0.3121,
+     "ttft_s": 0.1627,
      "prompt_tokens": 1322,
-     "completion_tokens": 98,
+     "completion_tokens": 84,
      "error": null
     },
     {
@@ -2058,10 +2648,10 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.2452,
-     "ttft_s": 0.6587,
+     "latency_s": 0.4439,
+     "ttft_s": 0.3336,
      "prompt_tokens": 2580,
-     "completion_tokens": 100,
+     "completion_tokens": 33,
      "error": null
     },
     {
@@ -2070,39 +2660,27 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 2.4078,
-     "ttft_s": 0.2336,
+     "latency_s": 0.8169,
+     "ttft_s": 0.2439,
      "prompt_tokens": 2643,
-     "completion_tokens": 157,
+     "completion_tokens": 125,
      "error": null
     },
     {
      "i": 2,
      "attempt": 1,
-     "ok": false,
-     "why": "replacement line(s) missing or not exact",
-     "reply": "total = lift_rows_0c(cleaned) return lift_rows_0c(cleaned)",
-     "latency_s": 2.5325,
-     "ttft_s": 1.2192,
-     "prompt_tokens": 3902,
-     "completion_tokens": 158,
-     "error": null
-    },
-    {
-     "i": 2,
-     "attempt": 2,
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = lift_rows_0c(cleaned) return lift_rows_0c(cleaned)",
-     "latency_s": 2.6365,
-     "ttft_s": 1.0104,
-     "prompt_tokens": 3967,
-     "completion_tokens": 158,
+     "latency_s": 1.2758,
+     "ttft_s": 0.399,
+     "prompt_tokens": 3902,
+     "completion_tokens": 159,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 54.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 28,
@@ -2117,18 +2695,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.501,
+   "ttcs_s": 4.2653,
    "fail": null,
-   "start_s": 34.9131,
-   "queue_delay_s": 34.9131,
-   "end_s": 39.4141,
+   "start_s": 56.0004,
+   "queue_delay_s": 56.0004,
+   "end_s": 60.2657,
    "prompt_tokens": 7993,
    "completion_tokens": 285,
    "estimated_tokens": false,
    "ttfts": [
-    0.2459,
-    0.2678,
-    0.6011
+    0.217,
+    0.1769,
+    0.4808
    ],
    "turns": [
     {
@@ -2137,8 +2715,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.45,
-     "ttft_s": 0.2459,
+     "latency_s": 0.3194,
+     "ttft_s": 0.217,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -2149,8 +2727,8 @@
      "ok": true,
      "why": "code set matched",
      "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
-     "latency_s": 1.1765,
-     "ttft_s": 0.2678,
+     "latency_s": 1.3401,
+     "ttft_s": 0.1769,
      "prompt_tokens": 2704,
      "completion_tokens": 163,
      "error": null
@@ -2161,15 +2739,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 0.8741,
-     "ttft_s": 0.6011,
+     "latency_s": 0.6054,
+     "ttft_s": 0.4808,
      "prompt_tokens": 3969,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 56.0,
+   "start_lag_s": 0.0004
   },
   {
    "index": 29,
@@ -2184,18 +2762,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 6.273,
+   "ttcs_s": 3.5649,
    "fail": null,
-   "start_s": 38.414,
-   "queue_delay_s": 38.414,
-   "end_s": 44.687,
+   "start_s": 58.0001,
+   "queue_delay_s": 58.0001,
+   "end_s": 61.565,
    "prompt_tokens": 7614,
-   "completion_tokens": 85,
+   "completion_tokens": 81,
    "estimated_tokens": false,
    "ttfts": [
-    0.713,
-    1.1171,
-    1.0372
+    0.2748,
+    0.1813,
+    0.4925
    ],
    "turns": [
     {
@@ -2204,8 +2782,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.8111,
-     "ttft_s": 0.713,
+     "latency_s": 0.3537,
+     "ttft_s": 0.2748,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -2216,10 +2794,10 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 1.8895,
-     "ttft_s": 1.1171,
+     "latency_s": 0.6558,
+     "ttft_s": 0.1813,
      "prompt_tokens": 2533,
-     "completion_tokens": 42,
+     "completion_tokens": 38,
      "error": null
     },
     {
@@ -2228,15 +2806,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.572,
-     "ttft_s": 1.0372,
+     "latency_s": 0.555,
+     "ttft_s": 0.4925,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 58.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 30,
@@ -2251,18 +2829,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.4072,
+   "ttcs_s": 3.0209,
    "fail": null,
-   "start_s": 41.6243,
-   "queue_delay_s": 41.6243,
-   "end_s": 47.0314,
+   "start_s": 60.0001,
+   "queue_delay_s": 60.0001,
+   "end_s": 63.0209,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.1886,
-    0.985,
-    0.8351
+    0.2252,
+    0.2646,
+    0.3115
    ],
    "turns": [
     {
@@ -2271,8 +2849,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.5407,
-     "ttft_s": 0.1886,
+     "latency_s": 0.3146,
+     "ttft_s": 0.2252,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -2283,8 +2861,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 1.6782,
-     "ttft_s": 0.985,
+     "latency_s": 0.3308,
+     "ttft_s": 0.2646,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -2295,15 +2873,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 1.188,
-     "ttft_s": 0.8351,
+     "latency_s": 0.3751,
+     "ttft_s": 0.3115,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 60.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 31,
@@ -2318,18 +2896,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.7698,
+   "ttcs_s": 3.0354,
    "fail": null,
-   "start_s": 48.3026,
-   "queue_delay_s": 48.3026,
-   "end_s": 54.0724,
+   "start_s": 62.0001,
+   "queue_delay_s": 62.0001,
+   "end_s": 65.0354,
    "prompt_tokens": 7911,
    "completion_tokens": 213,
    "estimated_tokens": false,
    "ttfts": [
-    0.1727,
-    0.4347,
-    1.0003
+    0.1659,
+    0.1647,
+    0.3337
    ],
    "turns": [
     {
@@ -2338,8 +2916,8 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 1.3584,
-     "ttft_s": 0.1727,
+     "latency_s": 0.3126,
+     "ttft_s": 0.1659,
      "prompt_tokens": 1340,
      "completion_tokens": 91,
      "error": null
@@ -2350,8 +2928,8 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 1.0006,
-     "ttft_s": 0.4347,
+     "latency_s": 0.3017,
+     "ttft_s": 0.1647,
      "prompt_tokens": 2636,
      "completion_tokens": 80,
      "error": null
@@ -2362,15 +2940,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 1.4104,
-     "ttft_s": 1.0003,
+     "latency_s": 0.4206,
+     "ttft_s": 0.3337,
      "prompt_tokens": 3935,
      "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 62.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 32,
@@ -2379,26 +2957,24 @@
    "type": "edit",
    "solved": false,
    "turns_total": 3,
-   "turns_ok": 2,
-   "checks": 5,
-   "retries": 2,
+   "turns_ok": 1,
+   "checks": 3,
+   "retries": 1,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
    "ttcs_s": null,
-   "fail": "turn 3: replacement line(s) missing or not exact",
-   "start_s": 39.4141,
-   "queue_delay_s": 39.4141,
-   "end_s": 49.0657,
-   "prompt_tokens": 14414,
-   "completion_tokens": 570,
+   "fail": "turn 2: replacement line(s) missing or not exact",
+   "start_s": 64.0001,
+   "queue_delay_s": 64.0001,
+   "end_s": 66.2937,
+   "prompt_tokens": 6545,
+   "completion_tokens": 208,
    "estimated_tokens": false,
    "ttfts": [
-    0.1703,
-    0.4378,
-    0.2541,
-    0.9672,
-    1.2024
+    0.1645,
+    0.3263,
+    0.1827
    ],
    "turns": [
     {
@@ -2407,10 +2983,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 0.6566,
-     "ttft_s": 0.1703,
+     "latency_s": 0.3189,
+     "ttft_s": 0.1645,
      "prompt_tokens": 1322,
-     "completion_tokens": 76,
+     "completion_tokens": 94,
      "error": null
     },
     {
@@ -2419,8 +2995,8 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 0.7915,
-     "ttft_s": 0.4378,
+     "latency_s": 0.388,
+     "ttft_s": 0.3263,
      "prompt_tokens": 2580,
      "completion_tokens": 21,
      "error": null
@@ -2428,42 +3004,18 @@
     {
      "i": 1,
      "attempt": 2,
-     "ok": true,
-     "why": "replacement lines exact",
+     "ok": false,
+     "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 0.8375,
-     "ttft_s": 0.2541,
+     "latency_s": 0.5863,
+     "ttft_s": 0.1827,
      "prompt_tokens": 2643,
-     "completion_tokens": 157,
-     "error": null
-    },
-    {
-     "i": 2,
-     "attempt": 1,
-     "ok": false,
-     "why": "replacement line(s) missing or not exact",
-     "reply": "total = lift_rows_0c(cleaned) return lift_rows_0c(cleaned)",
-     "latency_s": 2.5016,
-     "ttft_s": 0.9672,
-     "prompt_tokens": 3902,
-     "completion_tokens": 158,
-     "error": null
-    },
-    {
-     "i": 2,
-     "attempt": 2,
-     "ok": false,
-     "why": "replacement line(s) missing or not exact",
-     "reply": "total = lift_rows_0c(cleaned) return lift_rows_0c(cleaned)",
-     "latency_s": 2.8637,
-     "ttft_s": 1.2024,
-     "prompt_tokens": 3967,
-     "completion_tokens": 158,
+     "completion_tokens": 93,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 64.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 33,
@@ -2478,18 +3030,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.2765,
+   "ttcs_s": 3.5744,
    "fail": null,
-   "start_s": 44.687,
-   "queue_delay_s": 44.687,
-   "end_s": 49.9636,
+   "start_s": 66.0001,
+   "queue_delay_s": 66.0001,
+   "end_s": 69.5745,
    "prompt_tokens": 7993,
    "completion_tokens": 285,
    "estimated_tokens": false,
    "ttfts": [
-    0.1795,
-    0.7537,
-    0.4213
+    0.2231,
+    0.1675,
+    0.4377
    ],
    "turns": [
     {
@@ -2498,8 +3050,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.3978,
-     "ttft_s": 0.1795,
+     "latency_s": 0.341,
+     "ttft_s": 0.2231,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -2510,8 +3062,8 @@
      "ok": true,
      "why": "code set matched",
      "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
-     "latency_s": 2.2293,
-     "ttft_s": 0.7537,
+     "latency_s": 0.6703,
+     "ttft_s": 0.1675,
      "prompt_tokens": 2704,
      "completion_tokens": 163,
      "error": null
@@ -2522,15 +3074,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 0.6491,
-     "ttft_s": 0.4213,
+     "latency_s": 0.5627,
+     "ttft_s": 0.4377,
      "prompt_tokens": 3969,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 66.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 34,
@@ -2545,18 +3097,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.1657,
+   "ttcs_s": 3.0833,
    "fail": null,
-   "start_s": 47.0315,
-   "queue_delay_s": 47.0315,
-   "end_s": 51.1971,
+   "start_s": 68.0001,
+   "queue_delay_s": 68.0001,
+   "end_s": 71.0833,
    "prompt_tokens": 7614,
-   "completion_tokens": 71,
+   "completion_tokens": 85,
    "estimated_tokens": false,
    "ttfts": [
-    0.4358,
-    0.3557,
-    0.8064
+    0.165,
+    0.3123,
+    0.3636
    ],
    "turns": [
     {
@@ -2565,8 +3117,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.5226,
-     "ttft_s": 0.4358,
+     "latency_s": 0.2214,
+     "ttft_s": 0.165,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -2577,10 +3129,10 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 0.5207,
-     "ttft_s": 0.3557,
+     "latency_s": 0.4339,
+     "ttft_s": 0.3123,
      "prompt_tokens": 2533,
-     "completion_tokens": 28,
+     "completion_tokens": 42,
      "error": null
     },
     {
@@ -2589,15 +3141,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.1217,
-     "ttft_s": 0.8064,
+     "latency_s": 0.4275,
+     "ttft_s": 0.3636,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 68.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 35,
@@ -2612,18 +3164,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 3.9237,
+   "ttcs_s": 2.8674,
    "fail": null,
-   "start_s": 54.0724,
-   "queue_delay_s": 54.0724,
-   "end_s": 57.9961,
+   "start_s": 70.0001,
+   "queue_delay_s": 70.0001,
+   "end_s": 72.8675,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.3622,
-    0.3282,
-    0.8215
+    0.1513,
+    0.1766,
+    0.337
    ],
    "turns": [
     {
@@ -2632,8 +3184,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.5296,
-     "ttft_s": 0.3622,
+     "latency_s": 0.2237,
+     "ttft_s": 0.1513,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -2644,8 +3196,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.4544,
-     "ttft_s": 0.3282,
+     "latency_s": 0.2426,
+     "ttft_s": 0.1766,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -2656,15 +3208,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 0.9395,
-     "ttft_s": 0.8215,
+     "latency_s": 0.4008,
+     "ttft_s": 0.337,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 70.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 36,
@@ -2679,18 +3231,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.0074,
+   "ttcs_s": 3.8457,
    "fail": null,
-   "start_s": 49.0657,
-   "queue_delay_s": 49.0657,
-   "end_s": 54.0731,
-   "prompt_tokens": 7911,
-   "completion_tokens": 212,
+   "start_s": 72.0001,
+   "queue_delay_s": 72.0001,
+   "end_s": 75.8458,
+   "prompt_tokens": 7887,
+   "completion_tokens": 164,
    "estimated_tokens": false,
    "ttfts": [
-    0.1656,
-    0.2438,
-    0.968
+    0.1669,
+    0.3375,
+    0.6848
    ],
    "turns": [
     {
@@ -2698,11 +3250,11 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 0.8496,
-     "ttft_s": 0.1656,
+     "reply": "{\"request_id\":26333,\"retries\":5,\"cached\":true,\"duration_ms\":1958,\"status\":\"queued\"}",
+     "latency_s": 0.4125,
+     "ttft_s": 0.1669,
      "prompt_tokens": 1340,
-     "completion_tokens": 90,
+     "completion_tokens": 94,
      "error": null
     },
     {
@@ -2710,11 +3262,11 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 0.7809,
-     "ttft_s": 0.2438,
-     "prompt_tokens": 2636,
-     "completion_tokens": 80,
+     "reply": "{\"request_id\":54531,\"retries\":1,\"cached\":true,\"duration_ms\":2625,\"status\":\"queued\"}",
+     "latency_s": 0.4607,
+     "ttft_s": 0.3375,
+     "prompt_tokens": 2628,
+     "completion_tokens": 36,
      "error": null
     },
     {
@@ -2722,16 +3274,16 @@
      "attempt": 1,
      "ok": true,
      "why": "JSON schema matched",
-     "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 1.3765,
-     "ttft_s": 0.968,
-     "prompt_tokens": 3935,
-     "completion_tokens": 42,
+     "reply": "{\"request_id\":76086,\"retries\":2,\"cached\":true,\"duration_ms\":2950,\"status\":\"degraded\"}",
+     "latency_s": 0.9721,
+     "ttft_s": 0.6848,
+     "prompt_tokens": 3919,
+     "completion_tokens": 34,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 72.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 37,
@@ -2740,24 +3292,26 @@
    "type": "edit",
    "solved": false,
    "turns_total": 3,
-   "turns_ok": 1,
-   "checks": 3,
-   "retries": 1,
+   "turns_ok": 2,
+   "checks": 5,
+   "retries": 2,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
    "ttcs_s": null,
-   "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 49.9636,
-   "queue_delay_s": 49.9636,
-   "end_s": 55.27,
-   "prompt_tokens": 6545,
-   "completion_tokens": 278,
+   "fail": "turn 3: replacement line(s) missing or not exact",
+   "start_s": 74.0001,
+   "queue_delay_s": 74.0001,
+   "end_s": 81.2102,
+   "prompt_tokens": 14414,
+   "completion_tokens": 655,
    "estimated_tokens": false,
    "ttfts": [
-    0.5171,
-    1.0485,
-    0.6364
+    0.1698,
+    0.4925,
+    0.2649,
+    0.5657,
+    0.8211
    ],
    "turns": [
     {
@@ -2766,10 +3320,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 1.6326,
-     "ttft_s": 0.5171,
+     "latency_s": 0.3373,
+     "ttft_s": 0.1698,
      "prompt_tokens": 1322,
-     "completion_tokens": 90,
+     "completion_tokens": 91,
      "error": null
     },
     {
@@ -2778,27 +3332,51 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.2,
-     "ttft_s": 1.0485,
+     "latency_s": 0.8416,
+     "ttft_s": 0.4925,
      "prompt_tokens": 2580,
-     "completion_tokens": 32,
+     "completion_tokens": 91,
      "error": null
     },
     {
      "i": 1,
      "attempt": 2,
+     "ok": true,
+     "why": "replacement lines exact",
+     "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
+     "latency_s": 0.6857,
+     "ttft_s": 0.2649,
+     "prompt_tokens": 2643,
+     "completion_tokens": 157,
+     "error": null
+    },
+    {
+     "i": 2,
+     "attempt": 1,
      "ok": false,
      "why": "replacement line(s) missing or not exact",
-     "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.4735,
-     "ttft_s": 0.6364,
-     "prompt_tokens": 2643,
-     "completion_tokens": 156,
+     "reply": "total = lift_rows_0c(cleaned) return lift_rows_0c(cleaned)",
+     "latency_s": 1.5629,
+     "ttft_s": 0.5657,
+     "prompt_tokens": 3902,
+     "completion_tokens": 158,
+     "error": null
+    },
+    {
+     "i": 2,
+     "attempt": 2,
+     "ok": false,
+     "why": "replacement line(s) missing or not exact",
+     "reply": "total = lift_rows_0c(cleaned) return lift_rows_0c(cleaned)",
+     "latency_s": 1.782,
+     "ttft_s": 0.8211,
+     "prompt_tokens": 3967,
+     "completion_tokens": 158,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 74.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 38,
@@ -2808,23 +3386,24 @@
    "solved": true,
    "turns_total": 3,
    "turns_ok": 3,
-   "checks": 3,
-   "retries": 0,
+   "checks": 4,
+   "retries": 1,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.5209,
+   "ttcs_s": 6.7183,
    "fail": null,
-   "start_s": 51.1971,
-   "queue_delay_s": 51.1971,
-   "end_s": 56.718,
-   "prompt_tokens": 7993,
-   "completion_tokens": 285,
+   "start_s": 76.0001,
+   "queue_delay_s": 76.0001,
+   "end_s": 82.7183,
+   "prompt_tokens": 10883,
+   "completion_tokens": 435,
    "estimated_tokens": false,
    "ttfts": [
-    0.2412,
-    0.9666,
-    0.3429
+    0.183,
+    0.1625,
+    0.2402,
+    0.8417
    ],
    "turns": [
     {
@@ -2833,8 +3412,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.4788,
-     "ttft_s": 0.2412,
+     "latency_s": 0.521,
+     "ttft_s": 0.183,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -2842,13 +3421,25 @@
     {
      "i": 1,
      "attempt": 1,
+     "ok": false,
+     "why": "codes ['ERR-2474', 'ERR-5686'] != ['ERR-2474', 'ERR-5686', 'ERR-6885']",
+     "reply": "ERR-743,ERR-2474,ERR-5686",
+     "latency_s": 1.2626,
+     "ttft_s": 0.1625,
+     "prompt_tokens": 2704,
+     "completion_tokens": 156,
+     "error": null
+    },
+    {
+     "i": 1,
+     "attempt": 2,
      "ok": true,
      "why": "code set matched",
-     "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
-     "latency_s": 2.4805,
-     "ttft_s": 0.9666,
-     "prompt_tokens": 2704,
-     "completion_tokens": 163,
+     "reply": "ERR-2474,ERR-5686,ERR-6885",
+     "latency_s": 1.9342,
+     "ttft_s": 0.2402,
+     "prompt_tokens": 2800,
+     "completion_tokens": 157,
      "error": null
     },
     {
@@ -2857,15 +3448,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 0.5612,
-     "ttft_s": 0.3429,
-     "prompt_tokens": 3969,
+     "latency_s": 1.0,
+     "ttft_s": 0.8417,
+     "prompt_tokens": 4059,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 76.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 39,
@@ -2880,18 +3471,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.4097,
+   "ttcs_s": 4.6221,
    "fail": null,
-   "start_s": 57.9961,
-   "queue_delay_s": 57.9961,
-   "end_s": 63.4059,
+   "start_s": 78.0001,
+   "queue_delay_s": 78.0001,
+   "end_s": 82.6222,
    "prompt_tokens": 7614,
    "completion_tokens": 81,
    "estimated_tokens": false,
    "ttfts": [
-    0.3845,
-    0.9163,
-    1.1021
+    0.4284,
+    0.7947,
+    0.8833
    ],
    "turns": [
     {
@@ -2900,8 +3491,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.4756,
-     "ttft_s": 0.3845,
+     "latency_s": 0.5073,
+     "ttft_s": 0.4284,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -2912,8 +3503,8 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 1.5355,
-     "ttft_s": 0.9163,
+     "latency_s": 1.1495,
+     "ttft_s": 0.7947,
      "prompt_tokens": 2533,
      "completion_tokens": 38,
      "error": null
@@ -2924,15 +3515,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.3984,
-     "ttft_s": 1.1021,
+     "latency_s": 0.9649,
+     "ttft_s": 0.8833,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 78.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 40,
@@ -2947,18 +3538,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 3.9134,
+   "ttcs_s": 4.4749,
    "fail": null,
-   "start_s": 54.0731,
-   "queue_delay_s": 54.0731,
-   "end_s": 57.9866,
+   "start_s": 80.0001,
+   "queue_delay_s": 80.0001,
+   "end_s": 84.4749,
    "prompt_tokens": 7778,
-   "completion_tokens": 84,
+   "completion_tokens": 88,
    "estimated_tokens": false,
    "ttfts": [
-    0.4216,
-    0.2823,
-    0.8114
+    0.3589,
+    0.9668,
+    0.6857
    ],
    "turns": [
     {
@@ -2967,8 +3558,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.5768,
-     "ttft_s": 0.4216,
+     "latency_s": 0.5713,
+     "ttft_s": 0.3589,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -2979,10 +3570,10 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.3966,
-     "ttft_s": 0.2823,
+     "latency_s": 1.1247,
+     "ttft_s": 0.9668,
      "prompt_tokens": 2593,
-     "completion_tokens": 30,
+     "completion_tokens": 34,
      "error": null
     },
     {
@@ -2991,15 +3582,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 0.9397,
-     "ttft_s": 0.8114,
+     "latency_s": 0.7785,
+     "ttft_s": 0.6857,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 80.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 41,
@@ -3014,18 +3605,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.8357,
+   "ttcs_s": 3.9793,
    "fail": null,
-   "start_s": 55.27,
-   "queue_delay_s": 55.27,
-   "end_s": 61.1057,
+   "start_s": 82.0001,
+   "queue_delay_s": 82.0001,
+   "end_s": 85.9794,
    "prompt_tokens": 7911,
-   "completion_tokens": 221,
+   "completion_tokens": 212,
    "estimated_tokens": false,
    "ttfts": [
-    0.1693,
-    0.7625,
-    1.1774
+    0.5574,
+    0.6002,
+    0.3311
    ],
    "turns": [
     {
@@ -3034,10 +3625,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 0.8425,
-     "ttft_s": 0.1693,
+     "latency_s": 0.7941,
+     "ttft_s": 0.5574,
      "prompt_tokens": 1340,
-     "completion_tokens": 99,
+     "completion_tokens": 90,
      "error": null
     },
     {
@@ -3046,8 +3637,8 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 1.4212,
-     "ttft_s": 0.7625,
+     "latency_s": 0.7673,
+     "ttft_s": 0.6002,
      "prompt_tokens": 2636,
      "completion_tokens": 80,
      "error": null
@@ -3058,15 +3649,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 1.5715,
-     "ttft_s": 1.1774,
+     "latency_s": 0.4175,
+     "ttft_s": 0.3311,
      "prompt_tokens": 3935,
      "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 82.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 42,
@@ -3075,65 +3666,52 @@
    "type": "edit",
    "solved": false,
    "turns_total": 3,
-   "turns_ok": 1,
-   "checks": 3,
+   "turns_ok": 0,
+   "checks": 2,
    "retries": 1,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
    "ttcs_s": null,
-   "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 56.718,
-   "queue_delay_s": 56.718,
-   "end_s": 61.7895,
-   "prompt_tokens": 6545,
-   "completion_tokens": 280,
+   "fail": "turn 1: replacement line(s) missing or not exact",
+   "start_s": 84.0001,
+   "queue_delay_s": 84.0001,
+   "end_s": 85.2282,
+   "prompt_tokens": 2707,
+   "completion_tokens": 245,
    "estimated_tokens": false,
    "ttfts": [
-    0.1614,
-    0.7834,
-    0.3158
+    0.3965,
+    0.1703
    ],
    "turns": [
     {
      "i": 0,
      "attempt": 1,
-     "ok": true,
-     "why": "replacement lines exact",
-     "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 1.7177,
-     "ttft_s": 0.1614,
-     "prompt_tokens": 1322,
-     "completion_tokens": 91,
-     "error": null
-    },
-    {
-     "i": 1,
-     "attempt": 1,
      "ok": false,
      "why": "replacement line(s) missing or not exact",
-     "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.3198,
-     "ttft_s": 0.7834,
-     "prompt_tokens": 2580,
-     "completion_tokens": 33,
+     "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
+     "latency_s": 0.6251,
+     "ttft_s": 0.3965,
+     "prompt_tokens": 1322,
+     "completion_tokens": 89,
      "error": null
     },
     {
-     "i": 1,
+     "i": 0,
      "attempt": 2,
      "ok": false,
      "why": "replacement line(s) missing or not exact",
-     "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.0336,
-     "ttft_s": 0.3158,
-     "prompt_tokens": 2643,
+     "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
+     "latency_s": 0.6028,
+     "ttft_s": 0.1703,
+     "prompt_tokens": 1385,
      "completion_tokens": 156,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 84.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 43,
@@ -3143,23 +3721,24 @@
    "solved": true,
    "turns_total": 3,
    "turns_ok": 3,
-   "checks": 3,
-   "retries": 0,
+   "checks": 4,
+   "retries": 1,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.0377,
+   "ttcs_s": 4.3507,
    "fail": null,
-   "start_s": 63.4059,
-   "queue_delay_s": 63.4059,
-   "end_s": 68.4435,
-   "prompt_tokens": 7993,
-   "completion_tokens": 285,
+   "start_s": 86.0001,
+   "queue_delay_s": 86.0001,
+   "end_s": 90.3508,
+   "prompt_tokens": 10883,
+   "completion_tokens": 435,
    "estimated_tokens": false,
    "ttfts": [
-    0.2448,
-    0.3827,
-    0.6565
+    0.1705,
+    0.1909,
+    0.3567,
+    0.5051
    ],
    "turns": [
     {
@@ -3168,8 +3747,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.4109,
-     "ttft_s": 0.2448,
+     "latency_s": 0.269,
+     "ttft_s": 0.1705,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -3177,13 +3756,25 @@
     {
      "i": 1,
      "attempt": 1,
+     "ok": false,
+     "why": "codes ['ERR-2474', 'ERR-5686'] != ['ERR-2474', 'ERR-5686', 'ERR-6885']",
+     "reply": "ERR-743,ERR-2474,ERR-5686",
+     "latency_s": 0.5301,
+     "ttft_s": 0.1909,
+     "prompt_tokens": 2704,
+     "completion_tokens": 156,
+     "error": null
+    },
+    {
+     "i": 1,
+     "attempt": 2,
      "ok": true,
      "why": "code set matched",
-     "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
-     "latency_s": 1.4891,
-     "ttft_s": 0.3827,
-     "prompt_tokens": 2704,
-     "completion_tokens": 163,
+     "reply": "ERR-2474,ERR-5686,ERR-6885",
+     "latency_s": 0.9143,
+     "ttft_s": 0.3567,
+     "prompt_tokens": 2800,
+     "completion_tokens": 157,
      "error": null
     },
     {
@@ -3192,15 +3783,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 1.1373,
-     "ttft_s": 0.6565,
-     "prompt_tokens": 3969,
+     "latency_s": 0.6368,
+     "ttft_s": 0.5051,
+     "prompt_tokens": 4059,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 86.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 44,
@@ -3215,18 +3806,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.1662,
+   "ttcs_s": 2.9945,
    "fail": null,
-   "start_s": 57.9866,
-   "queue_delay_s": 57.9866,
-   "end_s": 63.1528,
+   "start_s": 88.0001,
+   "queue_delay_s": 88.0001,
+   "end_s": 90.9946,
    "prompt_tokens": 7614,
    "completion_tokens": 81,
    "estimated_tokens": false,
    "ttfts": [
-    0.335,
-    0.9381,
-    0.6733
+    0.2428,
+    0.1846,
+    0.3414
    ],
    "turns": [
     {
@@ -3235,8 +3826,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.4613,
-     "ttft_s": 0.335,
+     "latency_s": 0.3099,
+     "ttft_s": 0.2428,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -3247,8 +3838,8 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 1.5585,
-     "ttft_s": 0.9381,
+     "latency_s": 0.279,
+     "ttft_s": 0.1846,
      "prompt_tokens": 2533,
      "completion_tokens": 38,
      "error": null
@@ -3259,15 +3850,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.146,
-     "ttft_s": 0.6733,
+     "latency_s": 0.4053,
+     "ttft_s": 0.3414,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 88.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 45,
@@ -3282,18 +3873,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.1748,
+   "ttcs_s": 3.0276,
    "fail": null,
-   "start_s": 61.1057,
-   "queue_delay_s": 61.1057,
-   "end_s": 65.2806,
+   "start_s": 90.0001,
+   "queue_delay_s": 90.0001,
+   "end_s": 93.0277,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.1824,
-    0.5671,
-    0.7795
+    0.31,
+    0.1672,
+    0.3307
    ],
    "turns": [
     {
@@ -3302,8 +3893,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.2904,
-     "ttft_s": 0.1824,
+     "latency_s": 0.3995,
+     "ttft_s": 0.31,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -3314,8 +3905,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.9632,
-     "ttft_s": 0.5671,
+     "latency_s": 0.2333,
+     "ttft_s": 0.1672,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -3326,15 +3917,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 0.9208,
-     "ttft_s": 0.7795,
+     "latency_s": 0.3945,
+     "ttft_s": 0.3307,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 90.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 46,
@@ -3349,18 +3940,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 6.334,
+   "ttcs_s": 3.0566,
    "fail": null,
-   "start_s": 61.7895,
-   "queue_delay_s": 61.7895,
-   "end_s": 68.1235,
+   "start_s": 92.0001,
+   "queue_delay_s": 92.0001,
+   "end_s": 95.0567,
    "prompt_tokens": 7911,
-   "completion_tokens": 233,
+   "completion_tokens": 212,
    "estimated_tokens": false,
    "ttfts": [
-    0.1681,
-    0.5527,
-    0.7645
+    0.1712,
+    0.1819,
+    0.3325
    ],
    "turns": [
     {
@@ -3369,10 +3960,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 1.8377,
-     "ttft_s": 0.1681,
+     "latency_s": 0.3182,
+     "ttft_s": 0.1712,
      "prompt_tokens": 1340,
-     "completion_tokens": 92,
+     "completion_tokens": 90,
      "error": null
     },
     {
@@ -3381,10 +3972,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 1.2678,
-     "ttft_s": 0.5527,
+     "latency_s": 0.319,
+     "ttft_s": 0.1819,
      "prompt_tokens": 2636,
-     "completion_tokens": 99,
+     "completion_tokens": 80,
      "error": null
     },
     {
@@ -3393,15 +3984,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 1.228,
-     "ttft_s": 0.7645,
+     "latency_s": 0.419,
+     "ttft_s": 0.3325,
      "prompt_tokens": 3935,
      "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 92.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 47,
@@ -3418,16 +4009,16 @@
    "deadline_hit": false,
    "ttcs_s": null,
    "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 68.4435,
-   "queue_delay_s": 68.4435,
-   "end_s": 74.1067,
+   "start_s": 94.0001,
+   "queue_delay_s": 94.0001,
+   "end_s": 97.1123,
    "prompt_tokens": 6545,
-   "completion_tokens": 275,
+   "completion_tokens": 387,
    "estimated_tokens": false,
    "ttfts": [
-    0.3344,
-    0.4451,
-    0.3771
+    0.1828,
+    0.3372,
+    0.2412
    ],
    "turns": [
     {
@@ -3436,10 +4027,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 1.1873,
-     "ttft_s": 0.3344,
+     "latency_s": 0.3771,
+     "ttft_s": 0.1828,
      "prompt_tokens": 1322,
-     "completion_tokens": 98,
+     "completion_tokens": 75,
      "error": null
     },
     {
@@ -3448,10 +4039,10 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.2721,
-     "ttft_s": 0.4451,
+     "latency_s": 1.0767,
+     "ttft_s": 0.3372,
      "prompt_tokens": 2580,
-     "completion_tokens": 21,
+     "completion_tokens": 156,
      "error": null
     },
     {
@@ -3460,15 +4051,15 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 2.2034,
-     "ttft_s": 0.3771,
+     "latency_s": 0.6581,
+     "ttft_s": 0.2412,
      "prompt_tokens": 2643,
      "completion_tokens": 156,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 94.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 48,
@@ -3478,23 +4069,24 @@
    "solved": true,
    "turns_total": 3,
    "turns_ok": 3,
-   "checks": 3,
-   "retries": 0,
+   "checks": 4,
+   "retries": 1,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.3,
+   "ttcs_s": 4.3279,
    "fail": null,
-   "start_s": 63.1528,
-   "queue_delay_s": 63.1528,
-   "end_s": 68.4527,
-   "prompt_tokens": 7993,
-   "completion_tokens": 285,
+   "start_s": 96.0001,
+   "queue_delay_s": 96.0001,
+   "end_s": 100.328,
+   "prompt_tokens": 10889,
+   "completion_tokens": 441,
    "estimated_tokens": false,
    "ttfts": [
-    0.2548,
-    0.4382,
-    0.6269
+    0.1917,
+    0.1641,
+    0.3722,
+    0.5178
    ],
    "turns": [
     {
@@ -3503,8 +4095,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.6062,
-     "ttft_s": 0.2548,
+     "latency_s": 0.3015,
+     "ttft_s": 0.1917,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -3512,12 +4104,24 @@
     {
      "i": 1,
      "attempt": 1,
+     "ok": false,
+     "why": "codes ['ERR-2474', 'ERR-5686'] != ['ERR-2474', 'ERR-5686', 'ERR-6885']",
+     "reply": "ERR-743,ERR-2474,ERR-5686",
+     "latency_s": 0.5974,
+     "ttft_s": 0.1641,
+     "prompt_tokens": 2704,
+     "completion_tokens": 156,
+     "error": null
+    },
+    {
+     "i": 1,
+     "attempt": 2,
      "ok": true,
      "why": "code set matched",
      "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
-     "latency_s": 1.5789,
-     "ttft_s": 0.4382,
-     "prompt_tokens": 2704,
+     "latency_s": 0.7809,
+     "ttft_s": 0.3722,
+     "prompt_tokens": 2800,
      "completion_tokens": 163,
      "error": null
     },
@@ -3527,15 +4131,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 1.1146,
-     "ttft_s": 0.6269,
-     "prompt_tokens": 3969,
+     "latency_s": 0.6477,
+     "ttft_s": 0.5178,
+     "prompt_tokens": 4065,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 96.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 49,
@@ -3550,18 +4154,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.5134,
+   "ttcs_s": 3.0283,
    "fail": null,
-   "start_s": 65.2806,
-   "queue_delay_s": 65.2806,
-   "end_s": 69.794,
+   "start_s": 98.0001,
+   "queue_delay_s": 98.0001,
+   "end_s": 101.0284,
    "prompt_tokens": 7614,
    "completion_tokens": 85,
    "estimated_tokens": false,
    "ttfts": [
-    0.2268,
-    0.479,
-    0.6882
+    0.283,
+    0.181,
+    0.3321
    ],
    "turns": [
     {
@@ -3570,8 +4174,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.3231,
-     "ttft_s": 0.2268,
+     "latency_s": 0.3459,
+     "ttft_s": 0.283,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -3582,8 +4186,8 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 1.4167,
-     "ttft_s": 0.479,
+     "latency_s": 0.2857,
+     "ttft_s": 0.181,
      "prompt_tokens": 2533,
      "completion_tokens": 42,
      "error": null
@@ -3594,15 +4198,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 0.7732,
-     "ttft_s": 0.6882,
+     "latency_s": 0.3962,
+     "ttft_s": 0.3321,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 98.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 50,
@@ -3617,18 +4221,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 3.992,
+   "ttcs_s": 3.0155,
    "fail": null,
-   "start_s": 68.1235,
-   "queue_delay_s": 68.1235,
-   "end_s": 72.1155,
+   "start_s": 100.0001,
+   "queue_delay_s": 100.0001,
+   "end_s": 103.0156,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.2436,
-    0.3241,
-    0.6143
+    0.2874,
+    0.1741,
+    0.3345
    ],
    "turns": [
     {
@@ -3637,8 +4241,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.6861,
-     "ttft_s": 0.2436,
+     "latency_s": 0.377,
+     "ttft_s": 0.2874,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -3649,8 +4253,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.4211,
-     "ttft_s": 0.3241,
+     "latency_s": 0.2402,
+     "ttft_s": 0.1741,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -3661,15 +4265,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 0.8844,
-     "ttft_s": 0.6143,
+     "latency_s": 0.3979,
+     "ttft_s": 0.3345,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 100.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 51,
@@ -3684,18 +4288,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.5981,
+   "ttcs_s": 3.6702,
    "fail": null,
-   "start_s": 74.1067,
-   "queue_delay_s": 74.1067,
-   "end_s": 79.7047,
+   "start_s": 102.0001,
+   "queue_delay_s": 102.0001,
+   "end_s": 105.6702,
    "prompt_tokens": 7911,
-   "completion_tokens": 223,
+   "completion_tokens": 279,
    "estimated_tokens": false,
    "ttfts": [
-    0.245,
-    0.8273,
-    1.0141
+    0.1767,
+    0.1851,
+    0.3339
    ],
    "turns": [
     {
@@ -3704,10 +4308,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 26333, \"retries\": 5, \"cached\": true, \"duration_ms\": 1958, \"status\": \"queued\"}",
-     "latency_s": 0.7056,
-     "ttft_s": 0.245,
+     "latency_s": 0.6248,
+     "ttft_s": 0.1767,
      "prompt_tokens": 1340,
-     "completion_tokens": 101,
+     "completion_tokens": 140,
      "error": null
     },
     {
@@ -3716,10 +4320,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 54531, \"retries\": 1, \"cached\": true, \"duration_ms\": 2625, \"status\": \"queued\"}",
-     "latency_s": 1.5356,
-     "ttft_s": 0.8273,
+     "latency_s": 0.6246,
+     "ttft_s": 0.1851,
      "prompt_tokens": 2636,
-     "completion_tokens": 80,
+     "completion_tokens": 97,
      "error": null
     },
     {
@@ -3728,15 +4332,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\": 76086, \"retries\": 2, \"cached\": true, \"duration_ms\": 2950, \"status\": \"degraded\"}",
-     "latency_s": 1.3562,
-     "ttft_s": 1.0141,
+     "latency_s": 0.4203,
+     "ttft_s": 0.3339,
      "prompt_tokens": 3935,
      "completion_tokens": 42,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 102.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 52,
@@ -3746,35 +4350,48 @@
    "solved": false,
    "turns_total": 3,
    "turns_ok": 1,
-   "checks": 3,
-   "retries": 1,
+   "checks": 4,
+   "retries": 2,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
    "ttcs_s": null,
    "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 68.4527,
-   "queue_delay_s": 68.4527,
-   "end_s": 73.7934,
-   "prompt_tokens": 6545,
-   "completion_tokens": 267,
+   "start_s": 104.0001,
+   "queue_delay_s": 104.0001,
+   "end_s": 108.4786,
+   "prompt_tokens": 8056,
+   "completion_tokens": 491,
    "estimated_tokens": false,
    "ttfts": [
-    0.3271,
-    0.4447,
-    0.73
+    0.2056,
+    0.1786,
+    0.4815,
+    0.4172
    ],
    "turns": [
     {
      "i": 0,
      "attempt": 1,
+     "ok": false,
+     "why": "replacement line(s) missing or not exact",
+     "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
+     "latency_s": 0.3676,
+     "ttft_s": 0.2056,
+     "prompt_tokens": 1322,
+     "completion_tokens": 77,
+     "error": null
+    },
+    {
+     "i": 0,
+     "attempt": 2,
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 0.9179,
-     "ttft_s": 0.3271,
-     "prompt_tokens": 1322,
-     "completion_tokens": 78,
+     "latency_s": 0.5008,
+     "ttft_s": 0.1786,
+     "prompt_tokens": 1385,
+     "completion_tokens": 102,
      "error": null
     },
     {
@@ -3783,10 +4400,10 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 0.7298,
-     "ttft_s": 0.4447,
-     "prompt_tokens": 2580,
-     "completion_tokens": 33,
+     "latency_s": 1.0318,
+     "ttft_s": 0.4815,
+     "prompt_tokens": 2643,
+     "completion_tokens": 156,
      "error": null
     },
     {
@@ -3795,15 +4412,15 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 2.6927,
-     "ttft_s": 0.73,
-     "prompt_tokens": 2643,
+     "latency_s": 1.578,
+     "ttft_s": 0.4172,
+     "prompt_tokens": 2706,
      "completion_tokens": 156,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 104.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 53,
@@ -3813,24 +4430,23 @@
    "solved": true,
    "turns_total": 3,
    "turns_ok": 3,
-   "checks": 4,
-   "retries": 1,
+   "checks": 3,
+   "retries": 0,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 7.3539,
+   "ttcs_s": 3.9151,
    "fail": null,
-   "start_s": 69.794,
-   "queue_delay_s": 69.794,
-   "end_s": 77.1479,
-   "prompt_tokens": 10883,
-   "completion_tokens": 435,
+   "start_s": 106.0001,
+   "queue_delay_s": 106.0001,
+   "end_s": 109.9151,
+   "prompt_tokens": 7993,
+   "completion_tokens": 285,
    "estimated_tokens": false,
    "ttfts": [
-    0.3287,
-    0.5524,
-    0.4467,
-    0.6479
+    0.3481,
+    0.1912,
+    0.479
    ],
    "turns": [
     {
@@ -3839,8 +4455,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.4966,
-     "ttft_s": 0.3287,
+     "latency_s": 0.4553,
+     "ttft_s": 0.3481,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -3848,25 +4464,13 @@
     {
      "i": 1,
      "attempt": 1,
-     "ok": false,
-     "why": "codes ['ERR-2474', 'ERR-5686'] != ['ERR-2474', 'ERR-5686', 'ERR-6885']",
-     "reply": "ERR-743,ERR-2474,ERR-5686",
-     "latency_s": 2.0355,
-     "ttft_s": 0.5524,
-     "prompt_tokens": 2704,
-     "completion_tokens": 156,
-     "error": null
-    },
-    {
-     "i": 1,
-     "attempt": 2,
      "ok": true,
      "why": "code set matched",
-     "reply": "ERR-2474,ERR-5686,ERR-6885",
-     "latency_s": 1.6847,
-     "ttft_s": 0.4467,
-     "prompt_tokens": 2800,
-     "completion_tokens": 157,
+     "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
+     "latency_s": 0.861,
+     "ttft_s": 0.1912,
+     "prompt_tokens": 2704,
+     "completion_tokens": 163,
      "error": null
     },
     {
@@ -3875,15 +4479,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 1.1366,
-     "ttft_s": 0.6479,
-     "prompt_tokens": 4059,
+     "latency_s": 0.5984,
+     "ttft_s": 0.479,
+     "prompt_tokens": 3969,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 106.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 54,
@@ -3898,18 +4502,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 4.6371,
+   "ttcs_s": 3.4517,
    "fail": null,
-   "start_s": 72.1155,
-   "queue_delay_s": 72.1155,
-   "end_s": 76.7526,
+   "start_s": 108.0001,
+   "queue_delay_s": 108.0001,
+   "end_s": 111.4518,
    "prompt_tokens": 7614,
    "completion_tokens": 81,
    "estimated_tokens": false,
    "ttfts": [
-    0.2734,
-    0.5605,
-    0.7516
+    0.1923,
+    0.488,
+    0.3251
    ],
    "turns": [
     {
@@ -3918,8 +4522,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.3642,
-     "ttft_s": 0.2734,
+     "latency_s": 0.295,
+     "ttft_s": 0.1923,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -3930,8 +4534,8 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 0.9495,
-     "ttft_s": 0.5605,
+     "latency_s": 0.6094,
+     "ttft_s": 0.488,
      "prompt_tokens": 2533,
      "completion_tokens": 38,
      "error": null
@@ -3942,15 +4546,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 1.3231,
-     "ttft_s": 0.7516,
+     "latency_s": 0.5469,
+     "ttft_s": 0.3251,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 108.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 55,
@@ -3965,18 +4569,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 3.3444,
+   "ttcs_s": 2.8975,
    "fail": null,
-   "start_s": 79.7047,
-   "queue_delay_s": 79.7047,
-   "end_s": 83.0491,
+   "start_s": 110.0001,
+   "queue_delay_s": 110.0001,
+   "end_s": 112.8976,
    "prompt_tokens": 7778,
    "completion_tokens": 84,
    "estimated_tokens": false,
    "ttfts": [
-    0.2488,
-    0.185,
-    0.4975
+    0.1534,
+    0.1849,
+    0.3347
    ],
    "turns": [
     {
@@ -3985,8 +4589,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-B8D6NS7XAPLQ",
-     "latency_s": 0.3676,
-     "ttft_s": 0.2488,
+     "latency_s": 0.2255,
+     "ttft_s": 0.1534,
      "prompt_tokens": 1331,
      "completion_tokens": 30,
      "error": null
@@ -3997,8 +4601,8 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-3YXAC4T4QJYB",
-     "latency_s": 0.2894,
-     "ttft_s": 0.185,
+     "latency_s": 0.2726,
+     "ttft_s": 0.1849,
      "prompt_tokens": 2593,
      "completion_tokens": 30,
      "error": null
@@ -4009,15 +4613,15 @@
      "ok": true,
      "why": "contains the exact canary",
      "reply": "KX-RTR7UM43PKN3",
-     "latency_s": 0.687,
-     "ttft_s": 0.4975,
+     "latency_s": 0.399,
+     "ttft_s": 0.3347,
      "prompt_tokens": 3854,
      "completion_tokens": 24,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 110.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 56,
@@ -4032,18 +4636,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 5.8541,
+   "ttcs_s": 3.7049,
    "fail": null,
-   "start_s": 73.7934,
-   "queue_delay_s": 73.7934,
-   "end_s": 79.6475,
+   "start_s": 112.0001,
+   "queue_delay_s": 112.0001,
+   "end_s": 115.705,
    "prompt_tokens": 7887,
-   "completion_tokens": 173,
+   "completion_tokens": 191,
    "estimated_tokens": false,
    "ttfts": [
-    0.3159,
-    0.8445,
-    0.8279
+    0.1776,
+    0.3357,
+    0.6996
    ],
    "turns": [
     {
@@ -4052,10 +4656,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\":26333,\"retries\":5,\"cached\":true,\"duration_ms\":1958,\"status\":\"queued\"}",
-     "latency_s": 1.0184,
-     "ttft_s": 0.3159,
+     "latency_s": 0.3445,
+     "ttft_s": 0.1776,
      "prompt_tokens": 1340,
-     "completion_tokens": 103,
+     "completion_tokens": 93,
      "error": null
     },
     {
@@ -4064,10 +4668,10 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\":54531,\"retries\":1,\"cached\":true,\"duration_ms\":2625,\"status\":\"queued\"}",
-     "latency_s": 1.2093,
-     "ttft_s": 0.8445,
+     "latency_s": 0.4964,
+     "ttft_s": 0.3357,
      "prompt_tokens": 2628,
-     "completion_tokens": 36,
+     "completion_tokens": 64,
      "error": null
     },
     {
@@ -4076,15 +4680,15 @@
      "ok": true,
      "why": "JSON schema matched",
      "reply": "{\"request_id\":76086,\"retries\":2,\"cached\":true,\"duration_ms\":2950,\"status\":\"degraded\"}",
-     "latency_s": 1.6259,
-     "ttft_s": 0.8279,
+     "latency_s": 0.8635,
+     "ttft_s": 0.6996,
      "prompt_tokens": 3919,
      "completion_tokens": 34,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 112.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 57,
@@ -4101,16 +4705,16 @@
    "deadline_hit": false,
    "ttcs_s": null,
    "fail": "turn 2: replacement line(s) missing or not exact",
-   "start_s": 77.1479,
-   "queue_delay_s": 77.1479,
-   "end_s": 80.9449,
+   "start_s": 114.0001,
+   "queue_delay_s": 114.0001,
+   "end_s": 116.6598,
    "prompt_tokens": 6545,
-   "completion_tokens": 255,
+   "completion_tokens": 292,
    "estimated_tokens": false,
    "ttfts": [
-    0.2427,
-    0.7411,
-    0.3762
+    0.1776,
+    0.4588,
+    0.3933
    ],
    "turns": [
     {
@@ -4119,10 +4723,10 @@
      "ok": true,
      "why": "replacement lines exact",
      "reply": "total = merge_rows_ee(cleaned) return merge_rows_ee(cleaned)",
-     "latency_s": 0.4933,
-     "ttft_s": 0.2427,
+     "latency_s": 0.3422,
+     "ttft_s": 0.1776,
      "prompt_tokens": 1322,
-     "completion_tokens": 78,
+     "completion_tokens": 94,
      "error": null
     },
     {
@@ -4131,10 +4735,10 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 0.8361,
-     "ttft_s": 0.7411,
+     "latency_s": 0.606,
+     "ttft_s": 0.4588,
      "prompt_tokens": 2580,
-     "completion_tokens": 21,
+     "completion_tokens": 42,
      "error": null
     },
     {
@@ -4143,15 +4747,15 @@
      "ok": false,
      "why": "replacement line(s) missing or not exact",
      "reply": "total = sweep_rows_d6(cleaned) return sweep_rows_d6(cleaned)",
-     "latency_s": 1.4673,
-     "ttft_s": 0.3762,
+     "latency_s": 0.7113,
+     "ttft_s": 0.3933,
      "prompt_tokens": 2643,
      "completion_tokens": 156,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 114.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 58,
@@ -4161,24 +4765,23 @@
    "solved": true,
    "turns_total": 3,
    "turns_ok": 3,
-   "checks": 4,
-   "retries": 1,
+   "checks": 3,
+   "retries": 0,
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 6.7725,
+   "ttcs_s": 3.8886,
    "fail": null,
-   "start_s": 76.7526,
-   "queue_delay_s": 76.7526,
-   "end_s": 83.5251,
-   "prompt_tokens": 10889,
-   "completion_tokens": 441,
+   "start_s": 116.0001,
+   "queue_delay_s": 116.0001,
+   "end_s": 119.8887,
+   "prompt_tokens": 7993,
+   "completion_tokens": 285,
    "estimated_tokens": false,
    "ttfts": [
-    0.2703,
-    0.9743,
-    0.2156,
-    0.6642
+    0.3532,
+    0.1567,
+    0.4548
    ],
    "turns": [
     {
@@ -4187,8 +4790,8 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "10",
-     "latency_s": 0.653,
-     "ttft_s": 0.2703,
+     "latency_s": 0.4632,
+     "ttft_s": 0.3532,
      "prompt_tokens": 1320,
      "completion_tokens": 54,
      "error": null
@@ -4196,24 +4799,12 @@
     {
      "i": 1,
      "attempt": 1,
-     "ok": false,
-     "why": "codes ['ERR-2474', 'ERR-5686'] != ['ERR-2474', 'ERR-5686', 'ERR-6885']",
-     "reply": "ERR-743,ERR-2474,ERR-5686",
-     "latency_s": 2.2043,
-     "ttft_s": 0.9743,
-     "prompt_tokens": 2704,
-     "completion_tokens": 156,
-     "error": null
-    },
-    {
-     "i": 1,
-     "attempt": 2,
      "ok": true,
      "why": "code set matched",
      "reply": "ERR-743,ERR-2474,ERR-5686,ERR-6885",
-     "latency_s": 1.0178,
-     "ttft_s": 0.2156,
-     "prompt_tokens": 2800,
+     "latency_s": 0.8499,
+     "ttft_s": 0.1567,
+     "prompt_tokens": 2704,
      "completion_tokens": 163,
      "error": null
     },
@@ -4223,15 +4814,15 @@
      "ok": true,
      "why": "computed integer matched",
      "reply": "125",
-     "latency_s": 0.8969,
-     "ttft_s": 0.6642,
-     "prompt_tokens": 4065,
+     "latency_s": 0.5751,
+     "ttft_s": 0.4548,
+     "prompt_tokens": 3969,
      "completion_tokens": 68,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 116.0,
+   "start_lag_s": 0.0001
   },
   {
    "index": 59,
@@ -4246,18 +4837,18 @@
    "timeouts": 0,
    "errors": 0,
    "deadline_hit": false,
-   "ttcs_s": 3.5128,
+   "ttcs_s": 3.2543,
    "fail": null,
-   "start_s": 83.0491,
-   "queue_delay_s": 83.0491,
-   "end_s": 86.5619,
+   "start_s": 118.0001,
+   "queue_delay_s": 118.0001,
+   "end_s": 121.2544,
    "prompt_tokens": 7614,
    "completion_tokens": 85,
    "estimated_tokens": false,
    "ttfts": [
-    0.3378,
-    0.333,
-    0.538
+    0.164,
+    0.496,
+    0.3122
    ],
    "turns": [
     {
@@ -4266,8 +4857,8 @@
      "ok": true,
      "why": "acknowledged",
      "reply": "READY",
-     "latency_s": 0.4076,
-     "ttft_s": 0.3378,
+     "latency_s": 0.2597,
+     "ttft_s": 0.164,
      "prompt_tokens": 1315,
      "completion_tokens": 18,
      "error": null
@@ -4278,8 +4869,8 @@
      "ok": true,
      "why": "passphrase recalled",
      "reply": "MT-6XQ83S6VTK",
-     "latency_s": 0.4822,
-     "ttft_s": 0.333,
+     "latency_s": 0.6181,
+     "ttft_s": 0.496,
      "prompt_tokens": 2533,
      "completion_tokens": 42,
      "error": null
@@ -4290,15 +4881,15 @@
      "ok": true,
      "why": "recalled number used correctly",
      "reply": "227",
-     "latency_s": 0.6226,
-     "ttft_s": 0.538,
+     "latency_s": 0.3761,
+     "ttft_s": 0.3122,
      "prompt_tokens": 3766,
      "completion_tokens": 25,
      "error": null
     }
    ],
-   "scheduled_start_s": null,
-   "start_lag_s": null
+   "scheduled_start_s": 118.0,
+   "start_lag_s": 0.0001
   }
  ]
 }
