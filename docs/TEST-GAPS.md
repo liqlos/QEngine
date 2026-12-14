@@ -1,8 +1,16 @@
 # TEST-GAPS — the gate does not cover what we change
 
-`docs/TEST-GAPS.md`, written 2026-12-14 04:20 on `/data/qe-wt/mig230` @ `4d21ec6` (`feat/w64-pp`). Read-only survey:
-nothing in `src/` or `tests/` was touched; the test files below are proposals (compiled and run on homelab from
-`/tmp`, evidence in §6).
+`docs/TEST-GAPS.md`, written 2026-12-14 04:20 on `/data/qe-wt/mig230` @ `4d21ec6` (`feat/w64-pp`), **re-verified at
+`b0d0f0b`** (three commits landed while it was written: `180f71c`, `d3d280e`, `b0d0f0b`). Read-only survey: nothing
+in `src/` or `tests/` was touched; the test files below are proposals (compiled and run on homelab from `/tmp`,
+evidence in §6).
+
+> **The tree moved under the survey, twice.** `180f71c` changed two of the mechanisms this document tests — the warm
+> window is now keyed by `(worker, slot, drafter)` so an MTP accept cannot mask a dead DFlash2, and the width guard is
+> called with the *clamped* plan (`fg_width_check(std::min(kv, BLK - 1), kd, ...)`), so a legal wide plan no longer
+> aborts. T4/T5 below are cut to that contract (re-run against `b0d0f0b`: ok). `d3d280e` added one mechanism (M15, the
+> tap-pass gate) and skipped the EVROWS allocation when lookup cannot widen; `b0d0f0b` is docs only. The counts in §2
+> are for the window ending at `4d21ec6` plus M15.
 
 **The claim under test.** The gate is `30/30 ctest + 19/19 python`, it passed on every commit tonight, and two
 real blockers still shipped: a slot overwrite in `qe_step_batch` (`48cbd44`) and a stale identity in `flush_y`
@@ -15,16 +23,16 @@ for the part that needs the engine.
 
 ## 0. The five lines (report)
 
-1. **14 mechanisms changed in the last 24 h, 0 of them covered by the gate** (11 have no test at all, 3 have only a
+1. **15 mechanisms changed in the last 24 h, 0 of them covered by the gate** (12 have no test at all, 3 have only a
    bench arm that never reaches the failing rows).
 2. `qe_step_batch` token budget — `tests/step_budget_unit.cpp` (+ `src/flash/step_budget.h`); the c=4 half is
    `bench/w64/guard3.sh` PART 4.
 3. `flush_y` condition table — `tests/yflush_unit.cpp` (+ `src/flash/flash_ycond.h`), a 5-line `flash.cu` change.
 4. `lkb::alloc_rows` properties — a block appended to `tests/lk_budget_unit.cpp` (no build change).
-5. Guard windows and the drafter chain/accept table — `tests/flash_guards_unit.cpp` (2 of the 6, one binary);
-   flag registry — `tests/test_flags_registry.py`.
+5. Guard windows and the drafter chain/accept table — `tests/flash_guards_unit.cpp` (2 of the 6, one binary; re-cut
+   to `180f71c`: per-drafter windows, the clamped width check); flag registry — `tests/test_flags_registry.py`.
 6. **The one that would have caught tonight's blocker: the `flush_y` condition table.** Its regression witness
-   reports 241 failing table rows for the pre-`48cbd44` rule and 0 for the fix; it runs in 0.02 s, no GPU. The slot
+   reports 241 failing table rows for the pre-`48cbd44` rule and 0 for the fix; it runs in 0.00 s, no GPU. The slot
    overwrite needs the c=4 differential (PART 4) or the new `CHECK` — no pure test can see it.
 
 ---
@@ -147,9 +155,12 @@ diff `8e7ccb5^..HEAD`: **10 files, +1099 / −75** — `flash.cu`, `flash.h`, `f
 | M12 | **per-segment row metadata / `bn_step` gate**: uniform rows only, `nseg <= nslots`, `k + 1 <= BLK`, the per-slot ring invalidation of a step that drafted nothing | `flash_batch.cuh:948-975`, `:990-1003` | **none** — the gate's refusal reasons decide correctness (a stale ring reads KV of tokens never emitted) |
 | M13 | **the >32-row kernels**: the 8-row tile ladder (`1f85398`), the FX MoE branch (`b550db4`), the conf-head scan (`b550db4`), the router split-K GEMM/GEMV (`6b4c232`), the per-device shared-memory opt-in (`5efbbc0`) | `src/flash/*.cu*`, `src/kernels/*` | **none in the gate** — the >32-row geometry only exists in the W31/W16 campaign arms (c=4, up to 128 rows: `bench/w64/abrun.sh`, text parity by hand), never in `regress.sh`/`flagmatrix.sh` (c=1) |
 | M14 | **`FLASH_BATCH_INVARIANT`** (batch-invariant reductions) | `flash.cu` (`27c3cdc`) | **arm only** — `flagmatrix.sh` toggles it at c=1 and compares text; no unit, no c>1 leg |
+| M15 | **the `dfl_tap` pass is gated on `dfl_->bn_step`** (it wrote 5 node inputs per step that nothing read when the drafter was loaded but `FLASH_DFLASH_BATCH=0`) and the `FLASH_DFLASH_PP` read became static | `flash_batch.cuh:695-700`, `:1033` (`d3d280e`) | **none** — a perf fix that changes which side effects happen, with no test and no arm of its own |
 
-**Count: 14 mechanisms changed, 0 covered by the gate.** 11 have no test at all (M1-M4, M6-M12); 3 have a bench arm
-that cannot reach the failing rows (M5 at HEAD, M13, M14). Two of the three blockers live in M1 and M2.
+**Count: 15 mechanisms changed, 0 covered by the gate.** 12 have no test at all (M1-M4, M6-M12, M15); 3 have a bench
+arm that cannot reach the failing rows (M5 at `4d21ec6`, M13, M14). Two of the three blockers live in M1 and M2. The
+window's own churn is the point: `180f71c` changed M9 and M10 **after** the first version of this document, `d3d280e`
+added M15 — a mechanism list is a moving target, which is exactly why the tests below are cheap and mechanical.
 
 Why each class slipped through, in one sentence each:
 
@@ -623,13 +634,16 @@ clearly separated halves.
 process; a window with **0 drafts offered** does not (the adaptive length legitimately picks 0); an acceptance closes
 the window and the next one starts empty (a mid-session failure is caught the same way as one at load); a new prompt
 (`fg_warm_reset`) and a dropped drafter (`fg_warm_forget`) start over; `FLASH_DRF_WARM=0` turns it off; the windows
-are per `(worker, slot)` (16 bad steps of each of two slots do not fill either).
+are per `(worker, slot)` (16 bad steps of each of two slots do not fill either) **and per drafter** since `180f71c`
+(an MTP accept cannot mask a dead DFlash2, and an unlabelled step — `drafter == 2` — counts as MTP).
 
-**T5 pins.** The engine's arithmetic in one place: the plan carries `rows` verify rows, the accept scan
-(`k_accept_b`) reads at most `kl = min(rows-1, lim)`, the block writes `kd = min(kv, C)` drafts (`C = FLASH_DFLASH_B -
-1`; the call site passes `std::min(m - 1, 7)`). `fg_width_check` must fire **exactly** when the plan is wider than
-the block, and when it does not fire, `kl <= kd` must hold — the invariant that a late read never takes a row the
-block did not write (the SGLang #34189 class, `docs/DEAD-ENDS.md` item 2).
+**T5 pins.** The engine's arithmetic in one place, at `180f71c`'s contract: the plan carries `rows` verify rows, the
+accept scan (`k_accept_b`) reads at most `kl = min(rows-1, lim)`, the block writes `kd = min(kv, C)` drafts
+(`C = FLASH_DFLASH_B - 1`; the call site passes `std::min(m - 1, 7)`), and the guard is called with the **clamped**
+plan `min(kv, C)`. So: a legal wide plan is never an error (the pre-`180f71c` version aborted it), a genuinely short
+write still is, and — the row the test names instead of hiding — when the caller's accept limit is **wider than the
+block** (`lim > C` with `rows - 1 > C`) the scan reads rows nobody wrote and **no width guard can see it**. That is
+the residual risk `docs/REVIEW-LANDED.md` tracks; the test pins it in one line so the next change has to decide.
 
 **The test** `tests/flash_guards_unit.cpp`:
 
@@ -665,7 +679,7 @@ block did not write (the SGLang #34189 class, `docs/DEAD-ENDS.md` item 2).
 static int fails = 0;
 #define EXPECT(c)                                                            \
     do {                                                                     \
-        if (!(c)) { printf("FAIL %d: %s\n", __LINE__, #c); fails++; }         \
+        if (!(c)) { if (fails++ < 25) printf("FAIL %d: %s\n", __LINE__, #c); }  \
     } while (0)
 
 // a dflash2 step of slot `slot` (the single-sequence path: c = 1)
@@ -732,6 +746,19 @@ static void w_off() {  // FLASH_DRF_WARM=0: off completely
     setenv("FLASH_DRF_WARM", "0", 1);
     for (int i = 0; i < 200; i++) fg_warm_note(st(0), 6, 1);
 }
+// --- the window is per (worker, slot, drafter) since 180f71c: an MTP accept must not mask a dead DFlash2 -----
+static void w_mtp_good_df2_dead() {  // 16 accepting MTP steps + 16 dead DFlash2 steps: different windows
+    for (int i = 0; i < 16; i++) fg_warm_note(st(0, 0), 6, 6);   // mtp: 5 accepted per step
+    for (int i = 0; i < 16; i++) fg_warm_note(st(0, 1), 6, 1);   // dflash2: none accepted, 16 of 32 steps
+}
+static void w_mtp_good_df2_dead_full() {  // ... the DFlash2 window still fills on its own
+    for (int i = 0; i < 16; i++) fg_warm_note(st(0, 0), 6, 6);
+    for (int i = 0; i < 32; i++) fg_warm_note(st(0, 1), 6, 1);
+}
+static void w_unlabelled_is_mtp() {  // a step the caller did not label (drafter 2) counts as mtp: 16 + 16 fill one window
+    for (int i = 0; i < 16; i++) fg_warm_note(st(0, 2), 6, 1);
+    for (int i = 0; i < 16; i++) fg_warm_note(st(0, 0), 6, 1);
+}
 
 // --- the width guard (fg_width_check): drafts written == drafts the plan carries -------------------
 static void d_equal() { fg_width_check(16, 16, "dfl_batch"); }
@@ -750,36 +777,43 @@ int main() {
     EXPECT(in_child(w_threshold3) == 75);
     EXPECT(in_child(w_threshold3_two) == 0);
     EXPECT(in_child(w_off) == 0);
+    EXPECT(in_child(w_mtp_good_df2_dead) == 0);      // an MTP accept does not mask a dead DFlash2 window
+    EXPECT(in_child(w_mtp_good_df2_dead_full) == 75);
+    EXPECT(in_child(w_unlabelled_is_mtp) == 75);     // drafter 2 == mtp
     EXPECT(in_child(d_equal) == 0);
     EXPECT(in_child(d_short) == 75);
 
-    // --- the drafter chain length vs the accept scan -----------------------------------------------
-    // The engine's arithmetic, written down once. A step's plan carries `rows` verify rows per segment; the accept
-    // scan (k_accept_b: kl = min(srow[s+1]-srow[s]-1, lim[s])) reads up to `rows - 1` drafts, capped by the segment's
-    // accept limit; the drafter writes `kd = min(kv, C)` drafts (C = FLASH_DFLASH_B - 1: the call site passes
-    // std::min(m - 1, 7)). The guard must fire exactly when the accept path could read a row the block never wrote.
+    // --- the drafter chain length vs the accept scan (the 180f71c contract) -------------------------
+    // The engine's arithmetic, written down once. A step's plan carries `rows` verify rows per segment; the
+    // accept scan (k_accept_b: kl = min(srow[s+1]-srow[s]-1, lim[s])) reads up to `rows - 1` drafts, capped by the
+    // segment's accept limit; the block writes `kd = min(kv, C)` drafts (C = FLASH_DFLASH_B - 1: the call site passes
+    // std::min(m - 1, 7)), and since 180f71c the guard is called with the CLAMPED plan: fg_width_check(min(kv, C), kd).
+    // So it fires only on a genuinely short write, never on a legal wide plan - and it therefore cannot see the one
+    // residual risk: a caller whose accept limit is wider than the block lets the scan read rows nobody wrote.
     for (int C = 1; C <= 8; C++) {
         for (int rows = 1; rows <= 65; rows++) {
             for (int lim = 0; lim <= 64; lim += 7) {
                 const int kv = rows - 1;                             // drafts the plan carries
+                const int planned = std::min(kv, C);                 // the plan as the block can carry it
                 const int kd = std::min(kv, C);                      // drafts the block writes
                 const int kl = std::min(rows - 1, lim);              // drafts the accept scan reads at most
-                const bool guard = kv != kd;                         // fg_width_check's condition
-                EXPECT(guard == (rows - 1 > C));                     // fires iff the plan is wider than the block
-                if (!guard) EXPECT(kl <= kd);                        // written >= read: the invariant
+                const bool guard = planned != kd;                    // fg_width_check's condition (180f71c)
+                EXPECT(!guard);                                      // a legal plan is never an error
+                if (lim <= C) EXPECT(kl <= kd);                      // the invariant, when the limit is clamped too
+                else if (rows - 1 > C) EXPECT(kl > kd);              // residual risk: a wide plan with an unclamped limit
+                else EXPECT(kl == kd);                               // the plan fits the block: nothing to read past it
             }
         }
     }
-    {  // the two shapes the engine actually passes: kv = m - 1, kd = min(m - 1, 7)
+    {  // the write shapes the engine actually passes (C = 7): silent for every plan, fatal only on a short write
         struct Case { int m, kd, fires; };
-        const Case cases[] = {{1, 0, 0}, {2, 1, 0}, {8, 7, 0}, {9, 7, 1}, {17, 7, 1}, {44, 7, 1}, {64, 7, 1}, {65, 7, 1}};
+        const Case cases[] = {{1, 0, 0}, {2, 1, 0}, {8, 7, 0}, {9, 7, 0}, {17, 7, 0}, {44, 7, 0}, {64, 7, 0}, {65, 7, 0}};
         for (const Case& c : cases) {
-            const int kv = c.m - 1, kd = std::min(kv, 7);
+            const int kv = c.m - 1, kd = std::min(kv, 7), planned = std::min(kv, 7);
             EXPECT(kd == c.kd);
-            EXPECT((kv != kd) == (c.fires != 0));
+            EXPECT((planned != kd) == (c.fires != 0));
         }
     }
-
     if (fails) {
         printf("flash_guards_unit: %d failures\n", fails);
         return 1;
@@ -793,9 +827,10 @@ int main() {
 samples only the steps whose chain the DFlash2 block wrote). Those are three-line call sites; the test pins the
 functions they call. The end-to-end evidence for the sampling gate is the c=2 DFlash2 smoke in `guard3.sh` PART 3.
 **Evidence.** `g++ -std=c++20 -O1 -Wall -Wextra -I src flash_guards_unit.cpp` → `flash_guards_unit: ok` (exit 0);
-the five expected fatals print to stderr from forked children (two `drf-warm` windows, one at the `FLASH_DRF_WARM=3`
-threshold, one `width`). This replaces the uncommitted `/tmp/fg_unit.cpp` of `docs/GUARDS.md` §6: the same four
-scenarios plus the reset/forget/per-slot/threshold cases.
+the seven expected fatals print to stderr from forked children (four `drf-warm` windows — 32 steps, a second slot,
+a full window after an acceptance, and the `FLASH_DRF_WARM=3` threshold — plus the dead-DFlash2-next-to-a-healthy-MTP
+and the unlabelled-counts-as-MTP cases, and one `width`). This replaces the uncommitted `/tmp/fg_unit.cpp` of
+`docs/DEAD-ENDS.md`/`docs/GUARDS.md` §6: the same four scenarios plus reset/forget/per-slot/per-drafter/threshold.
 
 ---
 
@@ -987,7 +1022,7 @@ Ordered by *cost to land*, not by importance (importance is T2 > T1 > T4/T5 > T3
 | step | what | change | why this order |
 |---|---|---|---|
 | 1 | **T3** `alloc_rows` block | append to `tests/lk_budget_unit.cpp` — nothing else | zero build change, zero src change, and it closes a comment that claims coverage that does not exist |
-| 2 | **T4+T5** `tests/flash_guards_unit.cpp` | new file + one name in the ctest foreach | the guard shipped tonight with its only test in `/tmp`; this commits it (and adds reset/forget/threshold/per-slot) |
+| 2 | **T4+T5** `tests/flash_guards_unit.cpp` | new file + one name in the ctest foreach | the guard shipped tonight with its only test in `/tmp`; this commits it (and adds reset/forget/threshold/per-slot/per-drafter) |
 | 3 | **T2** `src/flash/flash_ycond.h` + `tests/yflush_unit.cpp` | new header, 5 lines in `flash.cu`, new ctest target | the blocker catcher; the refactor is what makes the condition testable |
 | 4 | **T1** `src/flash/step_budget.h` + `tests/step_budget_unit.cpp` | new header, 3 lines in `flash.h`, new ctest target | closes the stride class; land the `static_assert` first if the header move is contentious |
 | 5 | **T6** `tests/test_flags_registry.py` | new file + one line in the Dockerfile Python list | 5 s, no engine, and it is the only check that keeps the registry honest |
@@ -1105,13 +1140,13 @@ ssh homelab 'cd /tmp && g++ -std=c++20 -O1 -I /data/qe-wt/mig230/src te_alloc.cp
 #   -> alloc_rows: ok                            (exit 0; re-run against the working tree's lk_budget.h, still ok)
 # T4 + T5
 ssh homelab 'cd /tmp/te && g++ -std=c++20 -O1 -Wall -Wextra -I /data/qe-wt/mig230/src flash_guards_unit.cpp -o fgu && ./fgu'
-#   -> flash_guards_unit: ok                     (exit 0; 5 expected fatals on stderr, from forked children)
+#   -> flash_guards_unit: ok                     (exit 0; 7 expected fatals on stderr, from forked children)
 # T6
 ssh homelab 'rm -rf /tmp/fakeroot && mkdir -p /tmp/fakeroot/tests && cp -rs /data/qe-wt/mig230/src /tmp/fakeroot/src
              cp -rs /data/qe-wt/mig230/docs /tmp/fakeroot/docs && cp -rs /data/qe-wt/mig230/bench/. /tmp/fakeroot/bench/
              cp /tmp/te/test_flags_registry.py /tmp/fakeroot/tests/ && cd /tmp/fakeroot && python3 tests/test_flags_registry.py'
-#   -> flags: 2232 sites, 1609 names, 608 documented, 1001 undocumented, 0 dead
-#      test_flags_registry: ok                   (exit 0, 5.3 s)
+#   -> flags: 2233 sites, 1609 names, 609 documented, 1000 undocumented, 0 dead
+#      test_flags_registry: ok                   (exit 0, 6.7 s)
 ```
 
 The `/tmp/fakeroot` copy exists because a test file may not be written into the worktree during this survey;

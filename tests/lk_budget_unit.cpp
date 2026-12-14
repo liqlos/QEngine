@@ -607,6 +607,100 @@ int main() {
                         }
     }
 
+    // [evrows2] per-row survival from the segment's own history: Kaplan-Meier by cohort, pooled across the launch,
+    // Beta(1,1) smoothing, and a 1/2-hazard continuation past the deepest offered row.
+    {
+        // two steps of one segment: 8 of 8 drafts, then 4 of 16
+        const int st[2] = {9, 5}, lm[2] = {8, 16}, h[1] = {2};
+        std::vector<int> sv((size_t)lkb::ev_max, -1);
+        lkb::ev_surv_tables(st, lm, 1, 2, h, lkb::ev_max - 1, sv.data());
+        for (int d = 1; d <= 4; d++) EXPECT(sv[d] == ((2 + 1) << 16) / (2 + 2));   // both reached: 3/4
+        for (int d = 5; d <= 8; d++) EXPECT(sv[d] == ((1 + 1) << 16) / (2 + 2));   // one reached: 2/4
+        for (int d = 9; d <= 16; d++) EXPECT(sv[d] == ((0 + 1) << 16) / (1 + 2));  // offered once, not reached: 1/3
+        EXPECT(sv[17] == (sv[16] >> 1));                                           // past the evidence: 1/2 per row
+        EXPECT(sv[18] == (sv[17] >> 1));
+        EXPECT(sv[1] > sv[5] && sv[5] > sv[9] && sv[9] > sv[17]);                  // monotone, as survival must be
+        // a fresh segment with no history of its own inherits the launch's pooled prior
+        const int st2[4] = {9, 5, 0, 0}, lm2[4] = {8, 16, 0, 0};
+        const int h2[2] = {2, 0};
+        std::vector<int> sv2((size_t)2 * lkb::ev_max, -1);
+        lkb::ev_surv_tables(st2, lm2, 2, 2, h2, lkb::ev_max - 1, sv2.data());
+        for (int d = 1; d <= 16; d++) EXPECT(sv2[lkb::ev_max + d] == sv2[d]);
+        // a launch with no history at all stays unknown: alloc_rows_ev must keep today's plan
+        const int h0[1] = {0};
+        std::vector<int> sv3((size_t)lkb::ev_max, -1);
+        lkb::ev_surv_tables(st, lm, 1, 2, h0, lkb::ev_max - 1, sv3.data());
+        for (int d = 1; d < lkb::ev_max; d++) EXPECT(sv3[d] == -1);
+    }
+    // [evrows2] lambda 0 is today's alloc_rows exactly, and every plan keeps the invariants
+    {
+        const int ms[6] = {0, 8, 16, 32, 64, 5}, vs[6] = {0, 8, 32, 16, 64, 5};
+        for (int n = 1; n <= 3; n++)
+            for (int kb : {0, 2, 4})
+                for (int ceil : {0, 12, 17, 64}) {
+                    int a[6], b[6];
+                    lkb::alloc_rows(ms, vs, kb, n, 64, a, ceil);
+                    lkb::alloc_rows_ev(nullptr, ms, vs, kb, n, 64, b, ceil, 0.3, 0.38);
+                    for (int i = 0; i < n; i++) EXPECT(a[i] == b[i]);
+                    std::vector<int> none((size_t)n * lkb::ev_max, -1);  // no history anywhere: still today's plan
+                    lkb::alloc_rows_ev(none.data(), ms, vs, kb, n, 64, b, ceil, 0.3, 0.38);
+                    for (int i = 0; i < n; i++) EXPECT(a[i] == b[i]);
+                    std::vector<int> flat((size_t)n * lkb::ev_max, 65536);  // survival 1: the penalty alone
+                    const int s = lkb::alloc_rows_ev(flat.data(), ms, vs, kb, n, 64, b, ceil, 0.3, 0.38);
+                    int t = 0;
+                    for (int i = 0; i < n; i++) {
+                        t += b[i];
+                        EXPECT(b[i] >= kb + 1);
+                        const int hi = std::min(1 + std::max(0, ms[i]), ceil > 0 ? ceil : 64);
+                        if (hi > kb + 1) EXPECT(b[i] <= hi);
+                        if (ceil > kb + 1) EXPECT(b[i] <= ceil);
+                    }
+                    EXPECT(t == s && t <= 64);
+                }
+    }
+    // [evrows2] the interior maximum: a segment whose chain dies at draft 6 buys exactly drafts 3..5; rows stay
+    // unspent although maxm allows them, and today's plan would have spent the whole 64
+    {
+        const int ms[2] = {40, 40}, vs[2] = {40, 40};
+        std::vector<int> sv((size_t)2 * lkb::ev_max, 0);
+        for (int d = 1; d < lkb::ev_max; d++) {
+            sv[d] = d <= 5 ? 65536 : 0;                 // segment 0 dies at draft 6
+            sv[lkb::ev_max + d] = d <= 8 ? 65536 : 0;   // segment 1 dies at draft 9
+        }
+        int out[2] = {0, 0};
+        const int sum = lkb::alloc_rows_ev(sv.data(), ms, vs, 2, 2, 64, out, 0, 0.3, 0.38);
+        EXPECT(out[0] == 6 && out[1] == 9 && sum == 15);  // 3 base rows + the surviving drafts, then stop
+        EXPECT(sum < 64);                                 // the interior maximum: rows stay unspent
+        int today[2];
+        EXPECT(lkb::alloc_rows(ms, vs, 2, 2, 64, today, 0) == 64);
+        EXPECT(today[0] > 6 && today[1] > 9);
+        // the cost threshold: S = 0.20 is worth a row at lambda 0.3 (0.20 > 0.114) but not at 0.6 (0.20 < 0.228)
+        const int m1[1] = {40}, v1[1] = {40};
+        int o1[1] = {0};
+        std::vector<int> low((size_t)lkb::ev_max, (int)(0.20 * 65536));
+        EXPECT(lkb::alloc_rows_ev(low.data(), m1, v1, 2, 1, 64, o1, 0, 0.6, 0.38) == 3);   // base only
+        EXPECT(lkb::alloc_rows_ev(low.data(), m1, v1, 2, 1, 64, o1, 0, 0.3, 0.38) == 41);  // 3 + 38 room
+        // more lambda (or a dearer stage) never buys more rows
+        std::vector<int> g((size_t)2 * lkb::ev_max, 0);
+        for (int d = 1; d < lkb::ev_max; d++) {
+            const int x = d <= 4 ? 65536 : d <= 8 ? 49152 : d <= 16 ? 32768 : 16384;
+            g[d] = g[lkb::ev_max + d] = x;
+        }
+        int prev = 1 << 30;
+        for (double lam : {0.0, 0.1, 0.3, 0.6, 1.0, 1.5}) {
+            const int s = lkb::alloc_rows_ev(g.data(), ms, vs, 2, 2, 64, out, 0, lam, 0.38);
+            EXPECT(s <= prev);
+            prev = s;
+        }
+        // the same lambda with a dearer row c_row also never buys more
+        prev = 1 << 30;
+        for (double c : {0.05, 0.20, 0.38, 0.80, 1.60}) {
+            const int s = lkb::alloc_rows_ev(g.data(), ms, vs, 2, 2, 64, out, 0, 0.6, c);
+            EXPECT(s <= prev);
+            prev = s;
+        }
+    }
+
     if (fails) return 1;
     printf("lk_budget_unit: ok\n");
     return 0;

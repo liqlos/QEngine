@@ -172,6 +172,7 @@ constexpr int kPfStageMin = 1024, kPfStageMinPart = 2048;
 constexpr int MAXM = 64;
 // [w64] tokens one step may commit: the per-slot output stride of the batched step API (qe_step_batch) is 64
 constexpr int kMaxStepOut = 64;
+static_assert(MAXM <= kMaxStepOut, "the per-slot stride of a batched step must cover the row ceiling");
 // em_ (host-mapped step output): [0] count, [1..] tokens, [MAXM + 1] confidence-chain drafts, [MAXM + 2 ..] lookup;
 // [q4-dfl-adapt] [EM_DFLK] the DFlash2 step length the block picked, then its 7 draft confidences (float bits)
 constexpr int EM_DFLK = MAXM + 2 + 32, EM_WORDS = EM_DFLK + 8;
