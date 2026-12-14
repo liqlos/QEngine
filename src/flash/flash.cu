@@ -7026,7 +7026,8 @@ static void hcu_rows(const HcW& w, const __half* hh, const float* rinv, const fl
 
 void Worker::hc_read(const HcW& w, int m, bool inject) {
     static const bool fuse = env_int("FLASH_HCW", 0);  // measured slower (extra y loads in k_hcd)
-    const bool hcs = hcs_ && w.uq && m <= MAXM;  // split decode HC down: the pending residual update is fused in
+    static const int hc_dec_max = env_int("FLASH_HC_DEC_MAX", MAXM);  // [w64] experiment: decode-HC row ceiling
+    const bool hcs = hcs_ && w.uq && m <= hc_dec_max;  // split decode HC down: the pending residual update is fused in
     SteerArg sfa;  // a pending layer-output steering fused into the mid kernel, else applied separately first
     if (steer_pend_ >= 0) {
         static const bool fuse = env_int("FLASH_STEER_FUSE", 1);  // 0: separate kernel (check)
@@ -7038,7 +7039,7 @@ void Worker::hc_read(const HcW& w, int m, bool inject) {
         }
     }
     if (!hcs && (m > MAXM || !fuse || !R2_)) flush_y(m);
-    if (w.uq && m > MAXM) {
+    if (w.uq && m > hc_dec_max) {
         static const int v2 = env_int("FLASH_HCPF", 2);
         if (v2 == 2) {  // staged activations + K-split atomics, separate mid step
             if (detpart_) {  // deterministic: exact fixed-point K-split sums (the buffers are zeroed by the conversion)
