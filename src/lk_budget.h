@@ -283,4 +283,69 @@ inline void fit(std::vector<int>& rows, std::vector<int>& lims, int kb, int maxm
     }
 }
 
+// [w64-batch] the rows of every segment of ONE launch, allocated by value instead of by an equal share of MAXM.
+// Why (FLASH_PPB_EVROWS=1): the persistent pipeline sizes each segment with lkb::cap(MAXM, ncall, kb) - the fair
+// share over the slots of the CALL - while a launch carries only one group of the call (FLASH_PPB_GROUPS). With 4
+// slots in 2 groups each launch has 2 segments: the budget leaves (MAXM - 3) / 2 = 30 drafts per segment while cap
+// hands out 13, so the launch plans 2 x 14 = 28 of its 64 rows (44 %) although it could carry 62
+// (docs/WIDE-BATCH-POLICY.md 1.4, READ in the code). The measured
+// price of the mismatch is already in the tree: a 4-slot arm runs 660.6 tok/s at lmax 8 against 614.4 at lmax 16
+// (src/flash/flash_seq.cu:341-348, 1 card). The plain kb + 1 rows of every segment are mandatory; the slack is split
+// in proportion to each segment's value - the drafts it is expected to use - never past its own match and never past
+// ceiling rows (row_ceiling of the launch), and the remainder is water-filled one row at a time to the segment with
+// the highest value per row it already holds, so a segment with a short match lends its share to a long one instead
+// of idling it. sum(out) <= maxm by construction, so the CHECK(m <= MAXM) in batch_launch cannot trip on the result
+// (the MAXM shrink in the caller stays the backstop). Pure: no env, no state, no log; unit-tested next to lkb::cap.
+// match[i]: the drafts the lookup found for the segment (0: none). val[i]: its value weight (<= 0: match[i]).
+// ceiling: the per-segment row cap (<= 0: none; below kb + 1 it is raised to kb + 1, the plain rows win).
+// out[i]: rows in [kb + 1, min(1 + match[i], ceiling)].
+// Returns sum(out). Ties go to the larger value, then the larger remaining room, then the lower index.
+inline int alloc_rows(const int* match, const int* val, int kb, int n, int maxm, int* out, int ceiling) {
+    if (n <= 0 || !out) return 0;
+    const int base = std::max(0, kb) + 1;  // the plain plan: kb drafts and one anchor row
+    int sum = 0;
+    for (int i = 0; i < n; i++) out[i] = base, sum += base;
+    if (maxm <= n * base) return sum;      // no slack (the caller's geometry check keeps n * (kb + 1) <= maxm anyway)
+    const int slack = maxm - n * base;
+    std::vector<int> room((size_t)n, 0);   // rows this segment may still take above base
+    std::vector<long long> w((size_t)n, 0);
+    long long wsum = 0;
+    for (int i = 0; i < n; i++) {
+        const int m = match ? std::max(0, std::min(match[i], maxm)) : 0;  // a row is 1 + one draft
+        int hi = 1 + m;
+        if (ceiling > 0) hi = std::min(hi, ceiling);
+        room[i] = std::max(0, hi - base);
+        w[i] = val ? std::max(0, val[i]) : 0;
+        if (w[i] == 0) w[i] = m;           // no value given: the match itself is the only weight there is
+        wsum += w[i];
+    }
+    if (wsum <= 0) return sum;             // nothing to spend on anywhere: the plain plan
+    int left = slack;
+    for (int i = 0; i < n; i++) {          // (b) in proportion to value, capped by the segment's own room
+        const int add = (int)std::min<long long>((long long)slack * w[i] / wsum, room[i]);
+        out[i] += add;
+        left -= add;
+    }
+    while (left > 0) {                     // (c) water-fill the remainder: value per row held, highest first
+        int best = -1;
+        for (int i = 0; i < n; i++) {
+            if (out[i] - base >= room[i]) continue;
+            if (best < 0) { best = i; continue; }
+            const int ri = out[i] - base, rb = out[best] - base;
+            const long long li = w[i] * out[best], lb = w[best] * out[i];  // w[i] / out[i] ? w[best] / out[best]
+            bool take;
+            if (li != lb) take = li > lb;
+            else if (w[i] != w[best]) take = w[i] > w[best];
+            else take = (room[i] - ri) > (room[best] - rb);
+            if (take) best = i;
+        }
+        if (best < 0) break;               // every segment is at its match or its ceiling
+        out[best]++;
+        left--;
+    }
+    sum = 0;
+    for (int i = 0; i < n; i++) sum += out[i];
+    return sum;
+}
+
 }

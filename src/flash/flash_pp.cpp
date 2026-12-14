@@ -1160,6 +1160,51 @@ void PpEngine::bg_task(int s, int gi) {
                 g.curlim.push_back(sr.lim);
                 b.inflight = true;
             }
+        // [w64-batch] FLASH_PPB_EVROWS=1: re-size the group's rows by value, not by the call's fair share. brows() sizes
+        // every segment from lkb::cap(MAXM, ncall, kb) - the slots of the CALL - while a launch carries one group
+        // (FLASH_PPB_GROUPS): 4 slots in 2 groups plan 28 of the 64 rows (44 %, WIDE-BATCH-POLICY.md 1.4). A
+        // group of one segment is left alone: it is not sharing the budget, and the caller's plan is the measured
+        // single-slot optimum. FLASH_PPB_EVCEIL > 0 overrides the per-segment row cap (0: lkb::row_ceiling).
+        static const bool evrows = env_int("FLASH_PPB_EVROWS", 0) != 0;
+        if (evrows && g.cur.size() > 1) {
+            const int n = (int)g.cur.size();
+            std::vector<int> mt(n), vl(n);
+            for (int i = 0; i < n; i++) {
+                const BgSlot& b = bs_[g.cur[i]];
+                if (b.rows <= bk_ + 1) {  // the caller planned the plain step (no match, or a fresh history whose q.blk was
+                    mt[i] = vl[i] = 0;    // reset): a blks.back() from before the upload is stale - stay plain
+                    continue;
+                }
+                // the drafts the lookup found for the step in flight (the same match the caller's rows came from),
+                // never more than the reply may still accept or the launch may verify
+                int m = b.blks.empty() ? std::max(0, b.rows - 1) : std::max(0, b.blks.back());
+                if (b.rem > 0) m = std::min(m, std::max(0, b.rem - 1));
+                // one take hands the server at most 64 tokens per slot (the qe_step_batch stride) and a slot may run
+                // ahead steps past the last take: the rows must keep rows * ahead inside that stride (the caller's own
+                // 14 rows at ahead 4 do; a widened plan has to as well - FLASH_PPB_AHEAD=2/1 buys the wider rows)
+                m = std::min(m, std::max(0, std::max(bk_ + 1, 64 / std::max(1, b.ahead)) - 1));
+                mt[i] = std::min(m, MAXP - 1);
+                // the value: the drafts the step is expected to use. The last step's acceptance picks the knee
+                // (WIDE-BATCH-POLICY.md 3.2: 17 rows cold, 33 warm): every draft of a wide step accepted means the chain
+                // runs on (32 drafts), a partial one means the copy broke off (16); no step yet -> the match alone.
+                int v = mt[i];
+                if (!b.steps.empty() && !b.lims.empty()) {
+                    const int acc = std::max(0, b.steps.back() - 1);
+                    v = std::min(mt[i], (b.lims.back() > bk_ && acc >= b.lims.back()) ? 32 : 16);
+                }
+                vl[i] = v;
+            }
+            static const int evceil = env_int("FLASH_PPB_EVCEIL", 0);
+            const int ceil_rows = evceil > 0 ? evceil : lkb::row_ceiling(MAXM, n, bk_);
+            g.currows.assign((size_t)n, bk_ + 1);
+            g.curlim.assign((size_t)n, bk_);
+            lkb::alloc_rows(mt.data(), vl.data(), bk_, n, MAXM, g.currows.data(), ceil_rows);
+            for (int i = 0; i < n; i++) {  // the accept limit follows the rows; the reply's room and MAXP still clamp
+                const lkb::SegRows sr = lkb::seg_rows(g.currows[i], bs_[g.cur[i]].rem, bk_, MAXP);
+                g.currows[i] = sr.rows;
+                g.curlim[i] = sr.lim;
+            }
+        }
         {  // one launch carries one group and at most MAXM rows: the longest segments shrink first (as brows_fit)
             int m = 0;
             for (int r : g.currows) m += r;

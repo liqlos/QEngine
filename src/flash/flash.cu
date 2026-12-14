@@ -8458,7 +8458,7 @@ void Worker::moe(Layer& L, int m) {
     // row's logits must not depend on the step's row count, review M1) and on the single-sequence path (review L1)
     static const int rks = std::clamp(env_int("FLASH_ROUTER_KS", 2), 1, 4);
     static const int ksmin = env_int("FLASH_KS_MIN_ROWS", 17);  // (16-row steps: measured level / slower, n=4 16.70 -> 16.81 ms)
-    if (L.router8.q && rks > 1 && !dn_fx_ && in_batch_ && bnseg_ >= 2 && m >= std::max(9, ksmin) && m <= MAXM && (rv == 4 || (rv != 2 && m > 1))) {
+    if (L.router8.q && rks > 1 && !dn_fx_ && in_batch_ && bnseg_ >= 2 && m >= std::max(9, ksmin) && m <= 32 && (rv == 4 || (rv != 2 && m > 1))) {  // [w64] gemv_w8_ks requires m <= 32: a 64-row step must use plain gemv_w8
         gemv_w8_ks(L.router8, x_, H, rlog_, RROWS, m, st_, rks, (size_t)MAXM * RROWS);
         RS = rks;
     } else if (L.router8.q) { gemv_w8(L.router8, x_, H, rlog_, RROWS, m, st_); RS = 1; }
