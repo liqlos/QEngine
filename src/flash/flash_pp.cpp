@@ -785,6 +785,7 @@ void PpEngine::srv_run(int s, long long g) {
     std::lock_guard<std::mutex> lk(fmu_);
     if (s == 0) fwave_ms_ = fwave_ms_ > 0 ? 0.7 * fwave_ms_ + 0.3 * (pp_now_ms() - tw0) : pp_now_ms() - tw0;
     fdone_[s] = g + 1;
+    if (last) { fmb_++; fcv_.notify_all(); }  // [pf-round] one micro-batch (one prefill pass) through the pipeline
     if (last && e.final) {
         jb.t_done = pp_now_ms();
         jb.done.store(true);
@@ -810,6 +811,19 @@ int PpEngine::srv_cancel(SrvJob* j) {
     j->cut_g.store(cg, std::memory_order_release);
     j->cancel.store(true, std::memory_order_release);
     return row;
+}
+// [pf-round] wait for one more micro-batch (one prefill pass) through the last stage, at most ms (flash_pp.h)
+bool PpEngine::srv_wait_next(double ms) {
+    const double t_end = pp_now_ms() + std::max(0.0, ms);
+    std::unique_lock<std::mutex> lk(fmu_);
+    const long long n = fmb_ + 1;  // (under the lock: a pass that ends between the calls is not lost)
+    while (fmb_ < n) {
+        for (int s = 0; s < nstage(); s++) srv_try_post(s);  // (a hold / a block window may have ended)
+        const double left = t_end - pp_now_ms();
+        if (left <= 0) break;
+        fcv_.wait_for(lk, std::chrono::microseconds((long long)(std::min(left, 5.0) * 1000)), [&] { return fmb_ >= n; });
+    }
+    return fmb_ >= n;
 }
 bool PpEngine::srv_wait(SrvJob* j, double ms) {
     const double t_end = pp_now_ms() + std::max(0.0, ms);
@@ -867,7 +881,9 @@ void PpEngine::srv_decode(const std::vector<int>& slots, const std::vector<int>&
             // the decoders' share of the time while prompts are queued (FLASH_PPB_DSHARE, default 0.5 as the server's
             // --prefill-share): after a decode call no micro-batch starts for share / (1 - share) x a micro-batch's
             // time, so the next decode calls run on free stages
-            static const double sh = std::clamp(env_double("FLASH_PPB_DSHARE", 0.5), 0.0, 0.95);
+            // ([pf-round] FLASH_PF_ROUND=1: no time share after a decode call - the server runs its rounds and then
+            // calls prefill for exactly one pass, so a block window here would only idle the stages)
+            static const double sh = std::clamp(env_double("FLASH_PPB_DSHARE", env_int("FLASH_PF_ROUND", 0) ? 0.0 : 0.5), 0.0, 0.95);
             if (--e->fhold_ == 0) {
                 const bool queued = !e->fposted_.empty() && e->fdone_.back() < e->fq0_ + (long long)e->fq_.size();
                 if (queued && sh > 0 && e->fwave_ms_ > 0) {

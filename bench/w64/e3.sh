@@ -21,13 +21,13 @@
 # not take effect, the greedy text differs between the arms = parity).
 set -u
 REPO=/data/qe-wt/mig230
-IMG=$IMG; [ -n "$IMG" ] || IMG=qengine:w64-pfround
-PORT=$PORT; [ -n "$PORT" ] || PORT=18130
-R=$R; [ -n "$R" ] || R=3
-MODE=$MODE; [ -n "$MODE" ] || MODE=arrivals
-TASKS=$TASKS; [ -n "$TASKS" ] || TASKS=100
-ITEM=$ITEM; [ -n "$ITEM" ] || ITEM=4
-GAP=$GAP; [ -n "$GAP" ] || GAP=6.0
+IMG=${IMG:-}; [ -n "$IMG" ] || IMG=qengine:w64-pfround
+PORT=${PORT:-}; [ -n "$PORT" ] || PORT=18130
+R=${R:-}; [ -n "$R" ] || R=3
+MODE=${MODE:-}; [ -n "$MODE" ] || MODE=arrivals
+TASKS=${TASKS:-}; [ -n "$TASKS" ] || TASKS=100
+ITEM=${ITEM:-}; [ -n "$ITEM" ] || ITEM=4
+GAP=${GAP:-}; [ -n "$GAP" ] || GAP=6.0
 TURNS=$TURNS; [ -n "$TURNS" ] || TURNS=3
 SEED=$SEED; [ -n "$SEED" ] || SEED=71
 OUT=$REPO/bench/w64/results

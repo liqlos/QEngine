@@ -4102,9 +4102,16 @@ static void ppb_submit(FE* e, FE::Pf& pf) {
     static const double ux = env_double("FLASH_PPB_U_X", 0.65);
     // and at least 4096 rows (the cap allowing): the model misses a per-batch cost that grows with the context (10K after
     // 32K cached, 3 cards: 4 x 4096 rows 1.67 s vs 7 x 2048 2.56 s; a 32K prompt 3.77 vs 3.66 s; FLASH_PPB_MB_MIN)
-    static const int mbmin = env_int("FLASH_PPB_MB_MIN", 4096);
+    // [pf-round] FLASH_PF_ROUND=1: a pass is the unit of the split. It costs the copies of the host-backed experts
+    // whatever its rows (~0.55 s on 2 cards), so the rows of the busy pass are not the lever - the number of passes is:
+    // the planner plans the largest micro-batch its buffers take (FLASH_PF_PASS_ROWS, capped by srv_cap) and the prefill
+    // call returns once that pass is through the pipeline (ppb_more), so one round of every decoding sequence follows
+    // it. FLASH_PPB_MB / FLASH_PPB_MB_BUSY still override the rows both ways.
+    static const bool pf_round = env_int("FLASH_PF_ROUND", 0) != 0;
+    static const int pass_rows = env_int("FLASH_PF_PASS_ROWS", 16384);
+    static const int mbmin = env_int("FLASH_PPB_MB_MIN", pf_round ? pass_rows : 4096);
     int b = env_set("FLASH_PPB_MB") ? env_int("FLASH_PPB_MB", 4096) : pp_microbatch(e->W, e->ppb_bounds, pf.n - pf.i, nullptr, pf.i, ux, mbmin);
-    if (busy) b = std::min(b, env_int("FLASH_PPB_MB_BUSY", 2048));
+    if (busy) b = std::min(b, env_int("FLASH_PPB_MB_BUSY", pf_round ? pass_rows : 2048));
     const int cap = pp.srv_cap(j->base, pf.n);
     b = std::max(PFM, std::min(b, cap - PFM) / PFM * PFM);
     // cuts: the checkpoints, then between two of them as few batches as b allows, of equal rows (multiples of PFM; a
@@ -4239,6 +4246,24 @@ static int ppb_more(FE* e, FE::Pf& pf, bool block) {
     for (auto& x : e->pfs)
         if (!x.job && x.i < x.n) ppb_submit(e, x);
     if (!pf.job) return pf.i >= pf.n ? 1 : 0;
+    // [pf-round] FLASH_PF_ROUND=1: the call returns at pass granularity - after one micro-batch (one pass) has been
+    // through the last stage - so the server's decode rounds run between two passes and a decoder waits for one pass at
+    // most instead of for a whole prompt. The wait is bounded (FLASH_PF_PASS_WAIT_MS, 4 s: a cold 16K pass on the slow
+    // link; on the timeout the pass goes on and the next call returns it).
+    static const bool pf_round = env_int("FLASH_PF_ROUND", 0) != 0;
+    static const double pass_wait_ms = env_double("FLASH_PF_PASS_WAIT_MS", 4000.0);
+    if (pf_round) {
+        if (pf.job->done.load(std::memory_order_acquire)) {  // (a cancel / a pass completed since the last call)
+            ppb_finish(e, pf);
+            return 1;
+        }
+        e->ppb->srv_wait_next(pass_wait_ms);
+        if (pf.job->done.load(std::memory_order_acquire)) {
+            ppb_finish(e, pf);
+            return 1;
+        }
+        return 0;
+    }
     double wait = block ? 1e12 : (e->pp_idle_polls++ > 0 ? 20.0 : 0.0);
     if (!e->ppb->srv_wait(pf.job.get(), wait)) return 0;
     ppb_finish(e, pf);
@@ -7216,6 +7241,19 @@ int qe_prefill_pass_bound(void* p) {
     long long mx = 0;
     for (int r = 0; r < e->ng; r++) mx = std::max(mx, e->W[r]->cold_bytes());
     return mx > (8LL << 30) ? 1 : 0;
+}
+
+// [pf-round] the rows of one prefill pass while other sequences decode: the server's chunk under FLASH_PF_ROUND
+// (server/app.py: Admission.pass_rows; one call prefills one pass, then one round of every active sequence). 0: not
+// reported (the server keeps its own --prefill-chunk). Mode B sizes the pass in ppb_submit (the busy micro-batch);
+// else it is the big batch the buffers take (FLASH_PFB_BIG on the slow link, flash.cu) minus one chunk.
+int qe_prefill_chunk(void* p) {
+    FE* e = (FE*)p;
+    static const bool pf_round = env_int("FLASH_PF_ROUND", 0) != 0;
+    if (!pf_round) return 0;
+    const int pass = env_int("FLASH_PF_PASS_ROWS", 16384);
+    if (e->ppb) return std::max(PFM, std::min(pass, env_int("FLASH_PPB_MB_BUSY", pass)));
+    return std::max(PFM, std::min(pass, pf_batch_all(e->W) - PFM));
 }
 
 int qe_prefill_multi_caps(void* p, const int* slots, int nslots, int budget, int* done, const int* caps);

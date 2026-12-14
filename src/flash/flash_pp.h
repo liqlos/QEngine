@@ -274,8 +274,14 @@ class PpEngine {
     int fhold_ = 0;                      // decode steps in progress: no new micro-batch starts (srv_decode)
     double fblock_until_ = 0;            // decoders' share: no micro-batch starts before this time (ms)
     double fwave_ms_ = 0;                // a stage-0 micro-batch's time (moving average)
+    long long fmb_ = 0;                  // [pf-round] micro-batches (one prefill pass each) through the last stage
   public:
     void srv_kick();                     // retry the posts (the decoders' share may have ended)
+    // [pf-round] FLASH_PF_ROUND=1: one prefill pass per server call. srv_wait_next waits until one more micro-batch
+    // (one pass) has been through the last stage, at most ms (true: it did). The server mode B prefill call returns on
+    // it, so the decode rounds that follow a pass see no pass in flight: a decoder waits for one pass at most, never for
+    // a whole prompt.
+    bool srv_wait_next(double ms);
   private:
     void srv_try_post(int s);            // under fmu_
     void srv_run(int s, long long g);
