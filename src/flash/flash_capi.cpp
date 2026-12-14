@@ -853,8 +853,15 @@ struct FE {
             q.blk = t.blks.empty() ? 0 : t.blks.back();  // the long lookup drafts its last step found for the next one
         }
         if (out) {
-            for (size_t i = 0; i < t.toks.size(); i++) out[i] = t.toks[i];
-            *cnt = (int)t.toks.size();
+            // [w64] the caller's rows are 64 ints apart (out + i*64, kMaxStepOut) while one take can carry more
+            // tokens than that once a step verifies wider rows (17 rows x ahead > 64): clamp to the buffer and keep
+            // the rest in the slot's queue, which the next step drains first (ppb_out), or the write runs into the
+            // neighbouring slot and *cnt exceeds what the caller can read
+            const int ntake = (int)std::min<size_t>(t.toks.size(), (size_t)kMaxStepOut);
+            for (int i = 0; i < ntake; i++) out[i] = t.toks[(size_t)i];
+            *cnt = ntake;
+            if ((size_t)ntake < t.toks.size())
+                q.ppb_out.insert(q.ppb_out.end(), t.toks.begin() + ntake, t.toks.end());
         } else {
             q.ppb_out.insert(q.ppb_out.end(), t.toks.begin(), t.toks.end());
         }

@@ -154,7 +154,7 @@ CONTEXT_HEADER = "\n\n=== repository context (verbatim; the only authoritative s
 CONFIG_KEYS = (
     "url", "model", "slots", "turns", "tool_wait", "token_len", "max_tokens", "warm",
     "seeds", "mix", "tasks", "temperature", "thinking", "timeout", "task_timeout",
-    "retries",
+    "retries", "arrivals", "arrival_rate",
 )
 
 
@@ -928,15 +928,27 @@ def execute_tasks(cfg, tasks, run_start):
     lock = threading.Lock()
     by_slot = {}
     slots = max(1, int(cfg["slots"]))
+    rate = (float(cfg.get("arrival_rate") or 0.0)
+            if cfg.get("arrivals") == "drain" else 0.0)
+    order = {id(task): index for index, task in enumerate(tasks)}
     for task in tasks:
         by_slot.setdefault(int(task.get("slot", 0)) % slots, []).append(task)
 
     def worker(slot, queue):
         for task in queue:
+            scheduled = None
+            if rate > 0:
+                scheduled = order.get(id(task), 0) / rate
+                delay = run_start + scheduled - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
             try:
                 record = run_task(cfg, task, slot, run_start)
             except Exception as exc:  # keep the run alive, record the harness failure
                 record = _error_record(task, slot, run_start, exc)
+            record["scheduled_start_s"] = rnd(scheduled) if scheduled is not None else None
+            record["start_lag_s"] = (rnd(float(record.get("start_s") or 0.0) - scheduled)
+                                     if scheduled is not None else None)
             with lock:
                 records.append(record)
 
@@ -979,6 +991,30 @@ def _idle_intervals(intervals, wall):
     if cursor < wall - 1e-9:
         gaps.append((cursor, wall))
     return gaps
+
+
+# Mean and peak sessions in flight from the per-task [start_s, end_s] intervals.
+def _in_flight(records, wall):
+    events = []
+    busy = 0.0
+    for record in records:
+        start = max(0.0, float(record.get("start_s") or 0.0))
+        end = float(record.get("end_s") or 0.0)
+        if wall > 0:
+            start = min(start, wall)
+            end = min(end, wall)
+        end = max(start, end)
+        busy += end - start
+        events.append((start, 1))
+        events.append((end, -1))
+    events.sort(key=lambda event: (event[0], event[1]))
+    current = 0
+    peak = 0
+    for _, delta in events:
+        current += delta
+        peak = max(peak, current)
+    return {"mean_in_flight": rnd(busy / wall) if wall > 0 else None,
+            "peak_in_flight": peak}
 
 
 def aggregate(cfg, records, wall, server, warm, planned, started_at, ended_at):
@@ -1038,6 +1074,7 @@ def aggregate(cfg, records, wall, server, warm, planned, started_at, ended_at):
                                     for record in slot_records)})
     max_starved = max([slot["starved_s"] for slot in slots] or [0.0])
     hours = wall / 3600.0 if wall > 0 else 0.0
+    in_flight = _in_flight(records, wall)
     return {
         "tool": "agentload", "version": VERSION,
         "url": cfg["url"], "model": cfg["model"], "note": cfg.get("note") or "",
@@ -1073,6 +1110,10 @@ def aggregate(cfg, records, wall, server, warm, planned, started_at, ended_at):
                        "ratio": rnd(starved_total / (wall * len(slots)))
                                 if wall > 0 and slots else None,
                        "slots": slots},
+        "paced": {"mode": cfg.get("arrivals") or "burst",
+                  "offered_rate": float(cfg.get("arrival_rate") or 0.0),
+                  "mean_in_flight": in_flight["mean_in_flight"],
+                  "peak_in_flight": in_flight["peak_in_flight"]},
         "tasks": records,
     }
 
@@ -1504,7 +1545,8 @@ def default_cfg():
             "tool_wait": 1.0, "max_tokens": 512, "warm": 1, "seeds": [1, 2, 3, 4],
             "mix": list(TASK_TYPES), "token_len": 8000, "tasks": 0, "temperature": 0.2,
             "thinking": "default", "timeout": 300.0, "connect_timeout": 10.0,
-            "task_timeout": 600.0, "retries": 1, "wait": 30.0, "note": "",
+            "task_timeout": 600.0, "retries": 1, "arrivals": "burst", "arrival_rate": 0.0,
+            "wait": 30.0, "note": "",
             "out": "results.json", "stream": False, "usage_in_stream": False}
 
 
@@ -1546,6 +1588,8 @@ def build_cfg(args):
     cfg["connect_timeout"] = float(args.connect_timeout)
     cfg["task_timeout"] = float(args.task_timeout)
     cfg["retries"] = int(args.retries)
+    cfg["arrivals"] = str(args.arrivals)
+    cfg["arrival_rate"] = max(0.0, float(args.arrival_rate))
     cfg["wait"] = max(0.0, float(args.wait))
     cfg["note"] = str(args.note or "")
     cfg["out"] = str(args.out or "results.json")
@@ -1620,6 +1664,13 @@ def make_parser():
     group = parser.add_argument_group("load")
     group.add_argument("--slots", type=int, default=8,
                        help="concurrent agent slots (default 8)")
+    group.add_argument("--arrivals", choices=("burst", "drain"), default="burst",
+                       help="task arrivals: burst submits the whole batch at once (the "
+                            "previous behaviour); drain paces task i to start at "
+                            "i / --arrival-rate seconds (default burst)")
+    group.add_argument("--arrival-rate", type=float, default=0.0,
+                       help="offered arrival rate for --arrivals drain, tasks per second "
+                            "(default 0 = as fast as slots allow)")
     group.add_argument("--turns", type=int, default=4,
                        help="turns per task (default 4)")
     group.add_argument("--tool-wait", type=float, default=1.0,
