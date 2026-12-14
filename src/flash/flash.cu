@@ -8547,7 +8547,8 @@ void Worker::moe(Layer& L, int m) {
         if (nt == 1) k_moe_dn<1, true><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, acth_, part_, m);
         else if (nt == 2) k_moe_dn<2, true><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, acth_, part_, m);
         else if (nt == 3) k_moe_dn<3, true><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, acth_, part_, m);
-        else k_moe_dn<4, true><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, acth_, part_, m);
+        else if (nt == 4) k_moe_dn<4, true><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, acth_, part_, m);
+        else CHECK(false, "FLASH_MOE_DN_FX handles at most 32 rows (m = %d): the fixed-point down-projection is an", m);
     } else if (m <= 8 && fz_take(m, H / 16))  // [q35-fzar] the tiles go to the peer as they finish
         k_moe_dn<1, false, true><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, acth_, part_, m, fz_);
     else
@@ -9211,7 +9212,7 @@ void Worker::head(int m, int* dst, bool draft) {  // lm_head (vocab slice) + dis
     if (draft && conf_head_) {  // [qfn-mtp-conf] + p(top-1) per row -> dconf_ (same token as argmax_local / final)
         k_argmax_conf_local<<<m, 1024, 0, st_>>>(logits_, w.n, cpairs_, map, draft && dlm_.q ? dlm_real_ : w.n);
         allgather_small(cpairs_, 4 * m, cpairs_all_, comm_, p_.rank, ctr_, st_);
-        k_argmax_conf_final<<<1, 32, 0, st_>>>(cpairs_all_, p_.ngpu, m, dst, dconf_);
+        k_argmax_conf_final<<<1, m > 32 ? 64 : 32, 0, st_>>>(cpairs_all_, p_.ngpu, m, dst, dconf_);  // [w64] one thread per row
         KCHK("draft head conf");
     } else {
     argmax_local(logits_, w.n, m, 0, pairs_, st_, map);
