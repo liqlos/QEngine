@@ -36,12 +36,13 @@
 | TOPOLOGY-PLAN.md | PCIe-факты, P2P tax 114, ориентация стадий, стоимость границы PP | BENCH §6 |
 | bench/w64/README.md | механика ab.py, env, корпус, results/, дефекты скриптов | BENCH §1, §7 |
 
-Остались ссылки на удалённые файлы (чужая зона, не правились): `docs/WIDE64.md`, `docs/REPORT-FOCUSED.md`,
-`docs/PLAN-STATUS.md`, `docs/REVIEW-DFLASH2-PP.md`, `docs/REVIEWER-FEEDBACK.md`, `docs/PREFILL-SCHED.md`,
-`docs/ROW32-PROBE.md`, `docs/SM86-KERNELS.md`, `docs/W32-COLLAPSE.md`, `docs/WIDE-BATCH-POLICY.md`.
+Остались ссылки на удалённые файлы (чужая зона, не правились; проверено после слияния wide-64):
+`docs/REPORT-FOCUSED.md`, `docs/PLAN-STATUS.md`, `docs/REVIEW-DFLASH2-PP.md`, `docs/REVIEWER-FEEDBACK.md`,
+`docs/PREFILL-SCHED.md`, `docs/SM86-KERNELS.md`, `bench/w64/topo.sh` (комментарий -> bench/w64/README.md).
+
 ## 2026-12-14 — wide-64 merged into docs/W64.md
 
-10 файлов wide-64 сведены в один [W64.md](W64.md) (251 строка: §1 итог, §2 механизм шага, §3 потолок строк,
+11 файлов wide-64 сведены в один [W64.md](W64.md) (254 строки: §1 итог, §2 механизм шага, §3 потолок строк,
 §4 дефекты, §5 бюджет строк EVROWS, §6 batch-invariant, §7 открытые вопросы, §8 что осталось в других
 документах) и удалены обычным `rm` — история остаётся в git. Все числа, не вошедшие в W64.md, лежат в
 документах из §8 (`BENCH.md`, `REVIEW-*`, `PLAN-STATUS.md`); сырые артефакты — `bench/w64/results/*.json`.
@@ -54,6 +55,7 @@
 | ROW32-ACCEPT.md (17 KB) | приёмка выдаёт только `otok`; m31/m32/m40 испорчены одинаково | W64 §2 (контракт приёмки), §3 note, §4 |
 | ROW32-DRAFT.md (24 KB) | родословная `svt_`/`bvt_`, мёртвый хвост при защёлкнутом плане | W64 §2 (драфты), §7 п. 4 |
 | ROW32-ATTN.md (16 KB) | негативный результат: attention/indexer/KV строки не тайлят | W64 §4 notes (`IDX_TAIL`) |
+| ROW32-PROBE.md (32 KB) | план однопрогонной локализации строки 32 (5 host-side чтений, env `FLASH_ROW32`); прогон не делался | W64 §4 notes (план остался невыполненным, проверкой стал паритет) |
 | ROW64-CEILING.md (27 KB) | второй потолок 41/49, R0 (границы 48 нет), FX-ветка, кандидаты B5/B6 | W64 §3 (40..49), §4 (FX MoE), §6 (B5/B6) |
 | HC-EPILOGUE.md (21 KB) | HC не виноват: 41/45 чисты при NT=6, порога нет — вероятность | W64 §3, §6, §7 п. 5 |
 | BATCH-INVARIANT.md (40 KB) | `FLASH_BATCH_INVARIANT=1`: что пинит, 11 отказов, −5.6 %, 49 = 2/4 | W64 §6 целиком |
