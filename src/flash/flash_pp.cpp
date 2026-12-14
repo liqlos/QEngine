@@ -1181,7 +1181,9 @@ void PpEngine::bg_task(int s, int gi) {
         // (FLASH_PPB_GROUPS): 4 slots in 2 groups plan 28 of the 64 rows (44 %, WIDE-BATCH-POLICY.md 1.4). A
         // group of one segment is left alone: it is not sharing the budget, and the caller's plan is the measured
         // single-slot optimum. FLASH_PPB_EVCEIL > 0 overrides the per-segment row cap (0: lkb::row_ceiling).
-        static const bool evrows = env_int("FLASH_PPB_EVROWS", 0) != 0;
+        // [w64] on by default since the confirmed measurement: +22.6 % aggregate at 4 slots (Welch t=105,
+        // CI [159.7, 174.8] tok/s, parity 4/4, stdev 1.0) against the equal fair share; an n == 1 group is skipped anyway
+        static const bool evrows = env_int("FLASH_PPB_EVROWS", 1) != 0;
         if (evrows && g.cur.size() > 1) {
             const int n = (int)g.cur.size();
             std::vector<int> mt(n), vl(n);

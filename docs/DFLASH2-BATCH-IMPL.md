@@ -134,11 +134,14 @@ Compile (the translation unit that includes both headers is `src/flash/flash.cu`
 exists in, `--expt-relaxed-constexpr` is what CMakeLists adds):
 
 ```
-ssh homelab 'cd /data/qe-wt/mig230 && nvcc -std=c++17 -arch=sm_86 --use_fast_math -lineinfo --expt-relaxed-constexpr \
-  -DQE_Q35=1 -Isrc -Isrc/flash -c src/flash/flash.cu -o /tmp/x.o'
+ssh homelab 'cd /data/qe-wt/mig230 && /usr/local/cuda/bin/nvcc -std=c++17 -arch=sm_86 --use_fast_math -lineinfo \
+  --expt-relaxed-constexpr -DQE_Q35=1 -Isrc -Isrc/flash -c src/flash/flash.cu -o /tmp/dfl_batch.o'
 ```
 
-Clean (0 errors, 0 new warnings; ~1m45s).
+Result: nvcc exit 0, **0 errors**, 1m51s. The 33 warnings in the log are the pre-existing ones (host_mem.h `snprintf`
+truncation notes, the C++20 lambda-template remark); none names flash_dfl.cuh or flash_batch.cuh. The first attempt
+without `--expt-relaxed-constexpr` fails inside flash_kernels.cuh (the ngram constexpr), which is why the project's
+CMakeLists sets that flag - not a defect of this change.
 
 ### A/B to run (the actual measurement; needs the GPU/docker side, not run here)
 
@@ -146,17 +149,26 @@ Same stand as `bench/w64/dfl_pp2.sh` (PP 20/20, `--mtp-k 6`, greedy, `--max-ctx 
 `edit` and `fresh`:
 
 ```bash
-BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=20,20 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0 \
+# arm 1: MTP baseline
+IMG=qengine:w64-dfl2 BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=20,20 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0 \
       --env FLASH_MTP_K=6 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)
 DFL=(--mount /data/dflash2:/dflash2:ro --env FLASH_DFLASH=1 --env FLASH_DFLASH_MODEL=/dflash2/model.safetensors)
-# 1 MTP baseline      : --env FLASH_DFLASH=0
-# 2 C=1 drafter (ref) : "${DFL[@]}" --env FLASH_DFLASH_PP=2
-# 3 batched drafter   : "${DFL[@]}" --env FLASH_DFLASH_BATCH=1
-python3 bench/w64/ab.py --name dflb_$ARM --image $IMG --corpus /tmp/qe-corpus/dflb_$ARM --port 18080 \
+python3 bench/w64/ab.py --name dflb_mtp --image $IMG --corpus /tmp/qe-corpus/dflb_mtp --port 18080 \
   --temperature 0 --scenarios edit,fresh --conc 1,4 --reqs 2 --max-tokens 400 \
-  --args "--max-ctx 840K --mtp-k 6 --metrics-host 0.0.0.0" "${BASE[@]}" "${ARM_ENV[@]}"
+  --args "--max-ctx 840K --mtp-k 6 --metrics-host 0.0.0.0" "${BASE[@]}" --env FLASH_DFLASH=0
+# arm 2: the C=1 drafter (reference: FLASH_DFLASH_PP=2, the current working path)
+python3 bench/w64/ab.py --name dflb_c1 --image $IMG --corpus /tmp/qe-corpus/dflb_c1 --port 18081 \
+  --temperature 0 --scenarios edit,fresh --conc 1,4 --reqs 2 --max-tokens 400 \
+  --args "--max-ctx 840K --mtp-k 6 --metrics-host 0.0.0.0" "${BASE[@]}" "${DFL[@]}" --env FLASH_DFLASH_PP=2
+# arm 3: the batched drafter (C >= 1), the new code - the same stand, the same k, the same prompts
+python3 bench/w64/ab.py --name dflb_batch --image $IMG --corpus /tmp/qe-corpus/dflb_batch --port 18082 \
+  --temperature 0 --scenarios edit,fresh --conc 1,4 --reqs 2 --max-tokens 400 \
+  --args "--max-ctx 840K --mtp-k 6 --metrics-host 0.0.0.0" "${BASE[@]}" "${DFL[@]}" --env FLASH_DFLASH_BATCH=1
 python3 bench/w64/summary.py dflb_mtp dflb_c1 dflb_batch
 ```
+
+`ab.py --keep` keeps the servers for the logs; `FLASH_GRAPH=0` + `FLASH_DFLASH_DEBUG=1` is the readable variant of arm 3
+(the drafter's `[dfldbg]` does D2H copies, which a captured step cannot).
 
 Pass criteria (doc stage 1/2): (a) arm 3 at c=1 reproduces arm 2 within noise - same prompts, same k; (b) parity at
 c=4: 4/4 answers byte-identical to arm 1 and to four separate c=1 runs on the same prompts (this is the test for

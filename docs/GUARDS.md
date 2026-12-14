@@ -1,16 +1,25 @@
 # GUARDS: warmup / width guards for silent drafters
 
-`src/flash/flash_guards.h` (new, standalone) + the two call sites below. Status: **header written and checked;
-NOT WIRED** — `flash_dfl.cuh` is being rewritten by `dflash2-batched` right now, so the include and the snippets are
-applied later, in one patch, once that lands. Nothing else in the tree was touched.
+`src/flash/flash_guards.h` (new, standalone, checked) + `docs/GUARDS.patch` (the complete, apply-tested diff).
+Status: **header landed; the wiring is one patch away** — `flash_dfl.cuh` / `flash_batch.cuh` are owned by
+`dflash2-batched` (his final state: `flash_dfl.cuh` md5 `4debc754efd20fb6f60bbf6c0cbc10c4`, `flash_batch.cuh` md5
+`9ff63fd6d851c9a425e15346fec0f49e`), he confirmed the five sites map 1:1 and does not apply them himself (one writer
+per the lead), so `docs/GUARDS.patch` is applied **exactly once** by the lead:
+
+```sh
+cd /data/qe-wt/mig230 && patch -p1 --dry-run < docs/GUARDS.patch   # 7 hunks in flash_dfl.cuh, 1 in flash_batch.cuh
+cd /data/qe-wt/mig230 && patch -p1 < docs/GUARDS.patch             # then recompile; no other file changes
+```
+
+Expected after applying: `flash_dfl.cuh` md5 `af015c8238488c7eba6f7f78220c0167`,
+`flash_batch.cuh` md5 `af67bc90ed6277b0c5d2f87cd910923b` (the patch was generated from those exact results, validated
+with `patch --dry-run` on a fresh copy of the owner's final files, and the patched tree compiles — see §6).
+The code blocks below are the same change, human-readable; line numbers are from the owner's final state and drift.
 
 Коротко по-русски: два стража из `docs/PLAN-STATUS.md` §7.1 (строки про vLLM #71719 и SGLang #34189).
 `fg_warm_note` — окно на слот: после `FLASH_DRF_WARM` шагов (по умолчанию 32, `0` = выкл), если черновики
 предлагались, а не принят ни один, процесс падает с именем драфтера, режимом (pp стадии, c) и подсказкой;
 `fg_width_check` — записано столько черновиков, сколько просит план (иначе — разница и падение).
-
-Tree state the snippets were cut from: `src/flash/flash_dfl.cuh` md5 `4debc754efd20fb6f60bbf6c0cbc10c4`, 2180
-lines, 2026-12-14 03:19 (the `[dfl-batch]` per-slot-ring rewrite in progress). Line numbers drift — apply by context.
 
 ## 0. Why
 
@@ -30,7 +39,7 @@ guard 1 off completely.
 `Dfl` members, so it collides with nothing. API:
 
 ```c
-struct FgStep { const void* worker; int slot; int drafter;   // 0 mtp, 1 dflash2
+struct FgStep { const void* worker; int slot; int drafter;   // 0 mtp, 1 dflash2, 2 mtp/dflash2 (batched, unlabeled)
                 int rank; int cards; int stage; int stages; int c; };
 void fg_warm_note(const FgStep& s, int offered, int emitted);  // one drafter-managed step
 void fg_warm_reset(const void* worker, int slot);              // a new prompt on the slot (position 0)
@@ -38,24 +47,24 @@ void fg_warm_forget(const void* worker);                       // the drafter wa
 void fg_width_check(int planned, int written, const char* where);
 ```
 
-`offered` = the drafts the step verified (`dfl_lkv_` on the single path, `m - 1` on the batched one), `emitted` =
-the step's tokens (1 + accepted drafts). The window closes after `FLASH_DRF_WARM` steps; it fails only when
-`offered > 0 && acc == 0` — a window with 0 drafts offered is **not** an error (the adaptive length may legitimately
-pick 0 drafts and the rate picker then leaves the drafter by itself). A window that saw an acceptance closes and the
-next one starts empty, so a failure that begins mid-session is caught like one at load.
+`offered` = the drafts the step verified (`dfl_lkv_` on the single path; `bn_kd[i]` / `rows - 1` on the batched one),
+`emitted` = the step's tokens (1 + accepted drafts). The window closes after `FLASH_DRF_WARM` steps; it fails only
+when `offered > 0 && acc == 0` — a window with 0 drafts offered is **not** an error (the adaptive length may
+legitimately pick 0 drafts and the rate picker then leaves the drafter by itself). A window that saw an acceptance
+closes and the next one starts empty, so a failure that begins mid-session is caught like one at load.
 
-The fatal path is the engine's `::qe_fatal_check()` (`src/common.h`): same log drain / peers' abort word / exit as
-`CHECK`. The header does **not** declare it: `flash_dfl.cuh` is included *inside* `namespace flash`
+The fatal path is the engine's `::qe_fatal_check()` (`src/common.h`): the same log drain / peers' abort word / exit
+as `CHECK`. The header does **not** declare it: `flash_dfl.cuh` is included *inside* `namespace flash`
 (`flash.cu:83 .. 13293`), so a declaration here would land in that namespace and miss the engine's symbol (a global
 `qe_fatal_check` is declared by `common.h`, which the engine includes first). For the same reason the header opens no
-namespace and prefixes every name with `fg_`: included from `flash_dfl.cuh` its inline functions simply live in
-`namespace flash`, and the call sites (also in `flash`) see them.
+namespace and prefixes every name with `fg_`: included from `flash_dfl.cuh` its inline functions live in
+`namespace flash`, and the call sites (also in `flash`) see them by ordinary lookup.
 
 **Include order** (why the include inside `namespace flash` is safe in the engine): the header's `#include <map>`,
 `<mutex>`, `<algorithm>`, `<functional>`, `<cstdio>` and `"../env.h"` are already-included no-ops there — `flash.h`
 (`flash.cu:8`, global scope) pulls all of them, `flash.cu:3` pulls `env.h`. If a future refactor moves those, either
 include the header at global scope in `flash.cu` before `namespace flash {` (line 83; then it is fully
-self-contained), or keep the includes above it.
+self-contained), or keep those includes above it.
 
 ## 2. Wiring, step 1: the include (one line)
 
@@ -68,8 +77,9 @@ self-contained), or keep the includes above it.
 namespace dfq {
 ```
 
-(Equivalent, and free of the include-order requirement of §1: the same line in `flash.cu` just before
-`namespace flash {` at line 83.)
+(Equivalent and free of the include-order requirement of §1: the same line in `flash.cu` just before
+`namespace flash {` at line 83. `flash_batch.cuh` is included at global scope already (`flash.cu:13297`) and needs
+nothing.)
 
 ## 3. Wiring, step 2: the call sites
 
@@ -88,13 +98,49 @@ drafter (the drafts' producer is the mode that verified them):
     if (dfl_->ad.on) { dfl_account_rate(s, md, n); return; }
 ```
 
-`dfl_lkv_` is the number of drafts this step verified (set by `spec_launch`), `n` the step's emitted tokens. `c` is
-1: that path serves one sequence at a time. The guard is called after the `lm.first != lm.second` return on purpose —
-a step that verified the other drafter's drafts is not a sample of this drafter.
+`dfl_lkv_` is the number of drafts this step verified (set by `spec_launch`), `n` the step's emitted tokens. `c` is 1:
+that path serves one sequence at a time. The call sits after the `lm.first != lm.second` return on purpose — a step
+that verified the other drafter's drafts is not a sample of this drafter.
 
-### 3.2 The window resets (new conversation / dropped drafter)
+### 3.2 The batched path (PP=1, PP=2, PP≥3 and C>1): the same window in `Worker::batch_finish`
 
-`Worker::dfl_prefill_end` (`~1341`), where the drafter choice is already reset for a new prompt:
+The one host site every batched step passes through — after its stream sync, on the last stage, per segment. This is
+what covers the arm we actually lost (`FLASH_DFLASH_PP=1`): the step runs inside a captured graph, but `batch_finish`
+still runs on the host after each launch, and `bem_h_[0]` holds the step's emitted count (`k_accept_b`).
+`bsrow_h_` holds the segment's row starts; `dfl_->bn_kd[i]` (the owner's per-segment chain length,
+`min(rows - 1, lim)`) is the drafts the C>1 arm wrote.
+
+`flash_batch.cuh`, `Worker::batch_finish` (~1201, loop at 1234):
+
+```c
+    if (!p_.last()) return;  // pipeline stage before the last: no tokens here (the state comes from spec_state_set)
+    for (int i = 0; i < bnseg_; i++) {
+        const int* e = bem_h_ + i * (MAXM + 2);
++       // [drf-warm] docs/GUARDS.md: the batched step's drafter acceptance, per segment (PP=1/2/3 and C>1 alike);
++       // e[0] = emitted tokens (1 + accepted), offered = the drafts the step's chain wrote / its plan carries.
++       if (dfl_) {
++           const int rows = bsrow_h_[i + 1] - bsrow_h_[i];
++           const int off = dfl_->bn_step ? dfl_->bn_kd[i] : rows - 1;
++           fg_warm_note({this, bslots_[i], dfl_->bn_step ? 1 : 2, p_.rank, p_.ngpu, p_.stage, p_.nstage, bnseg_}, off, e[0]);
++       }
+        blk_got_[i] = blk_ && batch_rps() > 1 ? e[MAXM + 1] : 0;
+```
+
+`dfl_` is the last stage's drafter (the loop is under `if (!p_.last()) return;`); `bn_step` is the C>1 arm, so the
+drafter label is `1` there and `2` ("mtp/dflash2": with `FLASH_DFLASH_PP` the chain is the DFlash2 block, otherwise the
+MTP chain) for the other batched steps. `bnseg_` is the step's concurrency (`c`), `bslots_[i]` its slots.
+
+The name resolves even though `flash_batch.cuh` is included at global scope (`flash.cu:13297`) and the header (via
+`flash_dfl.cuh`) inside `namespace flash`: a name in the body of an out-of-line member function is looked up in the
+class's namespace too — `/tmp/fg_tu_mem.cpp` in §6 compiles exactly that context.
+
+(Alternative if `batch_finish` must stay untouched: the PP=2 arm alone can also be sampled inside the non-`bn_step`
+`dfl_batch`, at the end, from `bem_h_[0]` — that was the first design; `batch_finish` is strictly better because it
+also covers PP=1 and C>1.)
+
+### 3.3 The window resets (new conversation / dropped drafter)
+
+`Worker::dfl_prefill_end` (~1341), where the drafter choice is already reset for a new prompt:
 
 ```c
     dfl_->ctx_pos = pos + n;
@@ -106,7 +152,19 @@ a step that verified the other drafter's drafts is not a sample of this drafter.
     const int rows = std::min(n, dfl_->tapcap);
 ```
 
-`Worker::dfl_multi_end` (`~2131`, multi-prompt prefill, same rule):
+`Worker::dfl_ext_end` (~2000; the D3 / pipeline-prefill hand-over of a prompt that starts at 0):
+
+```c
+    Dfl& d = *dfl_;
+-   if (t0 == 0) dfl_sel_.erase(cur_slot_);  // a new conversation: the drafter choice starts over
++   if (t0 == 0) {  // a new conversation: the drafter choice and its warmup window start over
++       dfl_sel_.erase(cur_slot_);
++       fg_warm_reset(this, cur_slot_);
++   }
+    const int lo = t1 - d.tapcap, p0 = std::max(t0, lo), rows = t1 - p0;
+```
+
+`Worker::dfl_multi_end` (~2131, multi-prompt prefill, same rule):
 
 ```c
         d.ctx_pos = sg[j].pos + sg[j].n;
@@ -118,32 +176,13 @@ a step that verified the other drafter's drafts is not a sample of this drafter.
         CUDA_CHECK(cudaStreamSynchronize(st_));  // (p0 is on the stack)
 ```
 
-`Worker::dfl_drop` (`~2157`, optional: keeps the table small when a drafter is dropped and reloaded):
+`Worker::dfl_drop` (~2157, optional: keeps the table small when a drafter is dropped and reloaded):
 
 ```c
     delete dfl_;
 +   fg_warm_forget(this);  // [drf-warm] the windows of the dropped drafter
     dfl_ = nullptr;
 ```
-
-### 3.3 The batched PP path: same window, accepted count from `bem_h_` (`Worker::dfl_batch`, ~1520)
-
-`FLASH_DFLASH_PP=2` calls `dfl_batch` **per step** from `flash_batch.cuh` after the caller's
-`cudaStreamSynchronize` (`flash_batch.cuh:1033-1052`), so the step's emitted count is readable in the host-mapped
-`bem_h_[0]` (`k_accept_b` writes it) and the same window covers the batched path. End of the non-`bn_step` branch:
-
-```c
-    k_dfl_next_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_, dfl_->tok + 1, kd, nseg, segs);
-    KCHK("dfl batch");
-+   // [drf-warm] FLASH_DFLASH_PP=2 runs this call per step, after the caller's sync, so bem_h_[0] holds this step's
-+   // emitted count (k_accept_b); PP=1 captures the call into the graph (once, at capture) and PP=3 has not synced yet.
-+   static const int fg_ppv = env_int("FLASH_DFLASH_PP", 0);
-+   if (fg_ppv == 2 && bem_h_) fg_warm_note({this, slot, 1, p_.rank, p_.ngpu, p_.stage, p_.nstage, nseg}, kv, bem_h_[0]);
-    // [w64-dflpp] FLASH_DFLASH_DEBUG=1: what the batched path feeds the drafter and what it drafts
-```
-
-`kv` (= `m - 1`) is the drafts the step's rows carry, `bem_h_[0]` its emitted tokens. `c` = `nseg` (1 by the
-`nseg == 1` gate of this path).
 
 ### 3.4 The width guard: drafts written == drafts the plan carries (`Worker::dfl_batch`, ~1520)
 
@@ -161,39 +200,31 @@ step's plan carries and exactly what the accept path reads (`k_accept_b`: `srow[
 
 The write's call site is `flash_batch.cuh:815/816`: `dfl_batch(m - 1, std::min(m - 1, 7), nseg, bseg_d_,
 bslots_[0])` — so `kd == kv` exactly when the plan is at most `FLASH_DFLASH_B - 1` rows wide; a wider plan (16 /
-32-row lookup plans) now aborts instead of silently verifying stale chain rows. If a caller ever passes fewer drafts
-on purpose, the check is the place to say so.
+32-row lookup plans) aborts instead of silently verifying stale chain rows. If a caller ever passes fewer drafts on
+purpose, the check is the place to say so.
 
 Single path (`dfl_next`): no width guard needed — `k_next` writes exactly `kd` drafts and the next launch verifies
 `min(dfl_kv_, k)` with `dfl_kv_ = kd`, so the accept path can never read past the write.
 
-### 3.5 The `[dfl-batch]` C > 1 path (`FLASH_DFLASH_BATCH=1`, not applied here)
+### 3.5 The `[dfl-batch]` C > 1 path (`FLASH_DFLASH_BATCH=1`): already enforced by its owner
 
-That path (owned by `dflash2-batched`) drafts on per-slot rings and already clamps the plan in `k_dfl_plan`
-(`flash_dfl.cuh:1473`): `flk = min(rows - 1, min(lim, BLK - 1))`, and its comment says the gate refuses `k + 1 > BLK`
-— i.e. the same invariant as 3.4, enforced by refusing the step. A host-side `fg_width_check` cannot see `lim`
-(device-only), so if that gate is ever softened to clamp instead of refuse, the invariant needs a device-side trap in
-`k_dfl_plan`. The accepted counts are available per step in `Worker::batch_finish` (`flash_batch.cuh`), after its
-`cudaStreamSynchronize` and in the `bem_h_` loop (`flash_batch.cuh:1234`) — one line, for the day this path needs the
-same warmup window:
-
-```c
-    for (int i = 0; i < bnseg_; i++) {
-        const int* e = bem_h_ + i * (MAXM + 2);
-+       // [drf-warm] docs/GUARDS.md: the C>1 batched drafter's acceptance, per segment
-+       if (dfl_ && dfl_->bn_step) fg_warm_note({this, bslots_[i], 1, p_.rank, p_.ngpu, p_.stage, p_.nstage, bnseg_}, dfl_->bn_rows - 1, e[0]);
-        blk_got_[i] = blk_ && batch_rps() > 1 ? e[MAXM + 1] : 0;
-```
+`dflash2-batched`'s version refuses a plan wider than the block in the gate (`batch_launch` refuses `k + 1 >
+dfq::BLK`), so the chain is `flk == min(rows - 1, lim)` with no block clamp on top, and `dfl_batch` CHECKs
+`nr >= 2 && nr <= dfq::BLK && d.bn_n == nseg && nseg <= d.nslots && nseg * nr <= MAXM`. The host-side `lim` is not
+kept, so `bn_kd[i]` IS that value by construction — a host `fg_width_check` there would be tautological. If that gate
+is ever softened to clamp instead of refuse, the check is
+`fg_width_check(std::min(bn_rows - 1, <lim>), written, "dfl_batch(bn)")` with the lim read back from the device (a
+graph-safe trap in `k_dfl_plan`, `flash_dfl.cuh:1473`, is the alternative).
 
 ## 4. Coverage
 
 | path | warmup guard | width guard |
 |---|---|---|
 | TP / single-sequence decode (`dfl_account`) | yes, 3.1 | n/a (see 3.4: no short write by construction) |
-| PP=2 (`FLASH_DFLASH_PP=2`) | yes, 3.3 | yes, 3.4 |
-| PP=1 (in-graph) | **no host hook** (the call runs once, at capture); add the sample where the step's host side runs — `flash_batch.cuh` `batch_finish`, 3.5's snippet with `!bn_step` | yes, 3.4 (the check runs at capture) |
-| PP=3 | no (no sync before `dfl_batch`; the arm is documented broken: 31 % acceptance, `docs/WIDE64.md` §8.1) | yes, 3.4 |
-| C > 1 `[dfl-batch]` | not applied, site in 3.5 | not applied; the owner's gate refuses wider plans (3.5) |
+| PP=1 (in-graph) | **yes**, 3.2 (`batch_finish` runs on the host after each launch) | yes, 3.4 (the check runs at capture) |
+| PP=2 | yes, 3.2 | yes, 3.4 |
+| PP=3 | yes, 3.2 (no per-step timing change: `batch_finish` already syncs) | yes, 3.4 |
+| C > 1 `[dfl-batch]` (`FLASH_DFLASH_BATCH=1`) | yes, 3.2 | owner's gate + CHECK (3.5) |
 | lookup drafter | n/a (never on with this one: `alloc_state` turns `lk_on_` off); its counters are the `[lkstats]` line (`flash_capi.cpp:7973`) and `Slot::count_step` | n/a |
 
 ## 5. Switch and the failure output
@@ -202,25 +233,37 @@ same warmup window:
 self-tests in §6:
 
 ```
-check failed (flash_guards drf-warm) at src/flash/flash_guards.h:72: FLASH_DRF_WARM: the dflash2 drafter ran 32 steps
+check failed (flash_guards drf-warm) at src/flash/flash_guards.h:74: FLASH_DRF_WARM: the dflash2 drafter ran 32 steps
 with 192 drafts offered and none accepted (mode: pp 1 stage(s) at stage 0, 1 card(s), c 1, rank 0). see
 docs/DEAD-ENDS.md item 1: a drafter under PP starts silently with accept 0 - check the embedding owner and the state bank
 ```
 
 ```
-check failed (flash_guards width) at src/flash/flash_guards.h:116: dfl_batch: the plan asked for 16 drafts, 7 written
+check failed (flash_guards width) at src/flash/flash_guards.h:118: dfl_batch: the plan asked for 16 drafts, 7 written
 (9 rows without a draft). see docs/DEAD-ENDS.md item 2: a plan wider than the write under-writes the state silently
 ```
 
-(the `where` field of the width message is the call site's label, `dfl_batch` in 3.4).
+(the width message's site label is the `where` argument, `dfl_batch` in 3.4).
 
 ## 6. Standalone checks (no CUDA, no engine) — run and passing
 
 ```sh
 # 1) the header alone: global scope + the engine's inclusion context (inside namespace flash)
 cd /data/qe-wt/mig230
-g++ -std=c++17 -fsyntax-only -Wall -Wextra -Isrc -Isrc/flash /tmp/fg_tu_g.cpp /tmp/fg_tu_ns.cpp
-# -> no output, exit 0
+g++ -std=c++17 -fsyntax-only -Wall -Wextra -Isrc -Isrc/flash /tmp/fg_tu_g.cpp /tmp/fg_tu_ns.cpp /tmp/fg_tu_mem.cpp
+# -> no output, exit 0           (nvcc -std=c++17 -arch=sm_86 -Isrc -Isrc/flash -c /tmp/fg_tu_g.cpp: also exit 0)
+```
+
+**The wired tree** (patch applied to a scratch copy of `src/`, `patch -p1 < docs/GUARDS.patch`, then the
+`flash.cu` TU with the project's flags):
+
+```sh
+# on homelab, scratch copy only (nothing in the worktree):
+rm -rf /tmp/mig230-guardcheck && mkdir -p /tmp/mig230-guardcheck && cp -a /data/qe-wt/mig230/src /tmp/mig230-guardcheck/src
+cd /tmp/mig230-guardcheck && patch -p1 < docs/GUARDS.patch   # from a copy of docs/GUARDS.patch
+nvcc -std=c++17 -arch=sm_86 -Isrc -Isrc/flash -DQE_Q35=1 --expt-relaxed-constexpr -c src/flash/flash.cu -o /tmp/flash_guardcheck.o
+# -> 0 errors (--expt-relaxed-constexpr is the project's flag, CMakeLists:46: the TU needs it for pre-existing
+#    ngram_row_bytes constexpr calls in flash_kernels.cuh, not for this patch)
 ```
 
 `/tmp/fg_tu_g.cpp`:
@@ -254,6 +297,27 @@ void fg_tu_ns() {
     fg_width_check(2, 2, "ns");
 }
 }  // namespace flash
+```
+
+`/tmp/fg_tu_mem.cpp` (the `batch_finish` context: the member is defined at global scope, as in `flash_batch.cuh`,
+while the header was included inside `namespace flash`):
+
+```cpp
+[[noreturn]] void qe_fatal_check();
+#include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <mutex>
+#include "env.h"
+namespace flash {
+#include "flash_guards.h"  // the functions live in flash:: here
+struct W { int x = 0; void f(int n); };
+}  // namespace flash
+void flash::W::f(int n) {  // exactly how Worker::batch_finish is defined (global scope, class in flash)
+    fg_warm_note({this, 0, 1, 0, 1, 0, 1, 1}, 2, n);   // flash::fg_warm_note found by member lookup
+    fg_width_check(n, n, "member");
+}
 ```
 
 ```sh
@@ -303,5 +367,5 @@ int main(int argc, char** argv) {
   MTP drafted / accepted, lookup drafted / accepted.
 * lookup drafter: `[lkstats]` `steps= / offered= / accepted= / accept_rate=` (`flash_capi.cpp:7973`), applied steps
   per PP (`ppb_lk`, `flash_capi.cpp:815-842`).
-* the drafter step path where the window is fed: `Worker::dfl_account` (`dfl_steps_[lm.first]++`, `flash_dfl.cuh`
-  ~`1721`) on the single path, `Worker::batch_finish` on the batched one.
+* the drafter step paths where the window is fed: `Worker::dfl_account` (`dfl_steps_[lm.first]++`, ~1721) on the
+  single path, `Worker::batch_finish` (the `bem_h_` loop, ~1234) on the batched one.

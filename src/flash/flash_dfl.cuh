@@ -534,6 +534,15 @@ __global__ void k_ring_fill_test(const Ring* __restrict__ ringp) { QE_IDLE_PROBE
     const int r = blockIdx.x * blockDim.x + threadIdx.x;
     if (r < RING) ringp->tag[r] = r;
 }
+// [dfl-batch] a whole slot's ring dropped below *from: the prefill / hand-over / slot-reuse paths (host side).
+__global__ void k_dfl_slot_inval(DflSlot* __restrict__ sl, int slot, int from) { QE_IDLE_PROBE_SITE;
+    const int r = blockIdx.x * blockDim.x + threadIdx.x;
+    if (r < RING && sl[slot].ring.tag[r] >= from) sl[slot].ring.tag[r] = -1;
+}
+// [dfl-batch] a host-side ring selection (prefill, hand-over: outside any capture): the launches read the bound slot's ring.
+__global__ void k_dfl_ring_sel(Ring* __restrict__ rings, const DflSlot* __restrict__ sl, int slot) { QE_IDLE_PROBE_SITE;
+    if (threadIdx.x == 0) *rings = sl[slot].ring;
+}
 
 // top-16 of the values a block holds (E per thread): out in descending order
 template <int E>
@@ -787,6 +796,8 @@ struct Worker::Dfl {
     bool bn_step = false;  // the step being launched runs the batched drafter
     int bn_n = 0;          // its segments (all of the step's: the gate refuses mixed steps)
     int bn_rows = 0;       // rows of one segment (uniform: the gate refuses ragged steps)
+    std::vector<int> bn_kd;  // host, [bn_n]: the drafts each segment's block wrote (min(rows - 1, its accept limit); the
+                             // post-step counters of batch_finish read it against the accepted count of the step)
     float *y, *kvp, *x, *dyn, *proj, *ov, *gu, *work, *logits, *tk, *pairs, *pairs_all, *unary, *hp, *tokg, *conf;
     dfq::Adapt ad{};  // [q4-dfl-adapt] per-step length rule (fixed at load: the choice never depends on timing)
     bf16 *th, *h, *hc, *q, *kb, *vb, *att, *act, *hid, *pc, *sc;
@@ -1346,6 +1357,28 @@ void Worker::dfl_prefill_end(int pos, int n) {
     const int p0 = pos + n - rows;
     CUDA_CHECK(cudaMemcpyAsync(dfl_->cpos, &p0, 4, cudaMemcpyHostToDevice, st_));
     dfl_ctx(rows, dfl_->cpos, 0);
+    // [dfl-batch] FLASH_DFLASH_BATCH=1: the bound slot's own ring gets the same prompt rows (the same source and the same
+    // rows as the live ring above, one more context pass per prefill). The batched step drafts on the per-slot ring only,
+    // so without this a conversation would start drafting on its own generated text alone; with it the slot ring starts
+    // where the single path's ring starts. Rows at and above the same keep are dropped first: that is what keeps a reused
+    // slot from trusting the previous conversation's rows (a new prompt has pos == 0, i.e. keep == 0, i.e. a clean ring).
+    if (dfl_->nslots > 0 && cur_slot_ >= 0 && cur_slot_ < dfl_->nslots) {
+        Dfl& d = *dfl_;
+        const int keep = n >= dfq::WIN ? 0 : pos;
+        dfq::k_dfl_slot_inval<<<(dfq::RING + 255) / 256, 256, 0, st_>>>(d.sl, cur_slot_, keep);
+        dfq::k_dfl_ring_sel<<<1, 32, 0, st_>>>(d.rings, d.sl, cur_slot_);
+        for (int r = 0; r < rows; r += dfq::CTXR) {
+            const int mb = std::min(dfq::CTXR, rows - r);
+            gemv_w8_rows(d.fc, d.tap + (size_t)r * dfq::NT * dfq::DH, dfq::NT * dfq::DH, d.y, dfq::DH, mb, st_);
+            dfq::k_rms<<<mb, dfq::RMS_T, 0, st_>>>(d.y, dfq::DH, d.hn, d.th);
+            for (int l = 0; l < dfq::NL; l++) {
+                gemv_w8_rows(d.L[l].kv, d.th, dfq::DH, d.kvp, dfq::KVW, mb, st_);
+                dfq::k_kv_ctx<<<dim3(mb, 2 * dfq::DNKV), 128, 0, st_>>>(d.kvp, d.L[l].kn, d.inv, d.cpos, 0, d.rings, l, l == dfq::NL - 1);
+            }
+        }
+        d.slh[cur_slot_].ctx_pos = p0 + rows;
+        d.slh[cur_slot_].cold = keep == 0 && p0 == 0 ? 1 : 0;
+    }
     CUDA_CHECK(cudaStreamSynchronize(st_));
 }
 
@@ -1472,10 +1505,6 @@ __global__ void k_dfl_chain_b(int* __restrict__ svt, const int* __restrict__ oto
 // [dfl-batch] a refused batched step (MTP) drops a slot's rows at and above the position the host mirror holds: the rows
 // of the drafts the last drafted step did not get accepted. Without it they would stay trusted (their positions are below
 // the next drafted step's base) and the block would read the KV of tokens that were never emitted.
-__global__ void k_dfl_slot_inval(dfq::DflSlot* __restrict__ sl, int slot, int from) { QE_IDLE_PROBE_SITE;
-    const int r = blockIdx.x * blockDim.x + threadIdx.x;
-    if (r < dfq::RING && sl[slot].ring.tag[r] >= from) sl[slot].ring.tag[r] = -1;
-}
 
 // [w64-dflpp] the batched step of a single conversation on a pipeline last stage: the tap rows of the verify rows are
 // already in the ring (dfl_tap, by position, during trunk_b), so gather them, build the drafter's KV for them and run
@@ -1500,14 +1529,17 @@ void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
         // can verify). A step the path cannot serve never reaches here: batch_launch refuses it (MTP for the whole step).
         Dfl& d = *dfl_;
         const int nr = d.bn_rows;  // rows of one segment (uniform: the gate refuses ragged steps)
-        CHECK(nr >= 2 && nr <= MAXP && d.bn_n == nseg && nseg >= 1 && nseg <= d.nslots && nseg * nr <= MAXM,
-              "flash batch: DFlash2 batched drafter cannot serve %d segments x %d rows (%d per-slot rings, %d rows per launch)",
-              nseg, nr, d.nslots, MAXM);
+        // ([drf-warm] width invariant, docs/DEAD-ENDS.md item 2: with nr <= BLK the chain k_dfl_chain_b writes is exactly
+        // min(rows - 1, lim) of k_dfl_plan, i.e. every draft the plan asks for - the gate refuses k + 1 > BLK instead of
+        // letting the block clamp it)
+        CHECK(nr >= 2 && nr <= MAXP && nr <= dfq::BLK && d.bn_n == nseg && nseg >= 1 && nseg <= d.nslots && nseg * nr <= MAXM,
+              "flash batch: DFlash2 batched drafter cannot serve %d segments x %d rows (%d per-slot rings, %d rows per launch, "
+              "%d rows per block)", nseg, nr, d.nslots, MAXM, dfq::BLK);
         d.crp = d.rings;  // (the block and the context pass read the segment's ring; fixed per capture: rings, not a slot)
-        dfq::k_dfl_plan<<<1, MAXM, 0, st_>>>(d.flp, d.flk, segs, bseg_d_ + 2 * MAXM, bseg_d_ + MAXM, svp_, nseg);
+        k_dfl_plan<<<1, MAXM, 0, st_>>>(d.flp, d.flk, segs, bseg_d_ + 2 * MAXM, bseg_d_ + MAXM, svp_, nseg);
         for (int i = 0; i < nseg; i++) {
             const int* bp = rpos_ + (size_t)i * nr;  // the segment's first verify row: its position is the block's base
-            dfq::k_dfl_ring_bind<<<1, 256, 0, st_>>>(d.rings, d.sl, segs + i, bp);
+            k_dfl_ring_bind<<<1, 256, 0, st_>>>(d.rings, d.sl, segs + i, bp);
             const bf16* src = d.tap + (size_t)i * nr * dfq::NT * dfq::DH;  // the segment's tap rows (k_tap, by row)
             gemv_w8_rows(d.fc, src, dfq::NT * dfq::DH, d.y, dfq::DH, nr, st_);
             dfq::k_rms<<<nr, dfq::RMS_T, 0, st_>>>(d.y, dfq::DH, d.hn, d.th);
@@ -1518,7 +1550,7 @@ void Worker::dfl_batch(int kv, int kd, int nseg, const int* segs, int slot) {
                 dfq::k_kv_ctx<<<dim3(nr, 2 * dfq::DNKV), 128, 0, st_>>>(d.kvp, d.L[l].kn, d.inv, bp, 0, d.rings, l, l == dfq::NL - 1);
             }
             dfl_block(otok_, bacc_ + i, d.flp + i, nullptr);
-            dfq::k_dfl_chain_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_ + i, d.tok + 1, d.flk + i, segs + i);
+            k_dfl_chain_b<<<1, 32, 0, st_>>>(svt_, otok_, bacc_ + i, d.tok + 1, d.flk + i, segs + i);
         }
         dfl_dbg("batch");
         KCHK("dfl batch");
@@ -1719,6 +1751,8 @@ void Worker::dfl_account(int n) {
     if (lm.first == 1 && dfl_slot_ == cur_slot_) dfl_->ctx_pos = spos_;
     if (lm.first != lm.second) return;
     const int md = lm.first;
+    // [drf-warm] the step's drafts (dfl_lkv_) and tokens (1 + accepted) into the slot window
+    fg_warm_note({this, cur_slot_, md, p_.rank, p_.ngpu, p_.stage, p_.nstage, 1}, dfl_lkv_, n);
     if (dfl_->ad.on) { dfl_account_rate(s, md, n); return; }
     // (no GPU-time EMA: per-rank times made TP ranks pick different drafters, 48dad985e; f1_f8_review N4 removed the
     // EMA that stayed behind unread)
@@ -1901,6 +1935,9 @@ void Worker::dfl_forget(int y) {
     if (it != dfl_->store.end()) it->second.valid = false;  // ([q35-dfl-rev L3] the pinned buffer stays for the slot)
     if (dfl_slot_ == y) dfl_slot_ = -1;  // (the live ring is stale for y: its next bind starts empty)
     if (dfl_->tr_slot == y) dfl_->tr_slot = -1;
+    // [dfl-batch] the slot's rows are gone: its per-slot ring holds nothing either
+    if (dfl_->nslots > 0 && y >= 0 && y < dfl_->nslots)
+        dfq::k_dfl_slot_inval<<<(dfq::RING + 255) / 256, 256, 0, st_>>>(dfl_->sl, y, 0);
 }
 void Worker::dfl_copy(int x, int y) {
     using namespace dfq;
@@ -1930,6 +1967,10 @@ void Worker::dfl_copy(int x, int y) {
     h.valid = true;
     if (dfl_slot_ == y) dfl_slot_ = -1;  // (the live ring was y's old one: the next bind loads the copy)
     if (d.tr_slot == y) d.tr_slot = -1;
+    // [dfl-batch] y's per-slot ring is not x's (10.8 MB per copy, and only used by drafted steps): it starts cold, and
+    // nothing of y's old rows may stay trusted
+    if (d.nslots > 0 && y >= 0 && y < d.nslots)
+        dfq::k_dfl_slot_inval<<<(dfq::RING + 255) / 256, 256, 0, st_>>>(d.sl, y, 0);
 }
 
 double Worker::dfl_host_bytes(int slots, int ranks) {
@@ -1965,6 +2006,13 @@ void Worker::dfl_ext_end(int t0, int t1, bool d3) {
     const int lo = t1 - d.tapcap, p0 = std::max(t0, lo), rows = t1 - p0;
     const bool cap = d3 && d.d3cap && d.d3tap;
     dfl_bind(cur_slot_, cap && rows >= dfq::WIN ? 0 : t0);  // (the capture covers the window: the old rows need not come back; [q35-dfl-rev2 L2] WIN, rows <= tapcap)
+    // [dfl-batch] the per-slot ring of the bound slot: this hand-over fills only the live ring (a d3 capture), so the slot
+    // ring drops everything at and above the same point and starts cold - a skipped step leaves holes either way, and a
+    // hole is weaker drafts, never a wrong row
+    if (d.nslots > 0 && cur_slot_ >= 0 && cur_slot_ < d.nslots) {
+        dfq::k_dfl_slot_inval<<<(dfq::RING + 255) / 256, 256, 0, st_>>>(d.sl, cur_slot_, cap && rows >= dfq::WIN ? 0 : t0);
+        d.slh[cur_slot_].cold = 1;
+    }
     if (cap) {
         CUDA_CHECK(cudaMemcpyAsync(d.cpos, &p0, 4, cudaMemcpyHostToDevice, st_));
         if (d.d3host)  // [cp-host] both C workers' rows, from host memory

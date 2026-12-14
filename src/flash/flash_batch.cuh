@@ -952,11 +952,17 @@ void Worker::batch_launch(const int* slots, const int* bases, const int* lims, i
         if (!p_.last()) bd_why = "not the last pipeline stage";
         else if (ragged) bd_why = "ragged rows (uniform k + 1 rows per segment only)";
         else if (nseg > dfl_->nslots) bd_why = "more segments than per-slot rings";
+        else if (k + 1 > dfq::BLK) bd_why = "k + 1 above the block's BLK rows (the chain would be clamped)";
         else if (bmask_) bd_why = "grammar-constrained step";
         else
             for (int i = 0; i < nseg; i++)
                 if (slots[i] >= dfl_->nslots) { bd_why = "a slot without a ring"; break; }
         bd = bd_why[0] == 0;
+        // [dfl-batch] the host copy of the per-segment draft count, for the post-step counters in batch_finish: with
+        // k + 1 <= BLK this is exactly what k_dfl_plan writes (min(rows - 1, lim)), no clamp on top of the plan
+        dfl_->bn_kd.assign(nseg, 0);
+        if (bd)
+            for (int i = 0; i < nseg; i++) dfl_->bn_kd[i] = std::min(k, lims ? lims[i] : k);
     }
     if (dfl_) {  // (batch_body runs these launches: the plan is host-side, the number of blocks is in the key)
         dfl_->bn_step = bd;

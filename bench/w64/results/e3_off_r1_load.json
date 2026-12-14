@@ -1,0 +1,25 @@
+{
+ "mode": "batch",
+ "offered_tasks": 100,
+ "tasks": 100,
+ "solved": 85,
+ "wall_s": 201.1886,
+ "tasks_per_hour": 1520.9608,
+ "ttft": {
+  "p50_s": 0.8772,
+  "p95_s": 2.0003,
+  "n": 314
+ },
+ "ttcs": {
+  "p50_s": 7.1613,
+  "p95_s": 13.2409,
+  "n": 85
+ },
+ "queue_delay": {
+  "p50_s": 95.0031,
+  "p95_s": 184.4479,
+  "mean_s": 95.5031
+ },
+ "retries": 27,
+ "timeouts": 0
+}
