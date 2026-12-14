@@ -1,0 +1,41 @@
+--- /dev/fd/63	2026-12-14 08:27:07.813676125 +0100
++++ /tmp/up-fix/src/flash/flash_pp.cpp	2026-12-14 08:27:07.785991524 +0100
+@@ -1120,6 +1120,9 @@
+ void PpEngine::bg_task(int s, int gi) {
+     const int N = nstage();
+     BgGroup& g = bg_[gi];
++    // [up-gap] diag: FLASH_UP_DBG=1 prints one line per slot per batched step (the rows and the accept limit the
++    // step ran with, its lookup match, the tokens it emitted); unset: no output, no other change
++    static const int up_dbg = env_int("FLASH_UP_DBG", 0);
+     if (s == 0) {
+         std::lock_guard<std::mutex> lk(bmu_);
+         for (size_t i = 0; i < g.mem.size();) {  // members that left (nothing in flight)
+@@ -1134,9 +1137,15 @@
+                 BgSlot& b = bs_[x];
+                 if (b.park || b.stop) continue;
+                 g.cur.push_back(x);
+-                g.curlim.push_back(b.lim);
++                // [up-gap] mode=segrows: the rows AND the accept limit of the step come from the caller's plan
++                // (lkb::seg_rows of 68e7021, inlined: the release's src/lk_budget.h has cap/fit but no seg_rows), not
++                // from b.lim, which the release resets to k after every step. k_accept_b takes min(rows - 1, lim)
++                // drafts, so the release's plan lived one step and every other step was k + 1 rows.
+                 const int r0 = b.rows > 0 ? b.rows : bk_ + 1;
+-                g.currows.push_back(std::max(std::min(r0, std::min(MAXP, b.lim + 1)), bk_ + 1));
++                const int remcap = b.rem > 0 ? b.rem - 1 : (1 << 20);
++                const int cr = std::max(std::min(r0, std::min(MAXP, remcap + 1)), bk_ + 1);
++                g.currows.push_back(cr);
++                g.curlim.push_back(std::min(cr - 1, remcap));
+                 b.inflight = true;
+             }
+         {
+@@ -1211,6 +1220,10 @@
+     {
+         std::lock_guard<std::mutex> lk(bmu_);
+         bst_.steps++;
++        if (up_dbg)  // [up-gap] diag: the row budget this step actually ran with
++            for (int i = 0; i < n; i++)
++                fprintf(stderr, "[updbg] step=%lld slot=%d rows=%d lim=%d blk=%d c=%d\n",
++                        (long long)bst_.steps, sl[i], g.currows[i], g.curlim[i], blks[i], g.cnt[i]);
+         for (int i = 0, off = 0; i < n; i++) {
+             BgSlot& b = bs_[sl[i]];
+             const int c = g.cnt[i];

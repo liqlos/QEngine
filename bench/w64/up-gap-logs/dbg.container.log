@@ -1,0 +1,401 @@
+==== qengine server start: QEngine 2.3.0, pid 63, build df5f18d-dbg (/app), log /root/.cache/qengine/logs/qwen4-35b-a3b-qengine.log
+argv: server/app.py --host 127.0.0.1 --port 8080 --devices 0,1 --host 0.0.0.0 --metrics-host 0.0.0.0 --metrics-port 9393 --model /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 --max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0
+env: CUDA_VISIBLE_DEVICES=0,1 FLASH_BATCH_K1_N=0 FLASH_BLK_HI=12 FLASH_BLK_LMAX=16 FLASH_CORPUS=33554432 FLASH_CORPUS_MIN=8 FLASH_CORPUS_SCAN=8388608 FLASH_KV_ARCHIVE_GB=10 FLASH_LK_STATS=1 FLASH_LK_STATS_EVERY=8 FLASH_MAX_SEQS=4 FLASH_MTP_K=2 FLASH_PAR=pp FLASH_PP_LAYERS=23,17 FLASH_PP_LOOKUP=1 FLASH_PREFIX_GB=0.5 FLASH_UP_DBG=1 QE_CORPUS_FILE=/corpus/replies.txt QE_MODEL=/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212 QE_RUNSH_DEVICES=all
+QEngine 2.3.0 (build df5f18d-dbg)
+model qwen4-35b-a3b, engine family qwen38-flash-next (qwen4_moe), tokenizer /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/tokenizer.json
+sampling defaults, thinking (when the request has none): temperature 1.00, top_p 0.95, top_k 20, min_p 0.00, presence_penalty 0.00
+sampling defaults, non-thinking (when the request has none): temperature 0.70, top_p 0.80, top_k 20, min_p 0.00, presence_penalty 1.50
+[qflash] CUDA: build archs 86, module loading EAGER, GPU0 sm_86 native, GPU1 sm_86 native; watchdog budget 20000 ms
+[qflash 1s] tensors mapped, embed pinned
+[qflash] expert tiers (plan before the load): ~256 routed experts host-backed (estimate, 40 trunk layers + the MTP block's VRAM); RAM tier 0.6 GB of 0.6 GB host-backed (fits; host plan room 51.3 GB = MemTotal 67.3 - reserve 8.0 - server base 6.0 - engine buffers 2.0 (>= 48 GB: the host plan's rule, free now only warns)) -> 256 in RAM, 0 on disk
+[comm] topology: numa -1,-1 (1 node), PCIe x4,x16, P2P rank 0-1:1
+[comm] link GPU0: trained 8.0 GT/s PCIe x4 (max 16.0 GT/s PCIe) after 50 ms of copies
+[comm] link GPU1: trained 16.0 GT/s PCIe x16 (max 16.0 GT/s PCIe) after 5 ms of copies
+[comm] P2P data check: SM loads, SM stores and copy engine ok on every pair (4 x 16 MB probe rounds + 52 MB of the comm buffers per pair and transport, 313 ms)
+[comm] co-run tax: median of 5 runs (1666 ms), spread min-max store/load/ce: 0->1 138.99-146.84/8.75-11.36/1.02-1.04, 1->0 127.33-131.71/3.70-4.69/1.22-1.23
+[comm] probe GB/s (SM store / SM load by receiver / copy engine / host-staged; tax = local compute slowdown store/load/ce, median): 0->1 3.3/1.1/3.3/2.9 (tax 143.06/9.69/1.03), 1->0 2.9/2.9/2.9/2.6 (tax 129.72/4.44/1.23)
+[comm] prefill transfers: no per-layer exchanges in the pipeline stages (rows hop over the boundaries below); TP would use copy engine (FLASH_COMM=auto, auto: P2P tax 143.06 (median of 5 runs, 138.99-146.84; cap 1.30, 1 NUMA node cap 1.90 on a narrow link, severe 3.00, 1 NUMA node, narrowest link x4 = narrow), CE tax 1.23, P2P 3 CE 3 host 3 GB/s: -> copy engine (P2P tax severe (any NUMA layout)))
+[flash] pinned 20.8 GB of /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/ngram_int8.safetensors: 0.0 GB from the page cache, the rest read directly
+[flash] host -> card link: 2.8 GB/s (slowest card)
+[qflash] cards: GPU0 NVIDIA GeForce RTX 3090 32.1 TFLOPS fp16-FMA, 874 GB/s, 24.9 / 25.4 GB free; GPU1 NVIDIA GeForce RTX 3090 32.3 TFLOPS fp16-FMA, 880 GB/s, 24.4 / 25.4 GB free; relative prefill/decode speed 0.99/0.99, 1.00/1.00 (even)
+[qflash] parallel mode: pp (forced by FLASH_PAR=pp); probe: 2 cards, peer access yes, TP prefill exchanges (not used in this mode) would be copy engine, decode collectives none across cards (model: +0.004 ms/token, +0.0 ms/step), host link 2.8 GB/s; model per request (8K-token prompt, 512-token reply): prefill TP 6.91 s / B 5.23 s, c=1 TP 9.42 s (204 tok/s) / B 9.51 s (120 tok/s), c=4 TP 8.58 s (306 tok/s) / B 6.99 s (290 tok/s)
+[flash] RoPE: context 860160 > 262144: frequencies and sin / cos in double (FLASH_ROPE_ACC=0: off)
+[flash] RoPE: context 860160 > 262144: frequencies and sin / cos in double (FLASH_ROPE_ACC=0: off)
+[flash] big prefill batches: 10240 rows, rows 6144-10240 on the KV tails (156 of 160 chunks, 32.0 MB per K / V array; used while the pool's KV rows end below 92% of it)
+[flash] lookup corpus: 33554432 tokens (128.0 MB VRAM), accumulates the finished replies (pp stages: read by the batched lookup drafts, FLASH_PP_LOOKUP=1)
+[flash] decode indexer: 105 segments exceed the shared-memory merge (101376 B opt-in): the merge reads its candidates from L2 (FLASH_IDX_SEG_GM=0: one block per row)
+[flash] 4 sequence slots: 71 MB of recurrent state per extra slot and card (lent to the expert cache while the slot holds no conversation)
+[flash] GEMM + DeltaNet workspaces reserved at load: 94.0 MB per card
+[flash] expert budget: 21 MB per card kept for the GPU mappings of 10.5 GB of host memory registered after load (archive + pinned prefixes)
+[flash] expert budget: 256 MB per card for the cached CUDA graphs (FLASH_GRAPH_MB), 128 MB of it on top of FLASH_EC_MARGIN_MB
+[flash] verify head: INT4 screen (0.26 GB) + exact bf16 rescore of the top 16 from 1.02 GB pinned host rows (FLASH_HEAD4R=0: INT8 head)
+[flash] verify head: no INT8 head (0.51 GB free for experts / KV): every head row takes the two-stage head (FLASH_HEAD_INT8=1 keeps it)
+[flash] WARNING: DFlash2 drafter not found (/app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/dflash2/model.safetensors, sibling Qwen4-35B-A3B-DFlash2): MTP drafts only (slower single-conversation decode); download RadixArk/Qwen4-35B-A3B-Dflash2 into /app/models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212/dflash2 or set FLASH_DFLASH_MODEL
+[flash] big prefill batches: 10240 rows, rows 6144-10240 on the KV tails (156 of 156 chunks, 26.0 MB per K / V array; used while the pool's KV rows end below 94% of it)
+[flash] lookup corpus: 33554432 tokens (128.0 MB VRAM), accumulates the finished replies (pp stages: read by the batched lookup drafts, FLASH_PP_LOOKUP=1)
+[flash] decode indexer: 105 segments exceed the shared-memory merge (101376 B opt-in): the merge reads its candidates from L2 (FLASH_IDX_SEG_GM=0: one block per row)
+[flash] 4 sequence slots: 47 MB of recurrent state per extra slot and card (lent to the expert cache while the slot holds no conversation)
+[flash] GEMM + DeltaNet workspaces reserved at load: 94.0 MB per card
+[flash] expert budget: 21 MB per card kept for the GPU mappings of 10.5 GB of host memory registered after load (archive + pinned prefixes)
+[flash] expert budget: 256 MB per card for the cached CUDA graphs (FLASH_GRAPH_MB), 128 MB of it on top of FLASH_EC_MARGIN_MB
+[flash] GPU0 group load: gather 1.3 s, buffer wait 3.3 s, copy + repack launches 0.3 s
+[flash] GPU0 expert budget: 14.92 GiB free -> 23552 of 23552 routed groups on the device, 0 host-backed (0.00 GB)
+[flash] VRAM pressure: resident expert groups in 437 chunks per card (movable); when other processes take VRAM and a card falls below 128 MB free, the coldest go to host memory (up to what the others took) and come back when they give it up (FLASH_VRAM_LOW_MB / _TARGET_MB)
+[flash] GPU1 group load: gather 1.2 s, buffer wait 0.0 s, copy + repack launches 0.3 s
+[flash] GPU1 expert budget: 12.14 GiB free -> 17408 of 17408 routed groups on the device, 0 host-backed (0.00 GB)
+[flash] VRAM pressure: resident expert groups in 342 chunks per card (movable); when other processes take VRAM and a card falls below 128 MB free, the coldest go to host memory (up to what the others took) and come back when they give it up (FLASH_VRAM_LOW_MB / _TARGET_MB)
+[flash] pipeline boundary 0 -> 1 (1 -> 1 ranks): peer-to-peer, fp32 rows
+[qflash 54s] pipeline (mode B): 2 stages, layers GPU0 0-22, GPU1 23-39
+[qflash 54s] weights loaded
+[qflash 54s] n-gram table INT8 pinned (20.8 GB, 4.0 s, overlapped with the weight load)
+[qflash] GPU0: 22.84 GB weights+state, 0.00 GB cold experts in host memory, 1.56 GiB free
+[qflash] GPU1: 21.61 GB weights+state, 0.00 GB cold experts in host memory, 2.25 GiB free
+[qflash] host RAM plan: MemTotal 67.3 GB, MemAvailable 59.3 GB, reserve 8.0 GB (OS + desktop), server base 6.0 GB, engine buffers 2.0 GB; experts in host memory 0.0 GB (estimate 0.0 GB), n-gram table 20.8 GB pinned; pinned at start 20.8 GB, free above the margin at start 51.3 GB; KV archive 10.0 GB (FLASH_KV_ARCHIVE_GB) + pinned prefixes 0.5 GB (FLASH_PREFIX_GB); reduced: nothing
+[qflash] experts: 10496 routed: 10496 in VRAM, 0 in host RAM (pinned, 0.0 GB), 0 on disk; RAM tier 0.0 GB of 0.0 GB host-backed (fits; host plan room 51.3 GB = MemTotal 67.3 - reserve 8.0 - server base 6.0 - engine buffers 2.0 (>= 48 GB: the host plan's rule, free now only warns))
+[qflash] checkpoints at the last 2 message starts: on (token 248045, not within 16 rows of the prompt end)
+[qflash] 4 sequence slots over a pool of 1680 periods; archive: 10.0 GB host budget (pinning in the background), checkpoints every 8192 tokens, pinned system prefixes 0.5 GB
+[qflash] dynamic slots: max 4, 4 claimed at start (no state-block lending here: every slot stays claimed, as 2.0)
+[qflash 59s] model files: 26.9 GB of page cache paged out in 4.6 s (FLASH_WEIGHTS_COLD=0 keeps it)
+[comm] decode collectives: none across cards, no calibration (pipeline mode B: its stages do not use the TP collectives)
+[qe] host memory pressure monitor: PSI on, swap-in on, MemAvailable 36.1 GB, margin 8.0 GB (QE_MEMP=0: off)
+[qflash 59s] ready, context 860160, max seats 4, kv vram
+context: requested 860160 tokens, KV pool 860160 tokens, served 860160 tokens per conversation
+engine: optional C API not provided (fallbacks in use): qe_warmup
+engine parallel mode: pp (forced by FLASH_PAR=pp)
+monitoring: http://0.0.0.0:9393/  (qetop, /api/stats, /metrics)
+graph warm-up: 0.0s
+[sched] several queued prompts share prefill batches
+[server] ready: model qwen4-35b-a3b-qengine, context 860160, max seats 4, kv vram, listening on 0.0.0.0:8080
+[flash] GPU1 VRAM pressure is judged by other processes' usage (NVML)
+[flash] GPU0 VRAM pressure is judged by other processes' usage (NVML)
+[flash] prefill: one-rank trunk (fused residual updates, whole-batch HC reads)
+[flash] rank 0 attention layout: KV1 for prefill rows and decode / verify launches of > 16 rows (KV1 occupancy 2 blocks per SM)
+[flash] rank 0 attention layout: KV1 for prefill rows and decode / verify launches of > 16 rows (KV1 occupancy 2 blocks per SM)
+[updbg] step=1 slot=0 rows=3 lim=2 blk=0 c=3
+[updbg] step=2 slot=0 rows=3 lim=2 blk=0 c=3
+[updbg] step=3 slot=0 rows=3 lim=2 blk=0 c=3
+[updbg] step=4 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=5 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=6 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=7 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=8 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=9 slot=0 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=0 corpusf=0 picks=7 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=10 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=11 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=12 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=13 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=14 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=15 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=16 slot=0 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=0 corpusf=0 picks=14 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=17 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=18 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=19 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=20 slot=0 rows=3 lim=2 blk=16 c=3
+[updbg] step=21 slot=0 rows=3 lim=2 blk=16 c=3
+[chat] slot 0 prompt 2179 (cached 0, prefill 8650 tok/s) | gen 64 @ 309.8 tok/s | length
+[stats] SpecDecoding metrics: Mean acceptance length: 3.00, Accepted throughput: 203.28 tokens/s, Drafted throughput: 203.28 tokens/s, Accepted: 42 tokens, Drafted: 42 tokens, Avg Draft acceptance rate: 100.0% (MTP 42/42, lookup 0/0, 21 steps)
+[stats] prompt eval time =     251.90 ms /  2179 tokens (    0.12 ms per token,  8650.09 tokens per second)
+[stats]        eval time =     206.61 ms /    64 tokens (    3.23 ms per token,   309.76 tokens per second)
+[updbg] step=22 slot=1 rows=3 lim=2 blk=0 c=3
+[updbg] step=23 slot=1 rows=3 lim=2 blk=0 c=3
+[updbg] step=24 slot=1 rows=3 lim=2 blk=0 c=3
+[lkstats] corpus=65 corpusf=65 picks=20 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=25 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=26 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=27 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=28 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=29 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=30 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=31 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=32 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=28 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=33 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=34 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=35 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=36 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=37 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=38 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=39 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=40 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=36 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=41 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=42 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=43 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=44 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=45 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=46 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=47 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=48 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=44 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=49 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=50 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=51 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=52 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=53 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=54 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=55 slot=1 rows=3 lim=2 blk=16 c=1
+[updbg] step=56 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=52 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=57 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=58 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=59 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=60 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=61 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=62 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=63 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=64 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=60 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=65 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=66 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=67 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=68 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=69 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=70 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=71 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=72 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=68 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=73 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=74 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=75 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=76 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=77 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=78 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=79 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=80 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=76 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=81 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=82 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=83 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=84 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=85 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=86 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=87 slot=1 rows=3 lim=2 blk=16 c=1
+[updbg] step=88 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=84 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=89 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=90 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=91 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=92 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=93 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=94 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=95 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=96 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=92 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=97 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=98 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=99 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=100 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=101 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=102 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=103 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=104 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=100 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=105 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=106 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=107 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=108 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=109 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=110 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=111 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=112 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=108 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=113 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=114 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=115 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=116 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=117 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=118 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=119 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=120 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=116 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=121 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=122 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=123 slot=1 rows=17 lim=16 blk=16 c=17
+[updbg] step=124 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=125 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=126 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=127 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=128 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=124 corpus_picks=0 steps=8 lookup_share=0.125 offered=16 accepted=16 accept_rate=1.000 rows/step=4.75 match_mean=128.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=129 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=130 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=131 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=132 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=133 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=134 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=135 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=136 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=132 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=137 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=138 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=139 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=140 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=141 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=142 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=143 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=144 slot=1 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=65 corpusf=65 picks=140 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=145 slot=1 rows=3 lim=2 blk=16 c=2
+[updbg] step=146 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=147 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=148 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=149 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=150 slot=1 rows=3 lim=2 blk=16 c=3
+[updbg] step=151 slot=1 rows=3 lim=2 blk=16 c=3
+[chat] slot 1 prompt 2179 (cached 0, prefill 8695 tok/s) | gen 400 @ 324.6 tok/s | length
+[stats] SpecDecoding metrics: Mean acceptance length: 3.07, Accepted throughput: 218.32 tokens/s, Drafted throughput: 222.38 tokens/s, Accepted: 269 tokens, Drafted: 274 tokens, Avg Draft acceptance rate: 98.2% (MTP 253/258, lookup 16/16, 130 steps)
+[stats] prompt eval time =     250.61 ms /  2179 tokens (    0.12 ms per token,  8694.90 tokens per second)
+[stats]        eval time =    1232.14 ms /   400 tokens (    3.08 ms per token,   324.64 tokens per second)
+[updbg] step=152 slot=2 rows=3 lim=2 blk=0 c=3
+[lkstats] corpus=466 corpusf=466 picks=147 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=153 slot=2 rows=3 lim=2 blk=0 c=3
+[updbg] step=154 slot=2 rows=3 lim=2 blk=0 c=3
+[updbg] step=155 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=156 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=157 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=158 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=159 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=160 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=154 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=161 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=162 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=163 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=164 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=165 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=166 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=167 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=168 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=162 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=169 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=170 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=171 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=172 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=173 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=174 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=175 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=176 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=170 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=177 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=178 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=179 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=180 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=181 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=182 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=183 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=184 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=178 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=185 slot=2 rows=3 lim=2 blk=16 c=1
+[updbg] step=186 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=187 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=188 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=189 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=190 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=191 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=192 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=186 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=193 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=194 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=195 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=196 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=197 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=198 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=199 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=200 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=194 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=201 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=202 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=203 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=204 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=205 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=206 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=207 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=208 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=209 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=203 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=210 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=211 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=212 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=213 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=214 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=215 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=216 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=210 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=217 slot=2 rows=3 lim=2 blk=16 c=1
+[updbg] step=218 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=219 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=220 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=221 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=222 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=223 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=224 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=218 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=225 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=226 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=227 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=228 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=229 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=230 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=231 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=232 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=226 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=233 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=234 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=235 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=236 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=237 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=238 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=239 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=240 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=234 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=241 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=242 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=243 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=244 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=245 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=246 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=247 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=248 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=242 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=249 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=250 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=251 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=252 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=253 slot=2 rows=17 lim=16 blk=16 c=17
+[updbg] step=254 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=255 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=256 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=250 corpus_picks=0 steps=8 lookup_share=0.125 offered=16 accepted=16 accept_rate=1.000 rows/step=4.75 match_mean=128.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=257 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=258 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=259 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=260 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=261 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=262 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=263 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=264 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=258 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=265 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=266 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=267 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=268 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=269 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=270 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=271 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=272 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=266 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=273 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=274 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=275 slot=2 rows=3 lim=2 blk=16 c=2
+[updbg] step=276 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=277 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=278 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=279 slot=2 rows=3 lim=2 blk=16 c=3
+[updbg] step=280 slot=2 rows=3 lim=2 blk=16 c=3
+[lkstats] corpus=466 corpusf=466 picks=274 corpus_picks=0 steps=8 lookup_share=0.000 offered=0 accepted=0 accept_rate=0.000 rows/step=3.00 match_mean=0.0 match_max=16 uploads=0 upload_mb=0.0
+[updbg] step=281 slot=2 rows=3 lim=2 blk=16 c=3
+[chat] slot 2 prompt 2179 (cached 0, prefill 8906 tok/s) | gen 400 @ 322.2 tok/s | length
+[stats] SpecDecoding metrics: Mean acceptance length: 3.07, Accepted throughput: 216.65 tokens/s, Drafted throughput: 220.68 tokens/s, Accepted: 269 tokens, Drafted: 274 tokens, Avg Draft acceptance rate: 98.2% (MTP 253/258, lookup 16/16, 130 steps)
+[stats] prompt eval time =     244.66 ms /  2179 tokens (    0.11 ms per token,  8906.21 tokens per second)
+[stats]        eval time =    1241.63 ms /   400 tokens (    3.10 ms per token,   322.16 tokens per second)
