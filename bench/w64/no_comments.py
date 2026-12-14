@@ -50,6 +50,37 @@ def spans_c(text):
     return out
 
 
+def spans_cmake(text):
+    out = []
+    i, n = 0, len(text)
+    in_q = False
+    while i < n:
+        c = text[i]
+        if in_q:
+            if c == '\\':
+                i += 2
+                continue
+            if c == '"':
+                in_q = False
+            i += 1
+            continue
+        if c == '"':
+            in_q = True
+            i += 1
+            continue
+        if c == '#':
+            j = text.find('\n', i)
+            j = n if j < 0 else j
+            out.append((i, j, text[:i].count('\n') + 1))
+            i = j
+            continue
+        i += 1
+    return out
+
+
+def spans_cmake_unused():
+    pass
+
 def spans_py(text):
     out = []
     try:
@@ -96,7 +127,7 @@ def main():
             continue
         blob = subprocess.run(['git', 'show', right + ':' + path],
                               capture_output=True, text=True).stdout
-        spans = spans_py(blob) if path.endswith('.py') else spans_c(blob)
+        spans = spans_py(blob) if path.endswith('.py') else (spans_cmake(blob) if path.endswith(('CMakeLists.txt', '.cmake')) else spans_c(blob))
         for s, e, first_line in spans:
             lo = blob.count('\n', 0, s) + 1
             hi = blob.count('\n', 0, e) + 1

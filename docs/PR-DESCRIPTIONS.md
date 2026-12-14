@@ -6,7 +6,7 @@
 
 ---
 
-## PR-1 — `flash: verify up to 64 rows` (`pr/1-wide-verify`, 12 файлов, +441/−98)
+## PR-1 — `flash: verify up to 64 rows` (`pr/1-wide-verify`, 12 файлов, +335/−100)
 
 **Что.** Потолок строк верификации 32 → 64 (`MAXM`, `MAXP`, 64-битные маски ошибок и счётчики, лестница `NT_LAUNCH`
 5..8, списки строк двумя проходами по 32, `flush_y` следует за `hc_dec_max`, `kMaxStepOut` + `static_assert`),
@@ -37,7 +37,7 @@
 
 ---
 
-## PR-2 — `flash: split the launch's row budget by value (FLASH_PPB_EVROWS)` (`pr/2`, стек на PR-1, 3 файла, +171/−4)
+## PR-2 — `flash: split the launch's row budget by value (FLASH_PPB_EVROWS)` (`pr/2`, стек на PR-1, 3 файла, +134/−4)
 
 **Что.** `cap()` делит бюджет поровну (было «взять всё возможное»), появляются `row_ceiling()` и `alloc_rows()`
 (сначала обычные строки, потом запас по ценности, water-fill), в `bg_task` — блок EVROWS.
@@ -56,7 +56,7 @@ CI [6.6, 12.3] (арм `evs`) — это ось ширины, а не EVROWS. **
 
 ---
 
-## PR-3 — `flash: batch-invariant decode mode (FLASH_BATCH_INVARIANT)` (`pr/3`, стек, 1 файл, +55/−2)
+## PR-3 — `flash: batch-invariant decode mode (FLASH_BATCH_INVARIANT)` (`pr/3`, стек, 1 файл, +36/−2)
 
 **Что.** Переключатель, при котором набор ядер не зависит от числа строк: пины `dn_fx_`, `qd_mint`/`kv1_dec`, `g_rows_min`,
 плюс 11 именованных отказов вместо тихой деградации.
@@ -72,7 +72,7 @@ CI [6.6, 12.3] (арм `evs`) — это ось ширины, а не EVROWS. **
 
 ---
 
-## PR-4 — `flash: drafter warmup guards (FLASH_DRF_WARM)` (`pr/4`, стек, 5 файлов, +320/−1)
+## PR-4 — `flash: drafter warmup guards (FLASH_DRF_WARM)` (`pr/4`, стек, 5 файлов, +189/−1)
 
 **Что.** Окно на (воркер, слот, драфтер): если за N шагов ноль принятий при ненулевом числе предложений — сигнал.
 **По умолчанию печатает предупреждение**; `FLASH_DRF_WARM_STRICT=1` возвращает падение с дампом.
@@ -92,7 +92,7 @@ CI [6.6, 12.3] (арм `evs`) — это ось ширины, а не EVROWS. **
 
 ---
 
-## PR-5 — `server: slice prefill by an ITL deadline (FLASH_PF_TIMER)` (`pr/5`, 3 файла, +75/−11)
+## PR-5 — `server: slice prefill by an ITL deadline (FLASH_PF_TIMER)` (`pr/5`, 3 файла, +62/−11)
 
 **Что.** Prefill режется по дедлайну ITL, чтобы декод успевал между кусками.
 
@@ -104,7 +104,7 @@ CI [6.6, 12.3] (арм `evs`) — это ось ширины, а не EVROWS. **
 
 ---
 
-## PR-6 — `bench: agent load harness` (`pr/6`, 1 файл, +2002)
+## PR-6 — `bench: agent load harness` (`pr/6`, 1 файл, +1993)
 
 **Что.** Harness нагрузки: задачи с детерминированными проверками, прибытия, goodput, честность по слотам, self-test 180 проверок.
 
