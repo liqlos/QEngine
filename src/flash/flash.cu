@@ -6,6 +6,7 @@
 #include "../drv_gate.h"
 #define QE_FLASH_DEV_TU  // [q35-int6-rev L4] the one TU whose c_grp_bytes is set (flash.h)
 #include "flash.h"
+#include "flash_ycond.h"  // [w64] the decode-HC read decision, so the CPU test checks the shipped rule
 #include "vram_idle.h"
 #include "pp_plan.h"
 #include "../slot_policy.h"
@@ -7081,8 +7082,11 @@ static void hcu_rows(const HcW& w, const __half* hh, const float* rinv, const fl
 
 void Worker::hc_read(const HcW& w, int m, bool inject) {
     static const bool fuse = env_int("FLASH_HCW", 0);  // measured slower (extra y loads in k_hcd)
-    static const int hc_dec_max = env_int("FLASH_HC_DEC_MAX", MAXM);  // [w64] experiment: decode-HC row ceiling
-    const bool hcs = hcs_ && w.uq && m <= hc_dec_max;  // split decode HC down: the pending residual update is fused in
+    static const int hc_dec_raw = env_int("FLASH_HC_DEC_MAX", MAXM);  // [w64] experiment: decode-HC row ceiling
+    const int hc_dec_max = ycond::ceiling(hc_dec_raw, MAXM);  // never past one launch rows (REVIEW-PR1 R1)
+    // the three booleans come from src/flash/flash_ycond.h, so tests/yflush_unit.cpp checks the shipped rule (REVIEW-PR1 R4)
+    const ycond::Plan yc = ycond::plan(m, hc_dec_max, w.uq, hcs_, fuse, R2_ != nullptr);
+    const bool hcs = yc.hcs;  // split decode HC down: the pending residual update is fused in
     SteerArg sfa;  // a pending layer-output steering fused into the mid kernel, else applied separately first
     if (steer_pend_ >= 0) {
         static const bool fuse = env_int("FLASH_STEER_FUSE", 1);  // 0: separate kernel (check)
@@ -7093,8 +7097,8 @@ void Worker::hc_read(const HcW& w, int m, bool inject) {
             steer_flush(m);
         }
     }
-    if (!hcs && (m > hc_dec_max || !fuse || !R2_)) flush_y(m);  // [w64] hcs is (m <= hc_dec_max) now, not (m <= MAXM)
-    if (w.uq && m > hc_dec_max) {
+    if (yc.flush) flush_y(m);  // [w64] hcs is (m <= hc_dec_max) now, not (m <= MAXM)
+    if (yc.mid) {
         static const int v2 = env_int("FLASH_HCPF", 2);
         if (v2 == 2) {  // staged activations + K-split atomics, separate mid step
             if (detpart_) {  // deterministic: exact fixed-point K-split sums (the buffers are zeroed by the conversion)
