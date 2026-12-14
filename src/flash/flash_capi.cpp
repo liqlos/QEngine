@@ -6138,6 +6138,13 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
         // a registration takes 0.2-0.3 s/GB; pinned while serving under memory pressure, 6-16 s per GB). The pinner still
         // waits for idle gaps and for host headroom (HostPool::start); FLASH_ARCHIVE_HEADROOM_GB=n: only n GB ahead of use
         const double head = env_double("FLASH_ARCHIVE_HEADROOM_GB", (e->budget + e->pin_budget) / 1e9);
+        // [w64] one visible line for the plan: 8 + 48 GB of host-RAM budgets on a 62.7 GB box is legal (the pool
+        // allocates on demand and refuses to pin under pressure) but it is a plan an operator should see
+        {
+            const double plan = (e->budget + e->pin_budget) / 1e9, avail = (double)qe_hostmem::meminfo_kb("MemAvailable") / 1e6;
+            fprintf(stderr, "[qflash] host budget: archive %.1f GB + pinned prefixes %.1f GB = %.1f GB planned, %.1f GB available%s\n",
+                    e->budget / 1e9, e->pin_budget / 1e9, plan, avail, plan > avail ? " (the pool pins on demand and backs off under pressure)" : "");
+        }
         // [q35-pinstall] slabs of FLASH_ARCHIVE_SLAB_MB (default 128, was 1024): an engine job that arrives while a
         // background registration runs waits for it (drv_gate.h); a 1 GB slab took 1.9 s under host memory pressure and
         // held a live-slot copy that long. Archive pieces are per layer (tens of MB), so 128 MB slabs carve them
