@@ -979,3 +979,25 @@ release»), поэтому принятое просто закрывают; м�
 
 **Диск:** build cache был 94 ГБ (83.9 reclaimable) — `docker builder prune -af` освободил ~73 ГБ (25 → 98 ГБ свободно).
 Правило «убирай за собой» добавлено в `AGENTS.md`.
+
+## 50. PR опубликованы (#137–#142), сообщения — Conventional Commits (14:58)
+
+Шесть PR открыты из форка `liqlos/QEngine` в `bpx03/QEngine` (base `main`, который = `df5f18d`):
+
+| PR | коммит | ветка |
+|---|---|---|
+| [#137](https://github.com/bpx03/QEngine/pull/137) `perf(flash): raise the verify row ceiling from 32 to 64` | `08cd371` | pr/1-wide-verify |
+| [#138](https://github.com/bpx03/QEngine/pull/138) `perf(flash): split the launch's row budget by value (FLASH_PPB_EVROWS)` | `3fe1fdb` | pr/2-evrows-budget (стек) |
+| [#139](https://github.com/bpx03/QEngine/pull/139) `feat(flash): add batch-invariant decode mode (FLASH_BATCH_INVARIANT)` | `2f8f668` | pr/3-batch-invariant (стек) |
+| [#140](https://github.com/bpx03/QEngine/pull/140) `feat(flash): add a drafter warmup guard (FLASH_DRF_WARM)` | `db391fb` | pr/4-drafter-guards (стек) |
+| [#141](https://github.com/bpx03/QEngine/pull/141) `perf(server): run a decode round on an ITL deadline (FLASH_PF_TIMER)` | `0591c49` | pr/5-prefill-timer |
+| [#142](https://github.com/bpx03/QEngine/pull/142) `test(bench): add a coding-agent load harness` | `8bd7b8a` | pr/6-agentload |
+
+Тела — по-английски, по схеме: What / Why / **Evidence (числа с именами армов)** / What does not change / Questions for review.
+У #138–#140 в начале: «Stacked on #137 … review the last commit … merge #137 first».
+
+По указанию владельца субъекты переписаны под Conventional Commits (`feat|perf|test(scope): …`), деревья не менялись
+(tree-SHA те же), ветки force-push'нуты в форк, заголовки PR обновлены через REST API.
+
+**Важно о замерах**: в теле каждого PR есть секция Evidence с числами и именами армов (обязательное правило проекта;
+мейнтейнер в #124 отдельно благодарил «for the careful A/B write-up»).

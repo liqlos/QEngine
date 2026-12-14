@@ -21,12 +21,12 @@ must still say "needs a green gate run".
 
 | branch | PR title | base | commits picked (code only) | files | +/- (own) | tests | needs a decision |
 |---|---|---|---|---|---|---|---|
-| `pr/1-wide-verify` `49167c6` | flash: verify up to 64 rows | `df5f18d` | `9d9739d` `3b6a878` `5efbbc0` `1f85398` `b550db4` `329010e` `6b4c232`(flash.cu) `8a11c5b` `48cbd44`(flash.cu, capi) `3f8d124`(capi) `f9b65c6`(headers/tests/CMake); `seg_rows` ported from `68e7021` | 12 | +335/−100 | `yflush_unit`, `step_budget_unit` (ctest, CPU, both green here) | R1-1 `seg_rows` vs their `b.lim=k`; 47–49-row parity; `MAXP-1`→63; `IDX_TAIL` +2 MB |
-| `pr/2-evrows-budget` `02a0a08` | flash: split the launch's row budget by value (FLASH_PPB_EVROWS) | `pr/1` | `9d9739d`(cap) `6b4c232`(alloc_rows, bg_task) `736d325`(row_ceiling) `5f513cf`(default 1) `d3d280e`(evlk gate, default 0) | 3 | +134/−4 | `lk_budget_unit` (cap/row_ceiling/alloc_rows props, green here) | cap changes every multi-slot plan even at EVROWS=0; no isolated arm |
-| `pr/3-batch-invariant` `673251b` | flash: batch-invariant decode mode (FLASH_BATCH_INVARIANT) | `pr/1` | `27c3cdc`(flash.cu) | 1 | +36/−2 | none (CPU test cannot reach flash.cu) | −5.6 %; necessary not sufficient; now needs `FLASH_HC_DEC_MAX=64` explicitly |
-| `pr/4-drafter-guards` `fbd1f71` | flash: drafter warmup and plan-width guards (FLASH_DRF_WARM) | `pr/1` | `5f513cf` `48cbd44` `180f71c` `f9b65c6`(test) `401ff0f`(post-plan warn fix) | 5 | +189/−1 | `flash_guards_unit` (ctest, CPU, green here) | default 0 vs fork's 32; report vs abort; MTP-only hook |
-| `pr/5-prefill-timer` `1033ee0` | server: slice prefill by an ITL deadline (FLASH_PF_TIMER) | `df5f18d` | `ecfd524`(PF-TIMER hunks only; `6af04da` is the measurement, no code) | 3 | +62/−11 | no unit test; `py_compile` green | burst gate missed (−0.7 %, p50 +1 %); needs n≥6 on two load points |
-| `pr/6-agentload` `d5f9834` | bench: agent load harness | `df5f18d` | created in `736d325`, final file taken from the branch tip (later touch-ups up to `b39ac33`) | 1 | +1993 | `--self-test` (180 checks, green here) | is a foreign harness acceptable upstream? |
+| `pr/1-wide-verify` `08cd371` | flash: verify up to 64 rows | `df5f18d` | `9d9739d` `3b6a878` `5efbbc0` `1f85398` `b550db4` `329010e` `6b4c232`(flash.cu) `8a11c5b` `48cbd44`(flash.cu, capi) `3f8d124`(capi) `f9b65c6`(headers/tests/CMake); `seg_rows` ported from `68e7021` | 12 | +335/−100 | `yflush_unit`, `step_budget_unit` (ctest, CPU, both green here) | R1-1 `seg_rows` vs their `b.lim=k`; 47–49-row parity; `MAXP-1`→63; `IDX_TAIL` +2 MB |
+| `pr/2-evrows-budget` `3fe1fdb` | flash: split the launch's row budget by value (FLASH_PPB_EVROWS) | `pr/1` | `9d9739d`(cap) `6b4c232`(alloc_rows, bg_task) `736d325`(row_ceiling) `5f513cf`(default 1) `d3d280e`(evlk gate, default 0) | 3 | +134/−4 | `lk_budget_unit` (cap/row_ceiling/alloc_rows props, green here) | cap changes every multi-slot plan even at EVROWS=0; no isolated arm |
+| `pr/3-batch-invariant` `2f8f668` | flash: batch-invariant decode mode (FLASH_BATCH_INVARIANT) | `pr/1` | `27c3cdc`(flash.cu) | 1 | +36/−2 | none (CPU test cannot reach flash.cu) | −5.6 %; necessary not sufficient; now needs `FLASH_HC_DEC_MAX=64` explicitly |
+| `pr/4-drafter-guards` `db391fb` | flash: drafter warmup and plan-width guards (FLASH_DRF_WARM) | `pr/1` | `5f513cf` `48cbd44` `180f71c` `f9b65c6`(test) `401ff0f`(post-plan warn fix) | 5 | +189/−1 | `flash_guards_unit` (ctest, CPU, green here) | default 0 vs fork's 32; report vs abort; MTP-only hook |
+| `pr/5-prefill-timer` `0591c49` | server: slice prefill by an ITL deadline (FLASH_PF_TIMER) | `df5f18d` | `ecfd524`(PF-TIMER hunks only; `6af04da` is the measurement, no code) | 3 | +62/−11 | no unit test; `py_compile` green | burst gate missed (−0.7 %, p50 +1 %); needs n≥6 on two load points |
+| `pr/6-agentload` `8bd7b8a` | bench: agent load harness | `df5f18d` | created in `736d325`, final file taken from the branch tip (later touch-ups up to `b39ac33`) | 1 | +1993 | `--self-test` (180 checks, green here) | is a foreign harness acceptable upstream? |
 
 `pr/2`, `pr/3`, `pr/4` **contain PR-1 as their first commit and one own commit on top** (2 commits each):
 on bare `df5f18d` their hunks patch PR-1's `seg_rows`/row plan and do not apply (the plan says so in §1.2
@@ -140,7 +140,7 @@ a reason to hold the branch, but it will be the first thing a reviewer asks.
 **868 комментарных строк** по шести диффам (169 в самом pr/1), ~30 % добавленного. Сообщения коммитов не
 трогались; стек тот же (pr/2..pr/4 — по одному своему коммиту на tip pr/1).
 
-Новые tip'ы: `49167c6` pr/1, `02a0a08` pr/2, `673251b` pr/3, `fbd1f71` pr/4, `1033ee0` pr/5, `d5f9834` pr/6.
+Новые tip'ы: `08cd371` pr/1, `3fe1fdb` pr/2, `2f8f668` pr/3, `db391fb` pr/4, `0591c49` pr/5, `8bd7b8a` pr/6.
 Свой дифф: pr/1 12 файлов +335/−100, pr/2 +134/−4, pr/3 +36/−2, pr/4 +189/−1, pr/5 +62/−11, pr/6 +1993.
 Проверка: `python3 bench/w64/no_comments.py df5f18d..<branch>` → OK на всех шести.
 
