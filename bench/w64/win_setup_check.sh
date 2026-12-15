@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# win_setup_check.sh - acceptance check for the KF4 / 8-slot / equal-hard-cap setup.
+# win_setup_check.sh - acceptance check for the KF4 / 6-slot / equal-hard-cap setup.
 # Read-only against a running engine: it never restarts or reconfigures anything.
 #
 #   bench/w64/win_setup_check.sh
@@ -23,9 +23,9 @@ set -uo pipefail
 BASE=${BASE:-http://127.0.0.1:18090}
 BROKER=${BROKER:-http://127.0.0.1:8096}
 STATS=${STATS:-http://127.0.0.1:18093/api/stats}
-SEATS=${SEATS:-8}
-POOL=${POOL:-1310720}
-CAP=${CAP:-163840}
+SEATS=${SEATS:-6}
+POOL=${POOL:-1290240}
+CAP=${CAP:-215040}
 MTPK=${MTPK:-2}
 MAX_NEW=${MAX_NEW:-256}
 LOAD_FRACTION=${LOAD_FRACTION:-2}

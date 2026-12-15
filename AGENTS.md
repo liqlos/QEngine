@@ -12,7 +12,7 @@
 
 * Правила измерения, статистики и цитирования: `docs/BENCH.md`. «Нет имени арма — нет числа».
 * Реестр флагов: `docs/FLAGS.md`; аудит дефолтов: `docs/DEFAULTS-AUDIT.md`.
-* Восемь агентов на паре карт (2026-12-15): `FLASH_KV_POOL_TOKENS=1177600` (пул) + `FLASH_MAX_SEQS=8` + `FLASH_SLOT_CAP_PCT=100` → окно 146 944 на агента; `FLASH_EC_MARGIN_MB="256,2560"` (резерв только на мониторной GPU1). Пул НЕ ограничен `max_position_embeddings` — только VRAM. `docs/README.md` §1.2–1.3, `docs/SETUP-8AGENTS.md`.
+* Шесть агентов на паре карт (2026-12-15): `FLASH_KV_POOL_TOKENS=1290240` (пул) + `FLASH_MAX_SEQS=6` + `FLASH_SLOT_CAP_PCT=100` → окно 215 040 на агента; `FLASH_PP_LAYERS="24,16"`; `FLASH_EC_MARGIN_MB="256,2560"` (резерв только на мониторной GPU1). Пул НЕ ограничен `max_position_embeddings` — только VRAM. `docs/README.md` §1.2–1.3, `docs/SETUP-8AGENTS.md`.
 * Точка входа по программе: `docs/README.md`.
 * PR-ветки: `docs/PR-BRANCHES.md`, тела: `docs/PR-DESCRIPTIONS.md`. Ничего не пушим без решения владельца.
 

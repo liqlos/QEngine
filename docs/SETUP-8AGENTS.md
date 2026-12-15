@@ -3,15 +3,15 @@
 Дата: 2026-12-14, HEAD `4346c6d` (ветка `feat/w64-pp`). Это точка входа: остальные новые документы — детали.
 
 > **АКТУАЛЬНО НА 2026-12-15 (снимок таблиц ниже — 14 дек, до FLASH_KV_POOL_TOKENS).**
-> Пул отвязан от `--max-ctx`: `FLASH_KV_POOL_TOKENS=1310720` (2560 периодов × 512) → окно на агента
-> **163 840** (320 периодов, ровно пул/8), `max_prompt_tokens 163836`. Сплит стадий **`FLASH_PP_LAYERS="24,16"`**
-> (было 23,17): GPU0 получил 6 KV-слоёв из 11 и +1 слой весов — это и дало +11 % окна при том же резерве.
-> Образ `qengine:w64-r22` (в нём `FLASH_KV_POOL_TOKENS` и округление slot cap до периода);
-> `FLASH_EC_MARGIN_MB="256,2560"` — резерв только на мониторной GPU1 (монитор на GPU1 после переноса HDMI
-> 13 дек, GPU0 — x4 без монитора); после загрузки GPU0 0.54 GiB / GPU1 3.70 GiB свободно, 0 host-backed,
-> все группы экспертов в VRAM (24576/24576 GPU0, 16384/16384 GPU1). `max_context_tokens=163840`,
-> `agent_default_context_tokens=163840`, DSH `contextWindow: 163840`. Подробности: docs/README.md §1.2–1.3.
-> Проверка: `CAP=163840 POOL=1310720 bash bench/w64/win_setup_check.sh` → PASS, wall 7.7 s (с 23|17 было 8.2 s).
+> Шесть мест: `FLASH_KV_POOL_TOKENS=1290240` (2520 периодов × 512) → окно на агента **215 040** (420 периодов,
+> ровно пул/6), `max_prompt_tokens 215036`. Сплит стадий **`FLASH_PP_LAYERS="24,16"`** (было 23,17): GPU0
+> получил 6 KV-слоёв из 11 и +1 слой весов. Образ `qengine:w64-r22` (в нём `FLASH_KV_POOL_TOKENS` и
+> округление slot cap до периода); `FLASH_EC_MARGIN_MB="256,2560"` — резерв только на мониторной GPU1
+> (монитор на GPU1 после переноса HDMI 13 дек, GPU0 — x4 без монитора); после загрузки GPU0 0.91 GiB /
+> GPU1 3.95 GiB свободно, 0 host-backed, все группы экспертов в VRAM (24576/24576 GPU0, 16384/16384 GPU1).
+> `max_context_tokens=215040`, `agent_default_context_tokens=215040`, DSH `contextWindow: 215040`,
+> компакция `thresholdRatio: 0.8` → порог 172 032. Подробности: docs/README.md §1.2–1.3.
+> Проверка: `CAP=215040 POOL=1290240 bash bench/w64/win_setup_check.sh` → PASS (wall 6.4 s, 6×200 OK, 400 на 322560-токен промпт, peak live slots 4).
 
 ## 1. Что строим
 
