@@ -134,7 +134,7 @@ Compile (the translation unit that includes both headers is `src/flash/flash.cu`
 exists in, `--expt-relaxed-constexpr` is what CMakeLists adds):
 
 ```
-ssh homelab 'cd /data/qe-wt/mig230 && /usr/local/cuda/bin/nvcc -std=c++17 -arch=sm_86 --use_fast_math -lineinfo \
+ssh homelab 'cd /home/aleksei/Projects/homelab/ai/qengine && /usr/local/cuda/bin/nvcc -std=c++17 -arch=sm_86 --use_fast_math -lineinfo \
   --expt-relaxed-constexpr -DQE_Q35=1 -Isrc -Isrc/flash -c src/flash/flash.cu -o /tmp/dfl_batch.o'
 ```
 

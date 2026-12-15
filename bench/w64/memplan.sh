@@ -2,7 +2,7 @@
 # Production check: does the engine survive and stay fast under its OWN default host-RAM plan (8 GB prefixes + 48 GB
 # archive = 56 GB of plan on a 62.7 GB box), and does the new startup line actually print?
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-r14}
 OUT=/tmp/memplan; rm -rf $OUT; mkdir -p $OUT
 B=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=6 --env FLASH_BATCH_K1_N=0 --env FLASH_MTP_K=2)

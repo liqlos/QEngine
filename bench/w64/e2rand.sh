@@ -1,7 +1,7 @@
 #!/bin/bash
 # E2 confirmation: value-proportional row budget vs the best fixed width, 3 repeats, randomized interleaved order, 4 slots.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-binv}
 R=${R:-3}
 OUT=/tmp/e2rand; rm -rf $OUT; mkdir -p $OUT

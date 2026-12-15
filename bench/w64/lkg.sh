@@ -2,7 +2,7 @@
 # The one axis left unexplored: does the lookup path (which gives 3.2-3.4x on copying fixtures) move GOODPUT on the
 # agent workload? We measured it on tok/s fixtures and on edit/repeat shapes, never on tasks per hour.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-r15}
 R=${R:-3}
 OUT=/tmp/lkg; rm -rf $OUT; mkdir -p $OUT

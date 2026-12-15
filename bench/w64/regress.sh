@@ -4,7 +4,7 @@
 # Rule: every merge of a feature patch must pass this on the new image; a FAIL means the patch changed the
 # default path even with its flag off.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-all}
 TAG=${TAG:-$(basename $IMG | tr ':' '_')}
 PORT=${PORT:-18124}
@@ -22,7 +22,7 @@ docker rm -f "qe-w64-reg_$TAG" >/dev/null 2>&1
 python3 - <<PYEOF
 import json, glob, hashlib, os
 tag = os.environ['TAG']
-p = '/data/qe-wt/mig230/bench/w64/results/reg_%s.json' % tag
+p = '/home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/reg_%s.json' % tag
 d = json.load(open(p))
 texts = []
 for g in d.get('groups', []):
@@ -30,7 +30,7 @@ for g in d.get('groups', []):
         texts.append((r.get('text') or r.get('reply') or '').strip())
 blob = chr(10).join(texts)
 h = hashlib.sha256(blob.encode()).hexdigest()[:16]
-ref = '/data/qe-wt/mig230/bench/w64/ref/replies_ref.txt'
+ref = '/home/aleksei/Projects/homelab/ai/qengine/bench/w64/ref/replies_ref.txt'
 print('requests captured:', len(texts), 'sha256[:16]:', h)
 if os.path.exists(ref):
     want = open(ref).read().strip()

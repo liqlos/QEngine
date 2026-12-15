@@ -19,10 +19,10 @@
 ## 0. Как читалось и что здесь важно знать
 
 ```
-git -C /data/qe-wt/mig230 log -1 --format=%B <sha>
-git -C /data/qe-wt/mig230 diff <parent>..<sha>          # собственный diff ветки
-git -C /data/qe-wt/mig230 log --format=%B -40 df5f18d  # стиль upstream
-git -C /data/qe-wt/mig230 log --format=%B -30 HEAD     # стиль форка
+git -C /home/aleksei/Projects/homelab/ai/qengine log -1 --format=%B <sha>
+git -C /home/aleksei/Projects/homelab/ai/qengine diff <parent>..<sha>          # собственный diff ветки
+git -C /home/aleksei/Projects/homelab/ai/qengine log --format=%B -40 df5f18d  # стиль upstream
+git -C /home/aleksei/Projects/homelab/ai/qengine log --format=%B -30 HEAD     # стиль форка
 ```
 
 **Ветки не плоские.** `pr/1` отрезана от `df5f18d`; `pr/2`, `pr/3`, `pr/4` — стек на `pr/1` (их родитель `69b4c7e`);

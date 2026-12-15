@@ -1,6 +1,6 @@
 # WIDTH-128-BLOCKERS-VERIFY — проверка добавок REVIEW-WIDTH-128-PLAN
 
-Дата: 2026-12-14 · `/data/qe-wt/mig230` @ `d60c098` (код тот же, что `ccc820d`; d60c098 — docs-only) ·
+Дата: 2026-12-14 · `/home/aleksei/Projects/homelab/ai/qengine` @ `d60c098` (код тот же, что `ccc820d`; d60c098 — docs-only) ·
 read-only, без сборки/GPU. Проверены: docs/PLAN-WIDTH-128.md, docs/REVIEW-WIDTH-128-PLAN.md,
 docs/LEVER-SUFFIX128.md и код по цитатам.
 

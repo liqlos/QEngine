@@ -4,7 +4,7 @@
 #   tp2_dfl   - FLASH_PAR=tp, FLASH_DFLASH=1, drafter from /dflash2 (RadixArk/Qwen4-35B-A3B-Dflash2)
 #   pp20_*    - the same two on a tap-aligned 20/20 pipeline split (all 5 tap layers on the last stage)
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-64-run}
 BASE=(--env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0 --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)
 DFL=(--mount /data/dflash2:/dflash2:ro --env FLASH_DFLASH=1 --env FLASH_DFLASH_MODEL=/dflash2/model.safetensors)

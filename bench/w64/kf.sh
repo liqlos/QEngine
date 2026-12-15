@@ -3,7 +3,7 @@
 # The measurements it produced are recorded in docs/W64.md section 17 and bench/w64/results/kf*.json.#!/bin/bash
 # A-KF vs INT6 confirmation: 3 reps each, randomized, PP 20/20, edit at c=1 and c=4.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-r12}
 R=${R:-3}
 OUT=/tmp/kf; rm -rf $OUT; mkdir -p $OUT
@@ -25,7 +25,7 @@ echo '=== TABLE'
 python3 - <<'PYEOF'
 import glob, json, os, statistics as st
 arms = {}
-for p in sorted(glob.glob('/data/qe-wt/mig230/bench/w64/results/kf_*.json')):
+for p in sorted(glob.glob('/home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/kf_*.json')):
     b = os.path.basename(p)[:-5]
     arm = 'kf4' if b.endswith('kf4') else 'int6'
     d = json.load(open(p))

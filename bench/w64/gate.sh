@@ -3,7 +3,7 @@
 #  (A) lookup ON but the corpus empty (no match is possible, rows stay 1 + MTP) vs lookup OFF -> must be token-identical;
 #  (B) logprobs on the first divergence of a matching arm (near-tie diagnosis).
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-64-run}
 BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0
       --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)
@@ -29,8 +29,8 @@ run lp_w8 --scenarios fresh --conc 1 --reqs 1 --max-tokens 200 --logprobs 3 \
 echo '--- (A) empty-corpus gate:'
 python3 - <<'PY'
 import json
-a=json.load(open('/data/qe-wt/mig230/bench/w64/results/gate_off.json'))
-b=json.load(open('/data/qe-wt/mig230/bench/w64/results/gate_on_empty.json'))
+a=json.load(open('/home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/gate_off.json'))
+b=json.load(open('/home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/gate_on_empty.json'))
 def idx(d):
     return {(g['scenario'],g['concurrency'],i):(r.get('text') or '') for g in d['groups'] for i,r in enumerate(g['requests'])}
 x,y=idx(a),idx(b)

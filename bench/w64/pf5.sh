@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prefill-timer confirmation at n=5: off vs timer only, paced, randomized (the flag is still default-off).
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-sched}
 R=${R:-5}
 OUT=/tmp/pft5; rm -rf $OUT; mkdir -p $OUT

@@ -1,7 +1,7 @@
 #!/bin/bash
 # DFlash2 in PP, C=1: the batched step's block chain (up to k drafts) against the MTP chain, same k.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-dfl2}
 BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=20,20 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0
       --env FLASH_MTP_K=6 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)

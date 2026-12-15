@@ -2,7 +2,7 @@
 # Does the wide arm lose because the KV region rarely fits the planned rows? Same warm fixture, but the pool is
 # dedicated to one slot (FLASH_MAX_SEQS=1) and/or the archive is larger, so fits_now() has room for 33/49/65 rows.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-fix5b}
 BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_BATCH_K1_N=0 --env FLASH_MTP_K=2 --env FLASH_PREFIX_GB=0.5)
 LK=(--env FLASH_PP_LOOKUP=1 --env FLASH_CORPUS=33554432 --env FLASH_CORPUS_MIN=8 --env FLASH_CORPUS_SCAN=8388608

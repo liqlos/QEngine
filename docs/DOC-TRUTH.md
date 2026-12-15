@@ -1,6 +1,6 @@
 # DOC-TRUTH — сверка документов с кодом и сырыми JSON
 
-Дата среза: 2026-12-14, 04:05. Дерево `/data/qe-wt/mig230`, HEAD `4d21ec6` (рабочее дерево: 4 изменённых файла вне `src/`, `src/` чисто).
+Дата среза: 2026-12-14, 04:05. Дерево `/home/aleksei/Projects/homelab/ai/qengine`, HEAD `4d21ec6` (рабочее дерево: 4 изменённых файла вне `src/`, `src/` чисто).
 Метод — только чтение: `python3 bench/w64/flags.py --filter FLASH_ --filter QE_ --json` (1608 имён, 2231 чтение, 1513 строк),
 249 JSON в `bench/w64/results/` (237 разбираются; `prof_w32l0.json` и `prof_w32q.json` — 0 байт), `grep`/`sed` по `src/`,
 `git log`/`git cat-file` и `python3 bench/w64/parity.py` на записанных армах. Сборок, docker и GPU-заданий не было.

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage split 23/17 vs 22/18 under a middle load (3 requests per slot), 3 reps randomized.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-cur}
 R=${R:-3}
 OUT=/tmp/split2; rm -rf $OUT; mkdir -p $OUT

@@ -2,7 +2,7 @@
 # Wide-lookup ladder: per arm, edit + repeat, c=1, 300 tok, PP 23/17.
 # TAG prefixes the arm names, so two builds can be compared without overwriting results files.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-fix5b}
 T=${TAG:-l2}
 BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0

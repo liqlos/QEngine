@@ -1,6 +1,6 @@
 # LEVER-SUFFIX128: суффиксная верификация 64..128 строк — где ломается, что даёт бюджет, нужен ли «zero-VRAM»
 
-Дата: 2026-12-14 · дерево `/data/qe-wt/mig230` @ `8fd8b36` (в рабочем дереве правлен только `src/model.h`, не мной) · источники: код
+Дата: 2026-12-14 · дерево `/home/aleksei/Projects/homelab/ai/qengine` @ `8fd8b36` (в рабочем дереве правлен только `src/model.h`, не мной) · источники: код
 (`file:line` ниже), `docs/W64.md`, `docs/DEFAULTS-AUDIT.md`, `docs/REFS.md` §3, [sfumato-ai/seppia#75](https://github.com/sfumato-ai/seppia/pull/75).
 Репо read-only; этот файл — единственная запись. `blk_q_` из брифа в дереве нет: план строк — это `blk_hi_`/`blk_lmax_`/`blk_`
 (`flash_seq.cu:338-352`) плюс `lkb::cap/draft_rows/fit/seg_rows`; «AR-строки» — `rpos_/rbase_/rslot_/bvt_`, которые пишет `k_bmeta`.

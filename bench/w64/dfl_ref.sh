@@ -1,7 +1,7 @@
 #!/bin/bash
 # The reference DFlash2 measurement (TP2, the supported single-sequence path) against MTP, then PP with the fix.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-fix2}
 DFL=(--mount /data/dflash2:/dflash2:ro --env FLASH_DFLASH=1 --env FLASH_DFLASH_MODEL=/dflash2/model.safetensors)
 run() {

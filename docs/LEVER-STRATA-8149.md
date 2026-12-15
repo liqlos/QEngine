@@ -2,7 +2,7 @@
 
 Источник: [PR #8149](https://github.com/Niko1221/Strata/pull/8149) (closed, не влит), тело PR, 3 комментария, 10 коммитов,
 ревью-Zachary Blasczyk от 2026-12-05 (§3 «Concrete Correctness Bugs» — ровно 4 пункта) и ответ Niko1221 от 2026-12-07.
-Наш контекст: `/data/qe-wt/mig230`, ветка `feat/w64-pp`, `docs/BENCH.md`, `docs/W64.md`, `docs/SM86-KERNELS.md`.
+Наш контекст: `/home/aleksei/Projects/homelab/ai/qengine`, ветка `feat/w64-pp`, `docs/BENCH.md`, `docs/W64.md`, `docs/SM86-KERNELS.md`.
 Правило меток как в `REFS.md`: VERIFIED — прочитано в первоисточнике; INFERRED — наша арифметика/вывод.
 
 ## 0. Вердикт

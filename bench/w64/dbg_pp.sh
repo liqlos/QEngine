@@ -1,7 +1,7 @@
 #!/bin/bash
 # One short PP 20/20 run with the batched drafter and FLASH_DFLASH_DEBUG=1: what the block sees and drafts.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 rm -rf /tmp/qe-corpus/dbgpp; mkdir -p /tmp/qe-corpus/dbgpp
 echo "=== dbg_pp $(date +%H:%M:%S)"
 python3 $REPO/bench/w64/ab.py --name dbg_pp --image qengine:w64-dbg3 --corpus /tmp/qe-corpus/dbgpp --port 18070 --temperature 0 --keep --scenarios edit --conc 1 --reqs 1 --max-tokens 120 --args "--max-ctx 840K --mtp-k 6 --metrics-host 0.0.0.0" \

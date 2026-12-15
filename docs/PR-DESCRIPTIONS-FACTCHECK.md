@@ -1,6 +1,6 @@
 # PR-DESCRIPTIONS-FACTCHECK — сверка тел шести PR с кодом и армами
 
-Дата: 2026-12-14. Дерево `/data/qe-wt/mig230`, ветка `feat/w64-pp`, HEAD `0ce4c0c`.
+Дата: 2026-12-14. Дерево `/home/aleksei/Projects/homelab/ai/qengine`, ветка `feat/w64-pp`, HEAD `0ce4c0c`.
 Проверка только чтением: docker, GPU и git-записи не запускались, армы не перемерялись. Сверялись
 `bench/w64/results/*.json`, `/tmp/up-gap`, `/tmp/pft`, `/tmp/pfb`, `docs/W64.md`, `docs/REPORT-FINAL-v4.md`,
 `docs/DFLASH2-C1-BISECT.md`, `docs/DEFAULTS-AUDIT.md`, `docs/DOC-TRUTH.md`, `docs/REPORT-FINAL.md`, код веток и `git diff`.

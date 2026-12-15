@@ -2,7 +2,7 @@
 # (A) greedy parity with logprobs: the divergent token's probability gap at the first difference (fresh).
 # (B) repeat-shaped arms on the fixed fixture: off / W8 / W16 / W32 / W43, c=1 and c=4.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 OUT=$REPO/bench/w64/results
 IMG=${IMG:-qengine:w64-dev}
 BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0

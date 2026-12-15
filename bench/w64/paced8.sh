@@ -11,7 +11,7 @@
 # match the arm, or an arm has fewer than R repeats). "paced8.sh --table-only [DIR]" runs that same gate on
 # existing results without starting anything (R=.. sets how many repeats the gate requires).
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-cur}
 R=${R:-3}
 SEATS=${SEATS:-8}          # engine seats (FLASH_MAX_SEQS)

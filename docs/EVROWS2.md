@@ -1,6 +1,6 @@
 # EVROWS2: цена отказанной строки в бюджете строк PP
 
-**Дата:** 2026-12-14 (снимок 03:15 UTC). **Дерево:** `/data/qe-wt/mig230`, HEAD `4d21ec6` (2026-12-14 03:54 +01:00); хеши трёх патчимых файлов не менялись с 03:11.
+**Дата:** 2026-12-14 (снимок 03:15 UTC). **Дерево:** `/home/aleksei/Projects/homelab/ai/qengine`, HEAD `4d21ec6` (2026-12-14 03:54 +01:00); хеши трёх патчимых файлов не менялись с 03:11.
 **Статус:** патч-предложение. `src/` не изменялся; патч собран и прогнан на копии в `/tmp/ev2` (g++ 15.3.0), см. §3.6.
 **Флаг:** `FLASH_PPB_EVDROP=<float λ>`, по умолчанию `0.0` — сегодняшний `alloc_rows` без изменений.
 **Патч:** [`docs/EVROWS2.patch`](EVROWS2.patch) — реальный unified diff (3 файла, по одному хунку на файл); `patch -p1 --dry-run` чистый, после применения `lk_budget_unit` зелёный. §3 ниже — спецификация и полный код для ревью.
@@ -423,7 +423,7 @@ EVDROP=0.6: 13 + 13 = 26 rows (drafts 10/10)
 ### 4.1 Сборка и предполётная проверка
 
 ```bash
-cd /data/qe-wt/mig230
+cd /home/aleksei/Projects/homelab/ai/qengine
 # CPU-тест до сборки образа (GPU не нужен)
 g++ -O2 -std=c++17 -Isrc tests/lk_budget_unit.cpp -o /tmp/lk_budget_unit && /tmp/lk_budget_unit
 docker build -t qengine:w64-ev2 .        # тот же Dockerfile, что у последнего измеренного арма
@@ -434,7 +434,7 @@ docker build -t qengine:w64-ev2 .        # тот же Dockerfile, что у п�
 ### 4.2 Команда (12 прогонов, рандомизированный полноблочный порядок)
 
 ```bash
-cd /data/qe-wt/mig230
+cd /home/aleksei/Projects/homelab/ai/qengine
 bash bench/w64/abrun.sh --image qengine:w64-ev2 --reps 3 --seed 20261214 \
   --scenarios edit,repeat --conc 4 --reqs 2 --max-tokens 400 --warm 1 --temperature 0 \
   --env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=4 \

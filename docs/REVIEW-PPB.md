@@ -1,6 +1,6 @@
 # REVIEW-PPB — сквозной проход по батч-пути persistent decode (mode B)
 
-Ревьюер: независимый субагент `review-ppb` (не автор ветки). Дата: 2026-12-14. Дерево `/data/qe-wt/mig230`,
+Ревьюер: независимый субагент `review-ppb` (не автор ветки). Дата: 2026-12-14. Дерево `/home/aleksei/Projects/homelab/ai/qengine`,
 HEAD `4d21ec6`, батч-фикс `48cbd44`, EVROWS `4c4a983`. Читалось: `src/flash/flash_pp.cpp` (bg_run / bg_take /
 bg_stop / bg_task целиком), `src/flash/flash_capi.cpp` (ppb_apply, ppb_settle, ppb_step, ppb_con_step,
 qe_step_batch, bapply, brows, drain/trim/start-пути), `src/lk_budget.h` (cap, draft_rows, seg_rows,

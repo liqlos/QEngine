@@ -3,7 +3,7 @@
 # If 128 rows cost <= 25 ms and t(128)/t(32) <= 1.8, verifying wide rounds on the prefill path is worth building.
 # Method: two prompt lengths at c=1 (slots 1, 6 tasks each) -> t(8000)-t(2000) over 6000 rows = ms/row.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-r15}
 OUT=/tmp/pfcost; rm -rf $OUT; mkdir -p $OUT
 B=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=6 --env FLASH_BATCH_K1_N=0 --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)

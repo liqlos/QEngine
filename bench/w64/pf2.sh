@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prefill rounds with SMALL chunks (the 16K pass was the problem), plus the corpus-on-PP test that never ran.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-all2}
 R=${R:-2}
 OUT=/tmp/pf2; rm -rf $OUT; mkdir -p $OUT

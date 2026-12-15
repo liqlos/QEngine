@@ -1,6 +1,6 @@
 # TEST-GAPS — the gate does not cover what we change
 
-`docs/TEST-GAPS.md`, written 2026-12-14 04:20 on `/data/qe-wt/mig230` @ `4d21ec6` (`feat/w64-pp`), **re-verified at
+`docs/TEST-GAPS.md`, written 2026-12-14 04:20 on `/home/aleksei/Projects/homelab/ai/qengine` @ `4d21ec6` (`feat/w64-pp`), **re-verified at
 `b0d0f0b`** (three commits landed while it was written: `180f71c`, `d3d280e`, `b0d0f0b`). Read-only survey: nothing
 in `src/` or `tests/` was touched; the test files below are proposals (compiled and run on homelab from `/tmp`,
 evidence in §6).
@@ -1080,7 +1080,7 @@ done
 python3 - <<'PYEOF'
 import json
 def texts(name):
-    d = json.load(open('/data/qe-wt/mig230/bench/w64/results/%s.json' % name))
+    d = json.load(open('/home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/%s.json' % name))
     return [(r.get('text') or r.get('reply') or '').strip()
             for g in d.get('groups', []) for r in (g.get('requests') or g.get('replies') or [])]
 a, b = texts('rows_c1'), texts('rows_c4')
@@ -1124,10 +1124,10 @@ Everything below ran on homelab, in `/tmp` only; the worktree was not modified (
 
 ```sh
 # the tree, the window, the inventory
-ssh homelab 'cd /data/qe-wt/mig230 && git log --oneline -30 && git diff --stat 8e7ccb5^..HEAD -- src'
-ssh homelab 'cd /data/qe-wt/mig230 && sed -n "181,190p" CMakeLists.txt && sed -n "129,138p" Dockerfile'
-ssh homelab 'cd /data/qe-wt/mig230 && grep -rn "include.*flash\.h\|flash_batch.cuh\|flash_dfl.cuh" tests/ ; echo rc=$?'
-ssh homelab 'cd /data/qe-wt/mig230 && python3 bench/w64/flags.py --json | head -c 400'
+ssh homelab 'cd /home/aleksei/Projects/homelab/ai/qengine && git log --oneline -30 && git diff --stat 8e7ccb5^..HEAD -- src'
+ssh homelab 'cd /home/aleksei/Projects/homelab/ai/qengine && sed -n "181,190p" CMakeLists.txt && sed -n "129,138p" Dockerfile'
+ssh homelab 'cd /home/aleksei/Projects/homelab/ai/qengine && grep -rn "include.*flash\.h\|flash_batch.cuh\|flash_dfl.cuh" tests/ ; echo rc=$?'
+ssh homelab 'cd /home/aleksei/Projects/homelab/ai/qengine && python3 bench/w64/flags.py --json | head -c 400'
 
 # T1
 ssh homelab 'cd /tmp/te && g++ -std=c++20 -O1 -Wall -Wextra -I inc step_budget_unit.cpp -o sbu && ./sbu'
@@ -1136,14 +1136,14 @@ ssh homelab 'cd /tmp/te && g++ -std=c++20 -O1 -Wall -Wextra -I inc step_budget_u
 ssh homelab 'cd /tmp/te && g++ -std=c++20 -O1 -Wall -Wextra -I inc yflush_unit.cpp -o yfu && ./yfu'
 #   -> yflush_unit: ok (the pre-48cbd44 rule breaks the split-path invariant on 241 table rows)   (exit 0)
 # T3
-ssh homelab 'cd /tmp && g++ -std=c++20 -O1 -I /data/qe-wt/mig230/src te_alloc.cpp -o te_alloc && ./te_alloc'
+ssh homelab 'cd /tmp && g++ -std=c++20 -O1 -I /home/aleksei/Projects/homelab/ai/qengine/src te_alloc.cpp -o te_alloc && ./te_alloc'
 #   -> alloc_rows: ok                            (exit 0; re-run against the working tree's lk_budget.h, still ok)
 # T4 + T5
-ssh homelab 'cd /tmp/te && g++ -std=c++20 -O1 -Wall -Wextra -I /data/qe-wt/mig230/src flash_guards_unit.cpp -o fgu && ./fgu'
+ssh homelab 'cd /tmp/te && g++ -std=c++20 -O1 -Wall -Wextra -I /home/aleksei/Projects/homelab/ai/qengine/src flash_guards_unit.cpp -o fgu && ./fgu'
 #   -> flash_guards_unit: ok                     (exit 0; 7 expected fatals on stderr, from forked children)
 # T6
-ssh homelab 'rm -rf /tmp/fakeroot && mkdir -p /tmp/fakeroot/tests && cp -rs /data/qe-wt/mig230/src /tmp/fakeroot/src
-             cp -rs /data/qe-wt/mig230/docs /tmp/fakeroot/docs && cp -rs /data/qe-wt/mig230/bench/. /tmp/fakeroot/bench/
+ssh homelab 'rm -rf /tmp/fakeroot && mkdir -p /tmp/fakeroot/tests && cp -rs /home/aleksei/Projects/homelab/ai/qengine/src /tmp/fakeroot/src
+             cp -rs /home/aleksei/Projects/homelab/ai/qengine/docs /tmp/fakeroot/docs && cp -rs /home/aleksei/Projects/homelab/ai/qengine/bench/. /tmp/fakeroot/bench/
              cp /tmp/te/test_flags_registry.py /tmp/fakeroot/tests/ && cd /tmp/fakeroot && python3 tests/test_flags_registry.py'
 #   -> flags: 2233 sites, 1609 names, 609 documented, 1000 undocumented, 0 dead
 #      test_flags_registry: ok                   (exit 0, 6.7 s)

@@ -3,7 +3,7 @@
 #   cold = one request per scenario, 300 tokens, no warm-up (the ladder2 fixture, optimum W16)
 #   warm = two requests per scenario, 400 tokens, FLASH_BLK_Q=1 (the matrix fixture, wider pays)
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-aimd}
 BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0
       --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)

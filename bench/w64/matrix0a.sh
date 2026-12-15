@@ -2,7 +2,7 @@
 # 0A baseline: our old fork (4a328d6) vs upstream v2.3.0 (df5f18d) vs the migrated fork (68e7021).
 # PP2 INT6, split 23/17, 4 seats, greedy, 400 tokens; lookup off / on (W8) / W16 (the widest today).
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 OUT=$REPO/bench/w64/results
 mkdir -p $OUT
 BASE=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0

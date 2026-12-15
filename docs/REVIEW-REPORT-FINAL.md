@@ -1,6 +1,6 @@
 # REVIEW-REPORT-FINAL: сверка docs/REPORT-FINAL.md с JSON, кодом и git
 
-Сделано только чтение: `/data/qe-wt/mig230`, ветка `feat/w64-pp`, HEAD на момент проверки `73d0fb0` (в отчёте заявлен `320fae0`).
+Сделано только чтение: `/home/aleksei/Projects/homelab/ai/qengine`, ветка `feat/w64-pp`, HEAD на момент проверки `73d0fb0` (в отчёте заявлен `320fae0`).
 Каждое число сверено с `bench/w64/results/*.json` (назван файл и путь ключа), с решающими agentload-JSON в `/tmp/pf2`,
 `/tmp/pfab`, `/tmp/paced`, с кодом (строка) и с `docs/BENCH.md` там, где числа табулированы. Перезапущены только CPU-инструменты:
 `bench/w64/stats.py`, `bench/w64/parity.py`, `bench/agentload.py --self-test`.

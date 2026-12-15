@@ -1,7 +1,7 @@
 #!/bin/bash
 # P0 measurements from the focused prompt: (1) real interconnect, (2) goodput baseline off vs W31.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-dec33}
 echo '=== TOPO ==='
 bash $REPO/bench/w64/topo.sh 2>&1 | tail -25 || echo 'topo failed'

@@ -3,7 +3,7 @@
 # (2) the 0A baseline: old fork / migrated / upstream clean, lookup off / on (W8) / W16.
 # gpuq job: takes both cards. Results: bench/w64/results/*.json
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 OUT=$REPO/bench/w64/results
 mkdir -p $OUT
 echo "=== w64 smoke $(date +%H:%M:%S)"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The free 4.3 %: the stage split point. 23/17 is our default; the peer-card arithmetic says a better split is worth ~4 %.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-cur}
 R=${R:-2}
 OUT=/tmp/split; rm -rf $OUT; mkdir -p $OUT

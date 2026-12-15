@@ -1,6 +1,6 @@
 # REVIEW-FLAGS-B — безопасность фича-флагов: speculative/drafter + prefill-round
 
-Ревьюер: независимый субагент `flag-review-b`. Дата: 2026-12-14. Дерево: `/data/qe-wt/mig230`,
+Ревьюер: независимый субагент `flag-review-b`. Дата: 2026-12-14. Дерево: `/home/aleksei/Projects/homelab/ai/qengine`,
 HEAD `b39ac33` (`feat/w64-pp`) **плюс незакоммиченные правки** (`git status`: `M server/app.py`,
 `M src/flash/flash_pp.cpp`, `M src/flash/flash_dfl.cuh`, `M src/flash/flash_batch.cuh`).
 Метод: только чтение кода и диффов (`git diff HEAD~20..HEAD`, `git diff` рабочего дерева);

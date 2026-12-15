@@ -1,6 +1,6 @@
 # Миграция форка на QEngine v2.3.0 (этап 0A)
 
-Дата: 2026-12-13. Worktree: `/data/qe-wt/mig230`, ветка `integrate/2.3.0`.
+Дата: 2026-12-13. Worktree: `/home/aleksei/Projects/homelab/ai/qengine`, ветка `integrate/2.3.0`.
 
 ## 1. Исходное состояние
 
@@ -15,7 +15,7 @@
 | Резерв | ветка `backup/homelab-pre-2.3.0` = `4a328d6`, worktree `/data/qe-wt/homelab-old` |
 
 Дополнительные рабочие деревья: `qengine-kvram` (`feat/pp-kv-ram-2.1`, KV в RAM — в миграцию не входит),
-`/data/qe-wt/up230` (чистый v2.3.0), `/data/qe-wt/mig230` (миграция).
+`/data/qe-wt/up230` (чистый v2.3.0), `/home/aleksei/Projects/homelab/ai/qengine` (миграция).
 
 ## 2. Статус наших PR (проверено 13.12.2026 через `gh`, не по снимку в задании)
 
@@ -96,7 +96,7 @@ P2P `rank 0-1:1` есть, `host_link_gbps = 2.8`, NVLink нет. Это важ�
 
     git -C ~/Projects/homelab/ai/qengine-pp-lookup worktree list
     docker run ... qengine:2.2.0-vision-lk7e        # прод не менялся (образ и ветка homelab те же)
-    git branch -D integrate/2.3.0 feat/w64-pp       # миграция и W64 живут только в /data/qe-wt/mig230
+    git branch -D integrate/2.3.0 feat/w64-pp       # миграция и W64 живут только в /home/aleksei/Projects/homelab/ai/qengine
 
 Прод (контейнер `gpu-broker-qengine`, образ `qengine:2.2.0-vision-lk7e`, ветка `homelab`) не изменялся:
 миграция и W64 — отдельные ветки в отдельном worktree, push не выполнялся.

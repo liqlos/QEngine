@@ -1,7 +1,7 @@
 #!/bin/bash
 # EVROWS confirmation under real saturation: 4 slots x 4 requests each (the first run used 2 per group per the review).
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-cur}
 R=${R:-3}
 OUT=/tmp/evs; rm -rf $OUT; mkdir -p $OUT

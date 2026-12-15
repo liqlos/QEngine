@@ -1,6 +1,6 @@
 # PROSE-AUDIT — три PR-документа
 
-Проверено 2026-12-14 в `/data/qe-wt/mig230`, дерево `feat/w64-pp` (HEAD `e819a50`), только чтение; файлы не правились.
+Проверено 2026-12-14 в `/home/aleksei/Projects/homelab/ai/qengine`, дерево `feat/w64-pp` (HEAD `e819a50`), только чтение; файлы не правились.
 Источники сверки: `W64.md`, `BENCH.md`, `REPORT-FINAL-v4.md`, `REPORT-FINAL-v2.md`, `PR-PLAN.md`, `DOC-TRUTH.md`,
 `PLAN-STATUS.md`, `DEFAULTS-AUDIT.md`, `FLAGS.md`, `bench/w64/*.sh`, `git diff` / `git log`. Пути — от `docs/`.
 Сверено и сходится (править не надо): диффстаты +441/−98 (12 файлов), +171/−4 (3), +55/−2 (1), +320/−1 (5), +75/−11 (3),
@@ -50,7 +50,7 @@
 |---|---|---|
 | :3 | «Base: upstream v2.3.0 = df5f18d, **not** HEAD.» | «Base: upstream `v2.3.0` = `df5f18d`, not `HEAD`.» — «not HEAD» повисает без «from» |
 | :4 | «no remote was touched» | «the remote was not touched» |
-| :6 | «so the working tree of /data/qe-wt/mig230 stayed where the other agents left it» | «so `/data/qe-wt/mig230` stayed where the other agents left it»; следом добавить: «Branch refs are in this repository; tips `69b4c7e` `d597291` `e4c714b` `53c0067` `f30ddb8` `8f7db91` verified.» |
+| :6 | «so the working tree of /home/aleksei/Projects/homelab/ai/qengine stayed where the other agents left it» | «so `/home/aleksei/Projects/homelab/ai/qengine` stayed where the other agents left it»; следом добавить: «Branch refs are in this repository; tips `69b4c7e` `d597291` `e4c714b` `53c0067` `f30ddb8` `8f7db91` verified.» |
 | :8-9 | «the code diff of the commits the plan lists, restricted to the files of that PR» | «the code hunks of the commits listed in the plan, restricted to that PR's files» |
 | :10 | «Every docs/** and bench/w64/** add/modify-delete conflict was dropped, never merged.» | «Every conflict in `docs/**` or `bench/w64/**` (add, modify, delete) was dropped, not merged.» |
 | :15 | «no docs/, no bench/w64/, no bench/** (except PR-6), no flash_dfl.cuh, …» | «Every branch is free of `docs/`, `bench/**` (except PR-6), `flash_dfl.cuh`, `server/engine.py`, `server/qe_capi.h` and `Dockerfile`.» — `bench/w64/` вложен в `bench/**`, дубль; у списка нет глагола |

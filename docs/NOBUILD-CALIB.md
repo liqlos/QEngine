@@ -1,6 +1,6 @@
 # NOBUILD-CALIB: temperature scaling of the drafter (closed before a build)
 
-2026-12-14, tree `/data/qe-wt/mig230`. Verdict: **do not build it.** Draft calibration (arXiv 2611.33111, "up to ~10%
+2026-12-14, tree `/home/aleksei/Projects/homelab/ai/qengine`. Verdict: **do not build it.** Draft calibration (arXiv 2611.33111, "up to ~10%
 acceptance length at almost no cost") changes the draft *distribution*; our drafter draws nothing, it takes an argmax,
 and our verify is an exact-match greedy accept. A positive temperature is a strictly monotone map of the logits, so it
 preserves the order and the drafted token with it: the mechanism has nothing to act on here. No `src/` change was kept

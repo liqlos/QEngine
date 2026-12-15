@@ -1,7 +1,7 @@
 #!/bin/bash
 # Why does the lookup arm die under the agentload workload? Keep the container and dump its log.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-hc40}
 nm=dbg_w16
 cdir=/tmp/qe-corpus/$nm; rm -rf $cdir; mkdir -p $cdir

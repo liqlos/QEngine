@@ -2,7 +2,7 @@
 # The cross-bug guard, three parts on ONE image: (1) default path byte-identical to the pre-change reference,
 # (2) every feature flag toggled alone changes nothing where it must not, (3) the batched DFlash2 arm boots.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-all2}
 REF_IMG=${REF_IMG:-qengine:w64-ks32}
 export IMG REF_IMG

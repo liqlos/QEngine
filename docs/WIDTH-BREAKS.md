@@ -1,6 +1,6 @@
 # WIDTH-BREAKS — первый расходящийся токен wide-паритета
 
-2026-12-14 · `/data/qe-wt/mig230` · только чтение (кроме этого файла) · источники: `bench/w64/results/{d_w31,f_w31,f_off,e_w46,e_w47,e_w48,f_w61,lp_off,lp_w8}.json`, `bench/w64/{parity.py,ab.py,lp_cmp.py}`, лог `~/Projects/homelab/ai/broker/var/qengine-cache/logs/qwen4-35b-a3b-qengine.log.1`.
+2026-12-14 · `/home/aleksei/Projects/homelab/ai/qengine` · только чтение (кроме этого файла) · источники: `bench/w64/results/{d_w31,f_w31,f_off,e_w46,e_w47,e_w48,f_w61,lp_off,lp_w8}.json`, `bench/w64/{parity.py,ab.py,lp_cmp.py}`, лог `~/Projects/homelab/ai/broker/var/qengine-cache/logs/qwen4-35b-a3b-qengine.log.1`.
 
 Вопрос: что именно первым расходится в паритете 47/48/49/63 — мусор строки ≥32 (дыра `k_moe_gu_g`) или переворот argmax на near-tie.
 

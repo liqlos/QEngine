@@ -1,7 +1,7 @@
 # LEVER-STRATA-9141: prefix CoW и ITL-бюджет prefill у Strata против нашего PF-TIMER
 
 **Дата:** 2026-12-14. **Источник:** [PR #9141](https://github.com/Niko1221/Strata/pull/9141) (open, head `a498c31e6c`, база `7db50583b`; 169 файлов, +29 427/−2 774) и связанные #9041 (busy-aware piece cap), #9082 (Green Contexts), #9057 (shared paged KV + CoW), #4224 (parked dedup).
-**Наше дерево:** `/data/qe-wt/mig230`, ветка `feat/w64-pp`, read-only. GPU/docker не запускал — ниже код PR и его же документированные замеры; наши числа — из `docs/PF-TIMER.md`, `docs/PR-DESCRIPTIONS.md`, `src/flash/flash_capi.cpp`.
+**Наше дерево:** `/home/aleksei/Projects/homelab/ai/qengine`, ветка `feat/w64-pp`, read-only. GPU/docker не запускал — ниже код PR и его же документированные замеры; наши числа — из `docs/PF-TIMER.md`, `docs/PR-DESCRIPTIONS.md`, `src/flash/flash_capi.cpp`.
 
 ## 0. TL;DR
 

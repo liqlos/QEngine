@@ -1,7 +1,7 @@
 #!/bin/bash
 # Randomized, interleaved A/B: off / W16 / W31 x 3 repeats in a seeded shuffle, so drift cannot align with an arm.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-ks32}
 R=${R:-3}
 TASKS=${TASKS:-60}

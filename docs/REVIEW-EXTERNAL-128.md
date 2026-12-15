@@ -1,6 +1,6 @@
 # REVIEW-EXTERNAL-128 — adversarial review ответа «у других 128, значит 45 неверно»
 
-Дата: 2026-12-14 · `/data/qe-wt/mig230` @ `ccc820d`, только чтение + веб-сверка.
+Дата: 2026-12-14 · `/home/aleksei/Projects/homelab/ai/qengine` @ `ccc820d`, только чтение + веб-сверка.
 Рецензия: [FORENSIC-EXTERNAL-128.md](FORENSIC-EXTERNAL-128.md). Сверено: [seppia#75](https://github.com/sfumato-ai/seppia/pull/75) @ merge `3af020a0`, [Strata#8149](https://github.com/Niko1221/Strata/pull/8149) и HEAD `53f58154` (2026-12-14), vLLM/SGLang/llama.cpp docs, arXiv.
 
 ## Вердикт

@@ -14,7 +14,7 @@
 
 | | |
 |---|---|
-| Worktree | `/data/qe-wt/mig230` |
+| Worktree | `/home/aleksei/Projects/homelab/ai/qengine` |
 | `integrate/2.3.0` | `68e7021` — migration-only (родители `4a328d6` + `df5f18d`) |
 | `feat/w64-pp` | от `68e7021`; правки ширины (44 строки), см. ниже |
 | Старый форк | `4a328d6` = `backup/homelab-pre-2.3.0`, worktree `/data/qe-wt/homelab-old` |

@@ -1,6 +1,6 @@
 # WIDTH-CONFOUND-AUDIT — m-зависимые численные ветки 45–49
 
-2026-12-14 · `/data/qe-wt/mig230` @ `d60c098` (старые плечи — дерево `0495631`), только чтение; docker/GPU не запускались.
+2026-12-14 · `/home/aleksei/Projects/homelab/ai/qengine` @ `d60c098` (старые плечи — дерево `0495631`), только чтение; docker/GPU не запускались.
 Прочитаны `docs/W64.md` §3, `docs/REVIEW-WIDTH-PARITY.md`, `docs/WIDTH-DECISION-MATRIX.md`, `docs/ROW64-CEILING.md`@0495631
 и исходники `src/flash`, `src/kernels`, `src/model.h`. Строки — HEAD; если у 0495631 отличие (QE_DEC_GEMM, hc), оно отмечено.
 Сокращения: `flash.cu` — `src/flash/flash.cu`; `flash_kernels.cuh`, `flash_batch.cuh` — там же; `gemv.cu`, `gemv_x.cu`, `comm.cu` — `src/kernels/`; `model.h` — `src/`.

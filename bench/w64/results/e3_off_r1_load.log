@@ -10,5 +10,5 @@ retries 27, timeouts 0, request errors 0, task deadlines 0
 tokens/task 8396 (prompt 817948, completion 21636)
 queue delay: p50 95.00 s, p95 184.45 s
 slot starvation: total 7.00 s (max slot 3.43 s), 0.87% of slot-time
-wrote /data/qe-wt/mig230/bench/w64/results/e3_off_r1_load_raw.json
+wrote /home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/e3_off_r1_load_raw.json
 {"mode": "batch", "offered_tasks": 100, "tasks": 100, "solved": 85, "wall_s": 201.1886, "tasks_per_hour": 1520.9608, "ttft": {"p50_s": 0.8772, "p95_s": 2.0003, "n": 314}, "ttcs": {"p50_s": 7.1613, "p95_s": 13.2409, "n": 85}, "queue_delay": {"p50_s": 95.0031, "p95_s": 184.4479, "mean_s": 95.5031}, "retries": 27, "timeouts": 0}

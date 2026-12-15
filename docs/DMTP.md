@@ -1,7 +1,7 @@
 # DMTP for the flash engine: mechanism, insertion point, patch, arms
 
 Lines: `src/flash/*` as of 2026-12-14 03:14 (tree dirty: `git status` shows M on flash_batch.cuh, flash_dfl.cuh,
-flash_kernels.cuh, flash_pp.cpp). Owner impl-dmtp. Tree `/data/qe-wt/mig230` @ b3ff5e8, read-only on src/; the diff is a **proposal**. arXiv 2611.37561
+flash_kernels.cuh, flash_pp.cpp). Owner impl-dmtp. Tree `/home/aleksei/Projects/homelab/ai/qengine` @ b3ff5e8, read-only on src/; the diff is a **proposal**. arXiv 2611.37561
 (27.11.2026); ckpt `Piggy12/Qwen4-35B-A3B-dmtp` (359M, apache-2.0, 717 MB BF16, base Qwen4-35B-A3B = our size class).
 
 **Verdict.** (1) The mechanism fits our block with no new drafter kernel: the 8-row pass is unchanged, the seed is one

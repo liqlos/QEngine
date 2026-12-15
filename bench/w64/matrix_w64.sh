@@ -2,7 +2,7 @@
 # Wide-64 A/B: lookup off vs W8 / W16 / W32 / W64 on the migrated 2.3.0 + W64 build, PP2 INT6, split 23/17.
 # Every arm: own corpus, greedy, same fixtures and order; parity.py compares each arm with lookup off.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 OUT=$REPO/bench/w64/results
 IMG=${IMG:-qengine:w64-dev}
 TAG=${TAG:-w64}

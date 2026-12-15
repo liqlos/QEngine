@@ -2,7 +2,7 @@
 # Does the wide path need FLASH_HC_DEC_MAX = MAXM (64), or is 32 enough? The audit says our PR branches carry 32
 # while the tree defaults to 64, so one of them is wrong and it must be decided by a measurement.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-r13}
 R=${R:-2}
 OUT=/tmp/hcm; rm -rf $OUT; mkdir -p $OUT
@@ -24,7 +24,7 @@ echo '=== TABLE'
 python3 - <<'PYEOF'
 import glob, json, os, statistics as st
 a = {}
-for p in sorted(glob.glob('/data/qe-wt/mig230/bench/w64/results/hcm_*.json')):
+for p in sorted(glob.glob('/home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/hcm_*.json')):
     arm = 'm32' if p.endswith('m32.json') else 'm64'
     d = json.load(open(p))
     for g in d.get('groups', []):

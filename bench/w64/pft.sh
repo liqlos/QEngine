@@ -1,7 +1,7 @@
 #!/bin/bash
 # PF timer vs boundary vs off, paced arrivals, 3 reps randomized (the design in docs/PF-TIMER.md section 5).
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-pftimer}
 R=${R:-3}
 OUT=/tmp/pft; rm -rf $OUT; mkdir -p $OUT

@@ -1,7 +1,7 @@
 #!/bin/bash
 # fresh-only vs edit-only: does the drafter work on a first request, or only on a long-lived one?
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-pos}
 BASE=(--env FLASH_DFLASH=1 --env FLASH_DFLASH_MODEL=/dflash2/model.safetensors --mount /data/dflash2:/dflash2:ro
       --env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0

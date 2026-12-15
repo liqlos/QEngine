@@ -1,6 +1,6 @@
 # FORENSIC-WIDTH-PARITY
 
-Разбор 2026-12-14, дерево `/data/qe-wt/mig230` (HEAD `ccc820d`), только чтение.
+Разбор 2026-12-14, дерево `/home/aleksei/Projects/homelab/ai/qengine` (HEAD `ccc820d`), только чтение.
 Вопрос: «текст расходится выше 45 строк» (`docs/W64.md` §3) — численный факт или артефакт дыры
 `k_moe_gu_g` (`docs/REVIEW-PR1.md` B1, `docs/REVIEW-PR4.md` B1), найденной после прогонов?
 

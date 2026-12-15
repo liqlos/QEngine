@@ -3,7 +3,7 @@
 Made 2026-12-14 from `docs/PR-PLAN.md` (485 lines). Base: upstream `v2.3.0 = df5f18d`, **not** `HEAD`.
 Nothing was pushed, no remote was touched, no PR was opened. `feat/w64-pp` in the main worktree was not
 modified: every branch was built in the throw-away worktree `/tmp/qepr` (a second checkout of the same
-repository), so the working tree of `/data/qe-wt/mig230` stayed where the other agents left it.
+repository), so the working tree of `/home/aleksei/Projects/homelab/ai/qengine` stayed where the other agents left it.
 
 Method: a branch is `git branch pr/<n>-<slug> <base>` plus the **code diff of the commits the plan lists,
 restricted to the files of that PR** (`git diff <sha>^ <sha> -- <files>` applied by `cherry-pick -n` /

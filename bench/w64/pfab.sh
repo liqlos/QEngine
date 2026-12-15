@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prefill rounds (FLASH_PF_ROUND) measured the simple way: the goodput harness reports TTFT, TTCS and tasks/hour.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-evdef}
 R=${R:-3}
 OUT=/tmp/pfab; rm -rf $OUT; mkdir -p $OUT

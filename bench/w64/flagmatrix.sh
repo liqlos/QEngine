@@ -2,7 +2,7 @@
 # flagmatrix: for every new feature flag, does turning it ON change the reply at c=1 where it must not, and does the
 # all-off baseline match the reference image byte for byte? One image, many arms - the guard against cross-bugs.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-all}
 REF_IMG=${REF_IMG:-qengine:w64-ks32}
 OUT=/tmp/flagmx; rm -rf $OUT; mkdir -p $OUT
@@ -37,7 +37,7 @@ def replies(p):
     return out
 ref = None
 rows = []
-for p in sorted(glob.glob('/tmp/flagmx/results/fm_*.json') or glob.glob('/data/qe-wt/mig230/bench/w64/results/fm_*.json')):
+for p in sorted(glob.glob('/tmp/flagmx/results/fm_*.json') or glob.glob('/home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/fm_*.json')):
     nm = os.path.basename(p)[:-5]
     try:
         rs = replies(p)

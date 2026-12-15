@@ -2,7 +2,7 @@
 # Does the tap fix restore DFlash2 C=1? The deciding arm from docs/DFLASH2-C1-BISECT.md section 6.
 # PASS: per-stream >= 270 and AL >= 2.6 against MTP 317.4 on the same image/k. Broken = 96.1.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-r13}
 B=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=20,20 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0 --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)
 run() {

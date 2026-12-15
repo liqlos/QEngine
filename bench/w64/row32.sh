@@ -15,7 +15,7 @@
 # IMG must be a build of this tree with the section-7 patch (docs/ROW32-PROBE.md); src/ is read-only for the probe
 # author, so building it is the operator's step.
 
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 AB=$REPO/bench/w64/ab.py
 if [ -z "$IMG" ]; then IMG=qengine:row32; fi
 if [ -z "$PORT" ]; then PORT=18103; fi

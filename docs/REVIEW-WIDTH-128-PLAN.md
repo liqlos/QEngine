@@ -1,6 +1,6 @@
 # REVIEW-WIDTH-128-PLAN — адверсариальная проверка docs/PLAN-WIDTH-128.md
 
-Дерево /data/qe-wt/mig230 @ ccc820d (feat/w64-pp), только чтение; числа пересчитаны из объявлений, не из доков.
+Дерево /home/aleksei/Projects/homelab/ai/qengine @ ccc820d (feat/w64-pp), только чтение; числа пересчитаны из объявлений, не из доков.
 Прочитано: docs/PLAN-WIDTH-128.md, docs/LEVER-SUFFIX128.md, docs/REVIEW-PR1.md B1 + весь цитируемый код. Позже
 появившийся docs/FORENSIC-WIDTH-PARITY.md (untracked) использован только для сверки, не как источник плана.
 

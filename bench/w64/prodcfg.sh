@@ -2,7 +2,7 @@
 # Before touching prod: (a) is the default path still byte-identical, (b) does FLASH_BLK_LMAX=31 beat the shipped 8
 # at the PRODUCTION config (4 slots, lookup on, mtp-k 2, corpus)?
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=qengine:w64-r18
 OUT=/tmp/prodcfg; rm -rf $OUT; mkdir -p $OUT
 echo '=== A: regress (default path, byte identity)'

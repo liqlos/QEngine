@@ -8,8 +8,8 @@ Status: the lead applied two pieces by hand — `#include "flash_guards.h"` at *
 rebased on the current tree:
 
 ```sh
-cd /data/qe-wt/mig230 && patch -p1 --dry-run < docs/GUARDS.patch   # 5 hunks in flash_dfl.cuh, 1 in flash_batch.cuh
-cd /data/qe-wt/mig230 && patch -p1 < docs/GUARDS.patch             # then recompile; no other file changes
+cd /home/aleksei/Projects/homelab/ai/qengine && patch -p1 --dry-run < docs/GUARDS.patch   # 5 hunks in flash_dfl.cuh, 1 in flash_batch.cuh
+cd /home/aleksei/Projects/homelab/ai/qengine && patch -p1 < docs/GUARDS.patch             # then recompile; no other file changes
 ```
 
 Targets exactly `flash_dfl.cuh` md5 `8c9d9a622dc3059fd90bf990f27dfe92` + `flash_batch.cuh` md5
@@ -259,7 +259,7 @@ check failed (flash_guards width) at src/flash/flash_guards.h:118: dfl_batch: th
 
 ```sh
 # 1) the header alone: global scope + the engine's inclusion context (inside namespace flash)
-cd /data/qe-wt/mig230
+cd /home/aleksei/Projects/homelab/ai/qengine
 g++ -std=c++17 -fsyntax-only -Wall -Wextra -Isrc -Isrc/flash /tmp/fg_tu_g.cpp /tmp/fg_tu_ns.cpp /tmp/fg_tu_mem.cpp
 # -> no output, exit 0           (nvcc -std=c++17 -arch=sm_86 -Isrc -Isrc/flash -c /tmp/fg_tu_g.cpp: also exit 0)
 ```
@@ -269,7 +269,7 @@ g++ -std=c++17 -fsyntax-only -Wall -Wextra -Isrc -Isrc/flash /tmp/fg_tu_g.cpp /t
 
 ```sh
 # on homelab, scratch copy only (nothing in the worktree):
-rm -rf /tmp/mig230-guardcheck && mkdir -p /tmp/mig230-guardcheck && cp -a /data/qe-wt/mig230/src /tmp/mig230-guardcheck/src
+rm -rf /tmp/mig230-guardcheck && mkdir -p /tmp/mig230-guardcheck && cp -a /home/aleksei/Projects/homelab/ai/qengine/src /tmp/mig230-guardcheck/src
 cd /tmp/mig230-guardcheck && patch -p1 < /tmp/guards.patch   # the copy of docs/GUARDS.patch
 # -> patching file 'src/flash/flash_batch.cuh'; patching file 'src/flash/flash_dfl.cuh'
 #    md5 after: flash_dfl.cuh 3041f086a94f105ff761f590ff9aaf1f, flash_batch.cuh cd870fe3622b1a9f42b52e37e74d13ff

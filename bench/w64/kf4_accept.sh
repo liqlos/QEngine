@@ -4,7 +4,7 @@
 # KF4 vs INT6 acceptance A/B: the acceptance length the 07:21-08:03 campaign never measured, plus
 # speed, parity and goodput on the same benches. Writes bench/w64/results/<prefix><rep>_<arm>.*
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 BENCH=$REPO/bench/w64
 IMG=${IMG:-qengine:w64-r20}
 R=${R:-3}

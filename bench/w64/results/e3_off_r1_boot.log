@@ -7,4 +7,4 @@ fresh  c=1 agg=114.2 per_stream=322.5 ttft=0.184
 fresh  c=4 agg=118.2 per_stream=321.8 ttft=0.174
 tool   c=1 agg=110.0 per_stream=315.2 ttft=0.192
 tool   c=4 agg=113.0 per_stream=316.2 ttft=0.185
-wrote /data/qe-wt/mig230/bench/w64/results/off_r1.json
+wrote /home/aleksei/Projects/homelab/ai/qengine/bench/w64/results/off_r1.json

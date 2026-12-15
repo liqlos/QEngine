@@ -1,6 +1,6 @@
 # WIDTH-ALT-THEORIES — что ещё, кроме дыры k_moe_gu_g, могло дать провалы 47–49–63
 
-2026-12-14 · /data/qe-wt/mig230 @ ccc820d · только чтение (docker/GPU/git не запускались). Вход: docs/W64.md §3, docs/FORENSIC-WIDTH-PARITY.md, docs/REVIEW-WIDTH-PARITY.md, docs/REVIEW-WIDTH-MASKING.md, docs/WIDTH-DECISION-MATRIX.md, docs/WIDTH-RETEST-FINAL.md; docs/WIDTH-CONFOUND-AUDIT.md на момент записи нет. Метки: e_w46 = 47 строк (LMAX=46), f_w61 = 64 строки (LMAX=63); e_* на образе w64-dec33, f_* на w64-row64.
+2026-12-14 · /home/aleksei/Projects/homelab/ai/qengine @ ccc820d · только чтение (docker/GPU/git не запускались). Вход: docs/W64.md §3, docs/FORENSIC-WIDTH-PARITY.md, docs/REVIEW-WIDTH-PARITY.md, docs/REVIEW-WIDTH-MASKING.md, docs/WIDTH-DECISION-MATRIX.md, docs/WIDTH-RETEST-FINAL.md; docs/WIDTH-CONFOUND-AUDIT.md на момент записи нет. Метки: e_w46 = 47 строк (LMAX=46), f_w61 = 64 строки (LMAX=63); e_* на образе w64-dec33, f_* на w64-row64.
 
 Вопрос: если дыра (k_moe_gu_g, NT=4 → shared-expert строк ≥32; REVIEW-PR1 B1) не причина, что ещё даёт лестницу 41 4/4 · 45 4/4 · 47 2/4 · 48 0/4 · 49 0/4 · 64 0/8? Ниже 7 кандидатов: механизм, что уже измерено, и какое измерение отделяет его от дыры.
 

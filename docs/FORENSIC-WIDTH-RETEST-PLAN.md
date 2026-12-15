@@ -1,6 +1,6 @@
 # FORENSIC-WIDTH-RETEST-PLAN — 45-row question
 
-Только чтение: /data/qe-wt/mig230, HEAD ccc820d (feat/w64-pp); docker/GPU/git-записи не было. Вопрос: объясняет ли
+Только чтение: /home/aleksei/Projects/homelab/ai/qengine, HEAD ccc820d (feat/w64-pp); docker/GPU/git-записи не было. Вопрос: объясняет ли
 дыра k_moe_gu_g (docs/REVIEW-PR1.md §B1, NT=4) провалы паритета 45/47/48/49/63 из docs/W64.md §3.
 
 ## 1. Армы, baselines, parity
@@ -57,7 +57,7 @@ src/flash/flash_kernels.cuh:6800: k_moe_gu_g объявляет constexpr int NT
 # необязательно: static_assert(8 * NT >= MAXM); CHECK(cnt <= 8 * NT, ...)
 # НЕ трогать CHECK(nt <= 4) :8574; не ставить FLASH_MOE_G=0 / FLASH_ROUTE=2 / FLASH_MOE_DN_FX=1 / FLASH_ATTN_CHUNK=1.
 
-Сборка (по BUILD.md; cd /data/qe-wt/mig230):
+Сборка (по BUILD.md; cd /home/aleksei/Projects/homelab/ai/qengine):
 docker build -t qengine:w64-moegu8 --build-arg VISION=0 --build-arg CUDA_ARCHS=86 --build-arg REVISION=w64-moegu8 .
 
 ## 3. Что значит «план доходит до N строк» (обязательная поправка)

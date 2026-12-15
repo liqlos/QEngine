@@ -1,6 +1,6 @@
 # FORENSIC-EXTERNAL-128 — «128» у seppia #75 и Strata #8149 не равно нашему verify width
 
-Дата: 2026-12-14 · `/data/qe-wt/mig230` @ `ccc820d` · только чтение, без GPU.
+Дата: 2026-12-14 · `/home/aleksei/Projects/homelab/ai/qengine` @ `ccc820d` · только чтение, без GPU.
 Первоисточники: [seppia#75](https://github.com/sfumato-ai/seppia/pull/75) (merged 2026-12-08), [комментарий автора](https://github.com/sfumato-ai/seppia/pull/75#issuecomment-7500270944), [diff](https://github.com/sfumato-ai/seppia/pull/75.diff); [Strata#8149](https://github.com/Niko1221/Strata/pull/8149), [комментарий Zachary](https://github.com/Niko1221/Strata/pull/8149#issuecomment-7440116446), [коммит a653051ae](https://github.com/Niko1221/Strata/commit/a653051aedbb93dd99473d8bbc6ad23461bb65f6), [#8211](https://github.com/Niko1221/Strata/pull/8211); [vLLM docs](https://docs.vllm.ai/en/stable/features/speculative_decoding/), [suffix blog](https://vllm.ai/blog/2026-11-30-suffix-decoding-mrv2), [DSpark AV](https://vllm.ai/blog/2026-08-14-dspark-adaptive-verification), [AMD blog](https://vllm.ai/blog/2026-08-23-speculative-decoding-amd-gpus), [vllm#61738](https://github.com/vllm-project/vllm/issues/61738), [SGLang docs](https://docs.sglang.io/docs/advanced_features/speculative_decoding), [llama.cpp docs](https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md), [Strata#8653](https://github.com/Niko1221/Strata/issues/8653).
 
 ## 0. Вердикт

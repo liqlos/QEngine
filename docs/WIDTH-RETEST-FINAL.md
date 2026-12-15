@@ -1,6 +1,6 @@
 # WIDTH-RETEST-FINAL — исполняемый план re-measurement 45-строчного вопроса
 
-2026-12-14 · `/data/qe-wt/mig230` @ `ccc820d` · NEW-образ `qengine:w64-w128` (HEAD + `k_moe_gu_g` NT 4→8 + `CHECK(m≤64)`).
+2026-12-14 · `/home/aleksei/Projects/homelab/ai/qengine` @ `ccc820d` · NEW-образ `qengine:w64-w128` (HEAD + `k_moe_gu_g` NT 4→8 + `CHECK(m≤64)`).
 Входы: `docs/WIDTH-DECISION-MATRIX.md`, `docs/FORENSIC-WIDTH-RETEST-PLAN.md`. Один арм = один boot; имена новых армов с `r_`, чтобы не перезаписать старые `d_*/e_*/f_*`.
 `f_off` — не эталон f; эталон f — новый `r_f31` (B-гейт к старому `f_w31`). z_* из `/tmp/zretest.sh` для вердикта не годятся (нет `FLASH_LK_STATS_EVERY=1`, f сравнивается с `f_off`). `r_f31` добавлен вторым (в списке задачи его не было): без 8req B-гейта `r_f63` не с чем сравнивать.
 
@@ -39,10 +39,10 @@ B-гейт: `r_w31` 4/4 к `d_w31` и `r_f31` 8/8 к `f_w31`; иначе B=0 →
 
 ## 3. Вызов ab.py и parity.py
 
-Точный вызов `ab.py` — `run()` в §7 (там же полный env). `--out` = `/data/qe-wt/mig230/bench/w64/results`; `--keep` оставляет `qe-w64-$nm` для съёма логов. Parity: аргументы `baseline.json candidate.json`, exit 0 = equal; stdout сохранять в `$OUT/parity-$cand.txt` (в JSON его нет).
+Точный вызов `ab.py` — `run()` в §7 (там же полный env). `--out` = `/home/aleksei/Projects/homelab/ai/qengine/bench/w64/results`; `--keep` оставляет `qe-w64-$nm` для съёма логов. Parity: аргументы `baseline.json candidate.json`, exit 0 = equal; stdout сохранять в `$OUT/parity-$cand.txt` (в JSON его нет).
 
 ```bash
-cd /data/qe-wt/mig230; P=bench/w64/parity.py; R=bench/w64/results
+cd /home/aleksei/Projects/homelab/ai/qengine; P=bench/w64/parity.py; R=bench/w64/results
 python3 $P $R/d_w31.json $R/r_w31.json      # gate: r_w31: 4 identical, 0 different of 4
 python3 $P $R/f_w31.json $R/r_f31.json      # gate: r_f31: 8 identical, 0 different of 8
 for a in r_e48 r_e46 r_e47 r_w40 r_w44 r_e48_g33; do python3 $P $R/r_w31.json $R/$a.json; done
@@ -85,7 +85,7 @@ First break: строки `DIFF <scenario>/c1/#i ... first at N` (0-based N; `�
 ```bash
 #!/bin/bash
 set -u
-REPO=/data/qe-wt/mig230; OUT=$REPO/bench/w64/results; IMG=qengine:w64-w128; PORT=18130
+REPO=/home/aleksei/Projects/homelab/ai/qengine; OUT=$REPO/bench/w64/results; IMG=qengine:w64-w128; PORT=18130
 B=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=23,17 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0 --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)
 L=(--env FLASH_PP_LOOKUP=1 --env FLASH_CORPUS=33554432 --env FLASH_CORPUS_MIN=8 --env FLASH_CORPUS_SCAN=8388608 --env QE_CORPUS_FILE=/corpus/replies.txt --env FLASH_LK_STATS=1 --env FLASH_BLK_HI=12 --env FLASH_BLK_Q=1)
 ARGS='--max-ctx 840K --mtp-k 2 --metrics-host 0.0.0.0'

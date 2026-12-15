@@ -2,7 +2,7 @@
 # Prefill timer at BURST load: off vs timer, 3 reps, randomized. Guards against the two failure modes we hit:
 # a stale container holding the GPUs, and a slow GPU-memory release between arms (both make an arm fail in seconds).
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-sched}
 R=${R:-3}
 OUT=/tmp/pfb; rm -rf $OUT; mkdir -p $OUT

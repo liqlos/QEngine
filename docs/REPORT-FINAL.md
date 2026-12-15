@@ -1,6 +1,6 @@
 # REPORT-FINAL: что решено, что отвергнуто, куда дальше
 
-Срез 2026-12-14 04:28 (закоммичен 04:35, `ecfd524`). Дерево `/data/qe-wt/mig230`, ветка `feat/w64-pp`, HEAD на срез `320fae0` (на 04:45 — уже `73d0fb0`, 56/33 коммита).
+Срез 2026-12-14 04:28 (закоммичен 04:35, `ecfd524`). Дерево `/home/aleksei/Projects/homelab/ai/qengine`, ветка `feat/w64-pp`, HEAD на срез `320fae0` (на 04:45 — уже `73d0fb0`, 56/33 коммита).
 Сведено из `docs/W64.md` (ширина), `BENCH.md` (стенд, шум, MDE), `REFS.md` (внешние источники), `FLAGS.md` (реестр),
 `BUILD.md`, `PLAN-STATUS.md`, `TEST-GAPS.md`, `DEAD-ENDS.md`, `PRIOR-ART-P1P2.md`, `PRIOR-ART-P3P4.md`, `GUARDS.md`,
 `REVIEW-W64.md`, `REVIEW-W64-ROUND2.md`, `REVIEW-LANDED.md`, `REVIEW-PERF-DEFAULT.md`, `DOC-TRUTH.md`.

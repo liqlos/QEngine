@@ -1,6 +1,6 @@
 # DFlash2 C=1 (`FLASH_DFLASH_PP=2`) regression — history bisect and the confirming experiment
 
-Read-only analysis of `/data/qe-wt/mig230` at HEAD `509d369` (2026-12-14). No `src/` edits, no builds, no GPU jobs,
+Read-only analysis of `/home/aleksei/Projects/homelab/ai/qengine` at HEAD `509d369` (2026-12-14). No `src/` edits, no builds, no GPU jobs,
 no git writes. Every claim below is either a line of code at HEAD or a raw arm JSON already in `bench/w64/results/`.
 
 **Verdict (short).** The C=1 arm did not regress architecturally — it lost its *draft input*. It still runs the
@@ -171,7 +171,7 @@ IMG=qengine:w64-cur bash bench/w64/dfc1.sh   # expect: broken  — ≈96 per-str
 ### 5.2 Phase 1 — the minimum number of build points: **1**
 
 ```
-cd /data/qe-wt/mig230 && git checkout -q 180f71c            # = d3d280e^ , the last tree before the tap gate
+cd /home/aleksei/Projects/homelab/ai/qengine && git checkout -q 180f71c            # = d3d280e^ , the last tree before the tap gate
 docker build -t qengine:bis-180f71c --build-arg VISION=0 --build-arg CUDA_ARCHS=86 \
              --build-arg REVISION=bis-180f71c .             # ~12 min (ccache: 2-4 min if the cache is warm)
 IMG=qengine:bis-180f71c bash bench/w64/dfc1.sh
@@ -217,7 +217,7 @@ Exactly the `g_dfl_nowarm` arm of `bench/w64/last.sh` (the number in the brief),
 #!/bin/bash
 # DFlash2 C=1 (FLASH_DFLASH_PP=2) in isolation, warm-up guard OFF: the deciding arm of DFLASH2-C1-BISECT.md.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-r12}
 B=(--env FLASH_PAR=pp --env FLASH_PP_LAYERS=20,20 --env FLASH_MAX_SEQS=4 --env FLASH_BATCH_K1_N=0
    --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)

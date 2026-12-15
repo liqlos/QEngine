@@ -2,7 +2,7 @@
 # Paced goodput + fairness: the first realistic latency picture. Arrivals drain at 0.5 task/s, 6 slots, 60 tasks.
 # Arms: lookup off vs W16, 2 repeats randomized. Metrics: tasks/hour, TTFT p50/p95, TTCS p50/p95, fairness vs baseline.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-cur}
 R=${R:-2}
 OUT=/tmp/paced; rm -rf $OUT; mkdir -p $OUT

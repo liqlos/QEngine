@@ -1,6 +1,6 @@
 # PREFILL-WIDE-DESIGN — широкий verify-раунд через prefill (seppia-style)
 
-Дата: 2026-12-14 · `/data/qe-wt/mig230` @ `d60c098` (рабочее дерево с untracked docs других агентов) · только чтение кода, без сборки/GPU.
+Дата: 2026-12-14 · `/home/aleksei/Projects/homelab/ai/qengine` @ `d60c098` (рабочее дерево с untracked docs других агентов) · только чтение кода, без сборки/GPU.
 Вход: `docs/PLAN-WIDTH-128.md`, `docs/REVIEW-WIDTH-128-PLAN.md`, `docs/LEVER-SUFFIX128.md`, `docs/FORENSIC-EXTERNAL-128.md`, `docs/LEVER-SEPPIA.md`, `src/flash`.
 
 **Короткий ответ.** 0.0201 мс/строка — наклон двух TTFT p50 (2000→8000), а не замер 128-строчного вызова. Цена раунда = C_pf + 128·b_pf; C_pf не измерен, по трём имеющимся числам выходит 12–48 мс (ориентир 20–40). Путь через prefill обходит decode-ядра (`NT_LAUNCH`, smem, `k_moe_gu_g`), но требует нового входа, per-row head кусками ≤64, снимка состояния (173 МиБ committed; 714 МиБ с pending — QFN) и rollback с replay; ~300–450 строк на прототип (с PP, server и lookup-драфтами ~450–700). Это дешевле MAXM=128 (400–700 строк, паритет 47–63 и так 0/4), но решать после прямого замера t(128).

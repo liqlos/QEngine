@@ -1,6 +1,6 @@
 # REVIEW-WIDTH-MASKING — проверка тезиса о «маскировке» из REVIEW-WIDTH-PARITY §3
 
-2026-12-14 · `/data/qe-wt/mig230` @ `ccc820d` · только чтение (записан только этот файл); docker/GPU не
+2026-12-14 · `/home/aleksei/Projects/homelab/ai/qengine` @ `ccc820d` · только чтение (записан только этот файл); docker/GPU не
 запускались. Пересчитаны `bench/w64/results/{d_w31,d_w40,e_w44}.json` и строки `[stats]`.
 
 **Вердикт.** Механика маскировки верна: неверный argmax строки j>=32 попадает в текст, только если цепочка

@@ -2,7 +2,7 @@
 # Stage orientation vs the asymmetric PCIe: nvidia-smi says GPU0 is 3.0 x4 and GPU1 is 4.0 x16, so a PP split
 # puts stage 0 (embed + PLE + n-gram tables, the offload-heavy part) on the SLOW card. Same arm, both orders.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-aimd4}
 BASE=(--env FLASH_PAR=pp --env FLASH_MAX_SEQS=8 --env FLASH_BATCH_K1_N=0 --env FLASH_MTP_K=2 --env FLASH_KV_ARCHIVE_GB=10 --env FLASH_PREFIX_GB=0.5)
 run() {

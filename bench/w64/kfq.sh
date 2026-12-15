@@ -4,7 +4,7 @@
 # KF4 vs INT6 on the AGENT WORKLOAD: the check is solved tasks per hour through the deterministic checks,
 # because parity on six greedy replies says nothing about the quality of a different quantisation.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-r12}
 R=${R:-3}
 KF4=/app/models/bpx03/Qwen4-35B-A3B-KF4-DenseINT8-QEngine-mtp1207

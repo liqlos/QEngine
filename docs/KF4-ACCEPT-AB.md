@@ -2,7 +2,7 @@
 
 **2026-12-15: чекпойнт INT6 удалён с диска по указанию владельца** (освобождено 51 ГБ). Для A/B KF4 против INT6 его нужно скачать заново: `hf download bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine --local-dir models/bpx03/Qwen4-35B-A3B-INT6-DenseINT8-QEngine-mtp1207-fix1212`. До этого `kf4_accept.sh` в режиме INT6 не запустится (preflight откажет), и арм A3 в WIN-ARMS снят.
 
-2026-12-14, дерево `/data/qe-wt/mig230`. Прогон: `bench/w64/kf4_accept.sh`; сбор метрик и таблица:
+2026-12-14, дерево `/home/aleksei/Projects/homelab/ai/qengine`. Прогон: `bench/w64/kf4_accept.sh`; сбор метрик и таблица:
 `bench/w64/kf4_accept.py`. Замер 07:21–08:03 (W64 §17, §21) дал tok/s, память и паритет, но **не дал
 acceptance length** — владелец спросил, не снижает ли 4-бит принятие драфтов. Эта кампания отвечает
 числом и заодно закрывает качество на агентской нагрузке.

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Reproduce the W31 c=2 zero-token arm alone, keep the container, dump its log.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-ema}
 nm=cc_w31_keep
 cdir=/tmp/qe-corpus/$nm; rm -rf $cdir; mkdir -p $cdir

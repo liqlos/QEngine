@@ -1,7 +1,7 @@
 #!/bin/bash
 # The clean EVROWS A/B the report review demanded: SAME width (LMAX=31), only the row budget differs.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-ev2}
 R=${R:-3}
 OUT=/tmp/evclean; rm -rf $OUT; mkdir -p $OUT

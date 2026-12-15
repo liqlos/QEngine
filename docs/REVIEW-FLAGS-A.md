@@ -1,6 +1,6 @@
 # REVIEW-FLAGS-A — безопасность фичефлагов широкорядного пути
 
-**Объект:** worktree `/data/qe-wt/mig230` (HEAD `b39ac33` + незакоммиченные правки `src/flash/flash_batch.cuh`, `src/flash/flash_dfl.cuh`, `src/flash/flash_pp.cpp`, `server/app.py`) — это дерево и собирается в образ.
+**Объект:** worktree `/home/aleksei/Projects/homelab/ai/qengine` (HEAD `b39ac33` + незакоммиченные правки `src/flash/flash_batch.cuh`, `src/flash/flash_dfl.cuh`, `src/flash/flash_pp.cpp`, `server/app.py`) — это дерево и собирается в образ.
 **База «до изменения»:** `68e7021` (merge upstream 2.3.0). `git diff 68e7021 -- src/flash src/lk_budget.h`: 12 файлов, +1182/−134; `server/app.py` +75.
 **Метод:** статический разбор кода и diff, сверка с контрактами `server/qe_capi.h` и `server/engine.py`. GPU-прогонов не делал; где для вывода нужен запуск, это помечено. Все `file:line` — по worktree на момент ревью.
 

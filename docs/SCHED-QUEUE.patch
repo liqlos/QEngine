@@ -11,7 +11,7 @@ diff -ruN a/bench/w64/paced8.sh b/bench/w64/paced8.sh
 +# queue_delay.p95_s of the JSON is measured from run start and at 60 tasks / 0.5 task/s is the arrival schedule
 +# itself (docs/SCHED-QUEUE.md section 1.3), not queueing. The gate is printed by the table at the end.
 +set -u
-+REPO=/data/qe-wt/mig230
++REPO=/home/aleksei/Projects/homelab/ai/qengine
 +IMG=${IMG:-qengine:w64-cur}
 +R=${R:-3}
 +SEATS=${SEATS:-8}          # engine seats (FLASH_MAX_SEQS)

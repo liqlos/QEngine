@@ -25,7 +25,7 @@
 #   rows              - only the b.lim + 1 clamp dropped (the literal R1 patch): the accept limit still follows
 #                       b.lim, so k_accept_b still takes at most k drafts - this arm isolates the rows half.
 #
-# Knobs: REPO (/data/qe-wt/mig230), BASE_COMMIT (df5f18d), IMG_FIX (qengine:up-fix), IMG_DBG (qengine:up-dbg),
+# Knobs: REPO (/home/aleksei/Projects/homelab/ai/qengine), BASE_COMMIT (df5f18d), IMG_FIX (qengine:up-fix), IMG_DBG (qengine:up-dbg),
 #        PORT (18085), SCEN (edit), REQS (2), MAXTOK (400), UP_PATCH_MODE (segrows|rows), UP_SKIP_BUILD=1
 #        (reuse the images), UP_PATCH_ONLY=1 (stop after the patch + diff: no build, no GPU).
 # Needs: docker, both cards for the arms, python3 with requests (bench/w64/ab.py), git. Safe to run twice: the
@@ -33,7 +33,7 @@
 
 set -euo pipefail
 
-REPO=${REPO:-/data/qe-wt/mig230}
+REPO=${REPO:-/home/aleksei/Projects/homelab/ai/qengine}
 BASE_COMMIT=${BASE_COMMIT:-df5f18d}
 FIX_SRC=${FIX_SRC:-/tmp/up-fix}
 DBG_SRC=${DBG_SRC:-/tmp/up-dbg}

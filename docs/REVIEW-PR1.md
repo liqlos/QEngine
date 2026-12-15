@@ -2,7 +2,7 @@
 
 Читалось: полный диф ветки (1030 строк), деревья файлов через `git show`, `server/qe_capi.h`,
 `server/engine.py`, `tests/test_batch.py`, оба новых CPU-теста (собраны `g++ -std=c++20 -I src`,
-оба зелёные). Дерево `/data/qe-wt/mig230` стоит на другой ветке (`feat/w64-pp`), поэтому всё
+оба зелёные). Дерево `/home/aleksei/Projects/homelab/ai/qengine` стоит на другой ветке (`feat/w64-pp`), поэтому всё
 читалось из `pr/1-wide-verify` (`git archive`). CUDA-сборка и GPU не запускались.
 
 Итог: **1 BLOCKER, 4 RISK, 5 NOTE**. Не одобряю: основной сценарий ветки (широкий verify

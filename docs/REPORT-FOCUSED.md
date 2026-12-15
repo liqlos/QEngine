@@ -1,6 +1,6 @@
 # REPORT-FOCUSED: 2×RTX 3090 (PP2, асимметричный PCIe) — bottlenecks, baseline, ranked matrix, три эксперимента
 
-Снимок: 2026-12-14 ~01:35, worktree `/data/qe-wt/mig230`, HEAD `34960e5` (дерево не чистое: `bench/w64/gp.sh`,
+Снимок: 2026-12-14 ~01:35, worktree `/home/aleksei/Projects/homelab/ai/qengine`, HEAD `34960e5` (дерево не чистое: `bench/w64/gp.sh`,
 `results/e_w48_*.json` не в git). Документ отвечает на §5 постановки и собран **только** из уже записанных
 артефактов этого дерева: `bench/w64/results/*.json` (143 файла) и `docs/*.md`. Ничего не запускалось — docker,
 GPU-задачи и правки кода запрещены условиями задачи; единственная новая арифметика — пересчёт паритетных пар
@@ -177,7 +177,7 @@ A-INT6; A-KF ни разу здесь не поднимался (плюс бло
 два сида), `ttcs_p95_s`, solved по типам. Порог пары при S ≈ 100 на арм ≈ 20 % (`BENCH-AGENTLOAD.md` §3.6).
 
 ```bash
-cd /data/qe-wt/mig230
+cd /home/aleksei/Projects/homelab/ai/qengine
 # арм 1: lookup off
 rm -rf /tmp/qe-corpus/al-off && mkdir -p /tmp/qe-corpus/al-off
 python3 bench/w64/ab.py --name al-off --image qengine:w64-row64 --keep \

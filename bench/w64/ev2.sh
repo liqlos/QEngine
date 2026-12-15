@@ -1,7 +1,7 @@
 #!/bin/bash
 # EVROWS2: does pricing a dropped row (lambda) beat today's value-proportional budget? 3 reps, randomized.
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-qengine:w64-ev2}
 R=${R:-3}
 OUT=/tmp/ev2r; rm -rf $OUT; mkdir -p $OUT

@@ -20,7 +20,7 @@
 # EXIT: 0 = every criterion holds, 1 = a criterion fails, 2 = the run is not usable (an arm did not boot, the flag did
 # not take effect, the greedy text differs between the arms = parity).
 set -u
-REPO=/data/qe-wt/mig230
+REPO=/home/aleksei/Projects/homelab/ai/qengine
 IMG=${IMG:-}; [ -n "$IMG" ] || IMG=qengine:w64-pfround
 PORT=${PORT:-}; [ -n "$PORT" ] || PORT=18130
 R=${R:-}; [ -n "$R" ] || R=3
