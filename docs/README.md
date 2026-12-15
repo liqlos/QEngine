@@ -37,32 +37,32 @@
   Пул считается в периодах по 512: `periods = ceil(tokens/512)`, `kv_pool_tokens = periods * 512`. Окно одной
   беседы — это `--max-ctx` (≤ 1 048 576 = `max_position_embeddings`, кламп `MODEL_CTX`) и, если задан,
   `FLASH_SLOT_CAP_PCT` (потолок = равная доля пула).
-* **Сейчас (2026-12-15):** `--max-ctx 1024K`, `FLASH_KV_POOL_TOKENS=1177600` → 2300 периодов = **1 177 600**
-  токенов пула, `FLASH_MAX_SEQS=8`, `FLASH_SLOT_CAP_PCT=100` → окно **146 944** на беседу (287 периодов),
-  `max_prompt_tokens` 146 940. 8 × 146 944 = 1 175 552 ≤ 1 177 600 (остаток — округление долей до периода).
+* **Сейчас (2026-12-15):** `--max-ctx 1024K`, `FLASH_KV_POOL_TOKENS=1310720` → 2560 периодов = **1 310 720**
+  токенов пула, `FLASH_MAX_SEQS=8`, `FLASH_SLOT_CAP_PCT=100` → окно **163 840** на беседу (320 периодов),
+  `max_prompt_tokens` 163 836. 8 × 163 840 = 1 310 720 = пул ровно.
 * `--max-ctx` упирается в 1M только для ОДНОЙ последовательности; пул этим не ограничен — он только VRAM.
 * **Никогда не говорить «пул ограничен max_position_embeddings».** Это ошибка, которую уже повторяли.
 
 ### 1.3 Восемь агентов на одной паре карт
 
-* **Арифметика.** Пул один на все места: 1 177 600 токенов. `FLASH_MAX_SEQS=8` — восемь мест,
-  `FLASH_SLOT_CAP_PCT=100` — доля пула становится жёстким потолком ОДНОЙ беседы: `pool / 8 = 147 200`,
-  вниз до периода 512 → **146 944** (`max_model_len`, он же `engine.max_context`), `max_prompt_tokens` 146 940.
+* **Арифметика.** Пул один на все места: 1 310 720 токенов. `FLASH_MAX_SEQS=8` — восемь мест,
+  `FLASH_SLOT_CAP_PCT=100` — доля пула становится жёстким потолком ОДНОЙ беседы: `pool / 8 = 163 840` (равно пулу: деление точное),
+  вниз до периода 512 → **163 840** (`max_model_len`, он же `engine.max_context`), `max_prompt_tokens` 163 836.
   Без `FLASH_SLOT_CAP_PCT` `/v1/models` отдал бы на каждую беседу весь пул и клиент завысил бы окно в 8 раз.
-* **Включение** (env): `FLASH_MAX_SEQS=8`, `FLASH_SLOT_CAP_PCT=100`, `FLASH_KV_POOL_TOKENS=1177600`,
+* **Включение** (env): `FLASH_MAX_SEQS=8`, `FLASH_SLOT_CAP_PCT=100`, `FLASH_KV_POOL_TOKENS=1310720`, `FLASH_PP_LAYERS=24,16`,
   `--max-ctx 1024K --mtp-k 2`. Стартовые строки:
-  `[flash] KV pool: 2300 periods = 1177600 tokens from FLASH_KV_POOL_TOKENS (context 1048576)` и
-  `[qflash] slot cap: context 1048576 -> 146944 tokens (100% of the equal share: 1177600 over 8 slots)`.
-* **Что проверить после старта.** `/v1/models` → `max_model_len 146944, max_num_seqs 8, max_prompt_tokens 146940,
-  kv_pool_tokens 1177600`; `/api/stats` → `engine.max_context 146944`, `engine.slots` 8 записей;
+  `[flash] KV pool: 2560 periods = 1310720 tokens from FLASH_KV_POOL_TOKENS (context 1048576)` и
+  `[qflash] slot cap: context 1048576 -> 163840 tokens (100% of the equal share: 1310720 over 8 slots)`.
+* **Что проверить после старта.** `/v1/models` → `max_model_len 163840, max_num_seqs 8, max_prompt_tokens 163836,
+  kv_pool_tokens 1310720`; `/api/stats` → `engine.max_context 163840`, `engine.slots` 8 записей;
   запрос длиннее потолка → 400 `context_length_exceeded`. Скрипт: `bench/w64/win_setup_check.sh`
-  (`CAP=146944 POOL=1177600`).
+  (`CAP=163840 POOL=1310720`).
 * **Строки шага.** `MTP_K + 1` строк на беседу: 8 × 3 = 24 при `--mtp-k 2`; ядро MoE покрывает 32 строки
   (`CHECK(m <= 32)`); в PP `FLASH_PPB_EVROWS=1` может расширить план по группе — поэтому в проде
   `FLASH_PPB_EVCEIL=6` (≤28 строк, см. `SETUP-8AGENTS.md` §11.1).
 * **VRAM — отдельно от долей пула.** `FLASH_EC_MARGIN_MB` (МБ на карту, список по картам). Монитор
   переехал на GPU1 (x16) 13 дек → резерв только там: `FLASH_EC_MARGIN_MB="256,2560"` даёт
-  GPU1 2.71 GiB свободно, GPU0 2.98 GiB; все группы экспертов в VRAM (0 host-backed). Подробно —
+  GPU1 3.70 GiB свободно, GPU0 0.54 GiB; все группы экспертов в VRAM (0 host-backed). Подробно —
   `SETUP-VRAM-RESERVE.md`, `SETUP-8AGENTS.md` §3.
 
 ## 2. Что по умолчанию включено и что нет
