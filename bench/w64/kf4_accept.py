@@ -359,7 +359,9 @@ def parse_spec_log(text):
                         cur["mtp_accepted"], cur["mtp_drafted"] = ratio(chunk)
             recs.append(cur)
             continue
-        if cur is not None and "eval time =" in line:
+        # the reply prints "[stats] SpecDecoding", then "prompt eval time" (PROMPT tokens), then
+        # "eval time" (generated tokens): the request's gen count is the second line, not the first
+        if cur is not None and "eval time =" in line and "prompt eval time" not in line:
             at = line.find("eval time =")
             rest = line[at + len("eval time ="):]
             first, _, second = rest.partition(" ms /")
@@ -461,6 +463,9 @@ def collect_stats(url):
     raw = http_json(url + "/api/stats") if url else None
     if not raw:
         return {"error": "no /api/stats at " + (url or "?")}
+    if not isinstance(raw, dict) or ("session" not in raw and "rate" not in raw):
+        keys = ", ".join(sorted(raw)[:6]) if isinstance(raw, dict) else type(raw).__name__
+        return {"error": "not a stats document at %s/api/stats (got: %s)" % (url, keys)}
     rate = raw.get("rate") or {}
     sess = raw.get("session") or {}
     gen = sess.get("gen_tokens") or 0
@@ -518,7 +523,9 @@ def collect_parity(directory, name, ref):
             "total": len(keys), "pct": 100.0 * (len(keys) - len(diffs)) / len(keys),
             "diff_keys": diffs[:6],
             "only_in_base": sorted(set(ta) - set(tb))[:6],
-            "only_in_cand": sorted(set(tb) - set(ta))[:6]}
+            "only_in_cand": sorted(set(tb) - set(ta))[:6],
+            "missing_in_cand": len(set(ta) - set(tb)),
+            "extra_in_cand": len(set(tb) - set(ta))}
 
 
 def do_collect(a):
@@ -541,8 +548,8 @@ def do_collect(a):
                 expected += int(r.get("out_tokens") or 0)
             except (TypeError, ValueError):
                 pass
-    url = "http://127.0.0.1:%d" % a.port if a.port else ""
-    stats = collect_stats(url) if url else {"error": "no --port given"}
+    url = a.stats_url or ("http://127.0.0.1:%d" % a.port if a.port else "")
+    stats = collect_stats(url) if url else {"error": "no --stats-url/--port given"}
     text, source = docker_log("qe-w64-" + a.name, rec.get("log_tail") or [])
     recs, host = parse_spec_log(text)
     spec = summarize_spec(a.name, recs, host, measured, expected, source, stats)
@@ -633,9 +640,10 @@ def run_metrics(directory, run):
         m["tok_s_c%d" % conc] = sum(vals) / len(vals)
     spec = load_json(os.path.join(directory, run["name"] + ".spec.json"))
     if spec and not spec.get("error"):
-        m["al_pooled"] = spec.get("al_pooled")
-        m["al_mean"] = spec.get("al_mean")
-        m["accept_rate"] = spec.get("accept_rate_pct")
+        usable = bool(spec.get("aligned"))  # an unaligned log window is not a measurement
+        m["al_pooled"] = spec.get("al_pooled") if usable else None
+        m["al_mean"] = spec.get("al_mean") if usable else None
+        m["accept_rate"] = spec.get("accept_rate_pct") if usable else None
         m["steps"] = spec.get("steps")
         m["accepted"] = spec.get("accepted")
         m["drafted"] = spec.get("drafted")
@@ -655,6 +663,7 @@ def run_metrics(directory, run):
         m["parity_total"] = parity.get("total")
         m["parity_pct"] = parity.get("pct")
         m["parity_base"] = parity.get("base")
+        m["parity_missing"] = parity.get("missing_in_cand")
     good = load_json(os.path.join(directory, run["name"] + ".agentload.json"))
     if good and not good.get("error"):
         rates = good.get("rates") or {}
@@ -875,15 +884,22 @@ def do_summary(a):
             total = sum(m.get("parity_total") or 0 for m in rows)
             print("  %-4s %d run(s), %d/%d replies identical (%.1f%%)"
                   % (arm, len(rows), same, total, 100.0 * same / total if total else 0.0))
-        bad = [m for m in parity_rows if m["arm"] == "kf4" and (m.get("parity_pct") or 0.0) < 100.0]
+        bad = [m for m in parity_rows if m["arm"] == "kf4"
+               and ((m.get("parity_pct") or 0.0) < 100.0 or (m.get("parity_missing") or 0) > 0)]
         if bad:
-            parity_note = ("parity broke in %d of %d KF4 runs (%s)"
-                           % (len(bad), n_kf4, ", ".join(m["name"] for m in bad[:4])))
+            short = [m["name"] for m in bad if (m.get("parity_missing") or 0) > 0]
+            parity_note = ("parity broke in %d of %d KF4 runs (%s)%s"
+                           % (len(bad), n_kf4, ", ".join(m["name"] for m in bad[:4]),
+                              "" if not short else "; replies absent from " + ", ".join(short[:4])))
+    parity_absent = [m["name"] for m in metrics
+                     if m["arm"] == "kf4" and m.get("parity_pct") is None]
     missing = []
     if not any(m.get("al_pooled") is not None for m in metrics):
         missing.append("AL sidecars (.spec.json) - run the collector")
     if not parity_rows:
         missing.append("parity sidecars (.parity.json) - run --refresh-parity --ref <int6 run>")
+    elif parity_absent:
+        missing.append("parity sidecar for " + ", ".join(parity_absent[:4]))
     goodput_recorded = any(m.get("tasks_per_hour") is not None for m in metrics)
     if not goodput_recorded:
         missing.append("goodput (TASKS=0) - rerun with TASKS=80 to close the quality gate")
@@ -891,6 +907,9 @@ def do_summary(a):
         print()
         print("not recorded: " + "; ".join(missing))
     status, why = gate(metrics, blocks, parity_note, goodput_recorded)
+    if parity_absent and status in ("OK", "OPEN"):
+        status, why = "INCOMPLETE", ("no parity sidecar for %d KF4 run(s): %s"
+                                     % (len(parity_absent), ", ".join(parity_absent[:4])))
     print()
     print("switch: %s - %s" % (status, why))
     if a.json:
@@ -922,6 +941,9 @@ def main():
                     help="directory with the run JSONs")
     ap.add_argument("--prefix", default="kfa_", help="campaign prefix of the run names")
     ap.add_argument("--port", type=int, default=0, help="collector mode: the run's HTTP port")
+    ap.add_argument("--stats-url", dest="stats_url", default="",
+                    help="collector mode: base URL of the metrics server, http://HOST:9393 "
+                         "(/api/stats is NOT on the API port ab.py publishes on 8080)")
     ap.add_argument("--ref", default="", help="name of the INT6 reference run for parity")
     ap.add_argument("--alpha", type=float, default=ALPHA_DEFAULT)
     ap.add_argument("--resamples", type=int, default=RESAMPLES_DEFAULT)

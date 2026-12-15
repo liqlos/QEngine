@@ -6108,10 +6108,10 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
                 e->ctx = (int)pool;
             }
         }
-        if (const int scp = env_int("FLASH_SLOT_CAP_PCT", 0); scp > 0) {  // static per-slot cap: equal share of the pool (100 = pool/slots); 0: off
+        if (const int scp = env_int("FLASH_SLOT_CAP_PCT", 0); scp > 0) {
             const long long pool = (long long)e->np * e->period;
             const int nsl = (int)e->W[0]->num_slots();
-            const int share = nsl > 0 ? (int)(pool / nsl * std::min(100, scp) / 100) : 0;
+            const int share = nsl > 0 ? (int)(pool / nsl * std::min(100, scp) / 100) / e->period * e->period : 0;
             if (share > 0 && share < e->ctx) {
                 fprintf(stderr, "[qflash] slot cap: context %d -> %d tokens (%d%% of the equal share: %lld over %d slots)\n",
                         e->ctx, share, scp, pool, nsl);

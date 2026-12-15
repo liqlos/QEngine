@@ -470,9 +470,11 @@ def make_sample(stats, broker, prev, arm=None, tail=None, now=None, keep_s=5.0, 
                 delta["al"] = round(float(delta["gen_tokens"]) / float(delta["seq_steps"]), 3)
     out["delta"] = delta
     al_rate = rate.get("tokens_per_step")
-    out["al"] = al_rate if isinstance(al_rate, (int, float)) else (
-        (delta or {}).get("al") if delta and delta.get("al") is not None else al_cum)
-    out["al_win"] = (delta or {}).get("al")
+    if isinstance(al_rate, (int, float)) and al_rate <= 0:
+        al_rate = None  # the server answers 0 until the first verify step: that is not AL=0
+    d_al = (delta or {}).get("al")
+    out["al"] = al_rate if al_rate is not None else (d_al if d_al and d_al > 0 else al_cum)
+    out["al_win"] = d_al
     out["tps_win"] = (delta or {}).get("tps_win")
     out["flags"] = []
     out["flags"] = flag_list(out)
@@ -513,7 +515,8 @@ def summarize(samples, tasks=None):
     al = [s.get("al") for s in live if s.get("al") is not None]
     al_win = [s.get("al_win") for s in live if isinstance(s.get("al_win"), (int, float))]
     per_step = [s["rate"]["tokens_per_step"] for s in live
-                if isinstance((s.get("rate") or {}).get("tokens_per_step"), (int, float))]
+                if isinstance((s.get("rate") or {}).get("tokens_per_step"), (int, float))
+                and (s.get("rate") or {}).get("tokens_per_step") > 0]
     step_ms = [s["rate"]["step_ms"] for s in live
                if isinstance((s.get("rate") or {}).get("step_ms"), (int, float))]
     ctx = [s["engine"]["ctx_used"] for s in live]

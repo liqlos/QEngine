@@ -3120,6 +3120,13 @@ void Worker::alloc_state() {
     const int periods = (max_ctx_ + p_.period - 1) / p_.period;
     rows_ = srows_ = periods * p_.own;
     lbc_ = srows_ / IDX_R;  // [q35-rev-m1] the indexer's local blocks of one context (a larger KV pool: below)
+    if (const long long ptok = env_ll("FLASH_KV_POOL_TOKENS", 0); ptok > (long long)periods * p_.period) {
+        const int prd = (int)((ptok + p_.period - 1) / p_.period);
+        rows_ = srows_ = prd * p_.own;
+        if (p_.rank == 0)
+            plog_add(plog, "[flash] KV pool: %d periods = %lld tokens from FLASH_KV_POOL_TOKENS (context %d)\n", prd,
+                     (long long)prd * p_.period, max_ctx_);
+    }
 #ifdef QE_Q35
     // [q35-kvauto] 2+ cards (TP, KV in VRAM; user 2026-12-04): the pool takes the VRAM left after every routed expert group
     // of this rank is resident, never below the context's periods (one card: unchanged). FLASH_KV_AUTO=0 off;

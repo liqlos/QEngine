@@ -8,7 +8,7 @@
 
 | # | что | команда | PASS |
 |---|---|---|---|
-| P0.1 | конфиг живой | `bash bench/w64/win_setup_check.sh` | `max_model_len 131072`, `max_num_seqs 8`, `kv_pool 1048576`, 8 слотов в stats, 400 на cap+8 |
+| P0.1 | конфиг живой | `bash bench/w64/win_setup_check.sh` | `max_model_len 146944`, `max_num_seqs 8`, `kv_pool 1177600`, 8 слотов в stats, 400 на cap+8 |
 | P0.2 | резерв | `DRY_RUN=0 bash bench/w64/fit_max_ctx.sh` | свободно >= 3.0/2.5 ГБ, `host_backed_mb == 0` |
 | P0.3 | AL и скорость | `bash bench/w64/kf4_accept.sh` (KF4 vs INT6, n=3) | KF4 не хуже по AL и tok/s, parity 100 % |
 
@@ -16,8 +16,8 @@
 
 | # | арм | env | что доказывает |
 |---|---|---|---|
-| A1 | KF4 8 x 131072 (жёстко) | `FLASH_MAX_SEQS=8 FLASH_SLOT_CAP_PCT=100 --max-ctx 1024K` | целевая конфигурация: goodput, fill, TTFT |
-| A2 | KF4 8 x 131072 (динамика) | `FLASH_SLOT_CAP_PCT=0` | цена жёсткости: не режет ли динамика хвост |
+| A1 | KF4 8 x 146944 (жёстко) | `FLASH_MAX_SEQS=8 FLASH_SLOT_CAP_PCT=100 FLASH_KV_POOL_TOKENS=1177600 --max-ctx 1024K` | целевая конфигурация: goodput, fill, TTFT |
+| A2 | KF4 8 x 146944 (динамика) | `FLASH_SLOT_CAP_PCT=0` | цена жёсткости: не режет ли динамика хвост |
 | A3 | ~~INT6 8 x 107520~~ **снят**: чекпойнт INT6 удалён 2026-12-15 (нужен re-download) | — | — |
 | A4 | KF4 4 x 262144 | `FLASH_MAX_SEQS=4` | «большие окна против количества» |
 | A5 | KF4 + margin 256,2560 | `FLASH_EC_MARGIN_MB="256,2560"` | цена резерва в tok/s |

@@ -282,6 +282,10 @@ def main():
     cards = [int(x) for x in a.cards.split(",") if x.strip() != ""]
     targets = [float(x) for x in a.target.split(",")]
     target = {c: targets[i if i < len(targets) else -1] for i, c in enumerate(cards)}
+    if a.hog_card not in target:  # the hog card must have a target, otherwise its verdict is vacuous
+        target[a.hog_card] = targets[0]
+        print("[probe] WARNING: --cards does not list GPU%d (the hog card); judging it against the "
+              "first target %.2f ГБ" % (a.hog_card, targets[0]))
     hogs = [float(x) for x in a.hog.split(",") if x.strip() != ""]
 
     par, v = vram_stats(a.stats)
@@ -325,6 +329,17 @@ def main():
             out["phases"].append({"phase": "occupancy", "hog_gb": gb, "card": a.hog_card, "left_mb": left})
             continue
         wait_settle(a, a.hog_card, a.settle_s, quiet_s=a.sample_s * 3)
+        free_now = next((x["free_mb"] for x in nvidia_smi() if x["index"] == a.hog_card), None)
+        took_mb = (rest.get(a.hog_card) or 0.0) - (free_now or 0.0)
+        if free_now is not None and 0.0 <= took_mb < 0.5 * gb * 1024.0:
+            # torch ran out of memory (or never allocated): without this the phase would report
+            # "evicted 0, PASS" for exactly the sizes that were never applied
+            print("[probe] hog %.2f ГБ не встал на GPU%d (взял %.0f МБ из %.0f): фаза пропущена"
+                  % (gb, a.hog_card, took_mb, gb * 1024.0))
+            stop_hog(hog)
+            out["phases"].append({"phase": "hog_failed", "hog_gb": gb, "card": a.hog_card,
+                                  "took_mb": took_mb})
+            continue
         p = phase(a, "hog", a.hog_card, gb, True, rnd)
         stop_hog(hog)
         time.sleep(a.wave_settle_s)
@@ -353,10 +368,20 @@ def main():
             continue
         c = p["card"]
         ev = max(0.0, (p["hb_max_mb"] or 0.0) - hb_rest.get(c, 0.0))  # сколько экспертов ушло в host
-        ok = ev <= 32.0 and (p["moves_to_host_delta"] or 0) == 0
-        verdict.append((p["phase"], p["hog_gb"], ok, p["free_min_mb"] or 0, ev))
-        print("[probe]   %-6s чужое %4.1f ГБ: %s (free_min %.0f MB, вытеснено %.0f MB)"
-              % (p["phase"], p["hog_gb"], "PASS" if ok else "FAIL", p["free_min_mb"] or 0, ev))
+        target_mb = target.get(c, 0.0) * 1024.0  # SETUP-VRAM-RESERVE 6.3: вытеснено 0 И free_min >= цель
+        free_min = p["free_min_mb"] or 0.0
+        why = []
+        if ev > 32.0:
+            why.append("вытеснено %.0f MB" % ev)
+        if (p["moves_to_host_delta"] or 0) != 0:
+            why.append("moves_to_host +%.0f" % (p["moves_to_host_delta"] or 0))
+        if free_min < target_mb:
+            why.append("free_min %.0f < цели %.0f MB" % (free_min, target_mb))
+        ok = not why
+        verdict.append((p["phase"], p["hog_gb"], ok, free_min, ev))
+        print("[probe]   %-6s чужое %4.1f ГБ: %s (free_min %.0f MB, цель %.0f MB, вытеснено %.0f MB)%s"
+              % (p["phase"], p["hog_gb"], "PASS" if ok else "FAIL", free_min, target_mb, ev,
+                 "" if ok else " <- " + "; ".join(why)))
     bad = [x for x in verdict if not x[2]]
     if bad:
         worst = max(x[1] for x in bad)
@@ -368,7 +393,7 @@ def main():
         with open(a.json_out, "w") as f:
             json.dump(out, f, indent=1, ensure_ascii=False)
         print("[probe] json: %s" % a.json_out)
-    return 0
+    return 1 if bad else 0  # the PASS/FAIL of SETUP-VRAM-RESERVE 6.3 is machine-checkable
 
 
 if __name__ == "__main__":
