@@ -1,4 +1,6 @@
 #!/bin/bash
+# 2026-12-15: the INT6 checkpoint was deleted from the disk on the owner's order (51 GB freed); the
+# INT6 side of this campaign needs a re-download first (see docs/KF4-ACCEPT-AB.md).
 # KF4 vs INT6 acceptance A/B: the acceptance length the 07:21-08:03 campaign never measured, plus
 # speed, parity and goodput on the same benches. Writes bench/w64/results/<prefix><rep>_<arm>.*
 set -u
@@ -11,6 +13,7 @@ TASKS=${TASKS:-0}
 SEED=${SEED:-424242}
 SLOTS=${SLOTS:-6}
 PORT0=${PORT0:-18160}
+METRICS_PORT=${METRICS_PORT:-9393}
 PREFIX=${PREFIX:-kfa_}
 ORDER_SEED=${ORDER_SEED:-20261214}
 COOLDOWN=${COOLDOWN:-12}
@@ -191,7 +194,17 @@ PY
     rm -rf "$cdir"
     exit 1
   fi
-  python3 "$BENCH/kf4_accept.py" --collect --name "$nm" --dir "$RES" --port "$port" --ref "${REF}"
+  # /api/stats lives on the metrics port inside the container (9393), not on the API port ab.py
+  # publishes (8080): reach it over the bridge address, the container is kept until after the collect
+  IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "qe-w64-$nm" 2>/dev/null)
+  if [ -n "$IP" ]; then
+    echo "  stats: http://$IP:$METRICS_PORT/api/stats"
+    python3 "$BENCH/kf4_accept.py" --collect --name "$nm" --dir "$RES" --port "$port" \
+        --stats-url "http://$IP:$METRICS_PORT/api/stats" --ref "${REF}"
+  else
+    echo "  stats: no container IP, the tokens/step cross-check stays empty"
+    python3 "$BENCH/kf4_accept.py" --collect --name "$nm" --dir "$RES" --port "$port" --ref "${REF}"
+  fi
   if [ "$arm" = int6 ] && [ -z "$REF" ]; then
     REF=$nm
     echo "reference run for parity: $REF"
