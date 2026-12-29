@@ -1,0 +1,13 @@
+build,case,gpu,output_tokens,same_output,gate_regular,gate_two_tiles,down_regular,down_compact
+stock,batch-8-1,0,256,1,336,0,336,0
+stock,batch-8-1,1,256,1,320,0,320,0
+stock,batch-4-2,0,128,1,273,0,273,0
+stock,batch-4-2,1,128,1,260,0,260,0
+gate,batch-8-1,0,256,1,336,0,336,0
+gate,batch-8-1,1,256,1,320,0,320,0
+gate,batch-4-2,0,128,1,273,0,273,0
+gate,batch-4-2,1,128,1,260,0,260,0
+down,batch-8-1,0,256,1,336,0,336,0
+down,batch-8-1,1,256,1,320,0,320,0
+down,batch-4-2,0,128,1,273,0,273,0
+down,batch-4-2,1,128,1,260,0,260,0

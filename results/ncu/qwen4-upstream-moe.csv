@@ -1,0 +1,5 @@
+kernel,calls,launch__registers_per_thread,gpu__time_duration.sum,dram__bytes_read.sum,l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum,lts__t_sectors_op_read.sum,smsp__issue_active.avg.pct_of_peak_sustained_active,sm__warps_active.avg.pct_of_peak_sustained_active,dram__throughput.avg.pct_of_peak_sustained_elapsed
+"k_moe_gu_g<5, 4>",8,157.0,174512.0,112890240.0,6219066.125,4274310.875,32.755,24.3325,72.7525
+"k_moe_gu_g<5, 2>",8,111.0,140264.0,112903184.0,6166344.0,4145183.0,35.055,32.4225,88.6238
+"k_moe_dn_g<0, 5, 0>",8,99.0,90136.0,57152736.0,9024576.0,4051368.0,37.33,26.2112,70.05
+"k_moe_dn_g<0, 5, 1>",8,98.0,82184.0,56441680.0,3388480.0,2240066.5,39.5688,26.0038,75.5388

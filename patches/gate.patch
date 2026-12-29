@@ -1,0 +1,79 @@
+diff --git a/docs/advanced.md b/docs/advanced.md
+index 2382d73..9fd897c 100644
+--- a/docs/advanced.md
++++ b/docs/advanced.md
+@@ -292,6 +292,7 @@ write Chinese sends those ids with `0`, or goes to a server without the list.
+ | `FLASH_XLLQ3` | `1` | With `FLASH_XLL` on 3 or 4 cards (an even split of the 24 query heads): the query exchange uses the tagged words too, and the query / partial-result sends are done by the kernels that produce them. Results are bit-identical. | `0`: on 3 or 4 cards the query exchange keeps the flag protocol and the sends run as separate kernels. |
+ | `FLASH_DNF` | `1` | Prefill: the DeltaNet front end (convolution, q / k norms, decay) is computed inside the chunk preparation instead of separate passes. Results are bit-identical. | `0`: separate kernels. |
+ | `FLASH_RQ_MB` | `1` | Prefill: the INT8 row GEMMs (DeltaNet and attention projections) use a pipelined block (per-stage barriers instead of block-wide ones). Results are bit-identical. | `0`: the previous block. |
++| `FLASH_MOE_GU_16` | `0` | Qwen4 KF4 with INT8 shared experts on one SM86 card. Use two 8-row tiles for grouped gate/up in batched decode steps of 9 to 16 rows. | Try with 8 conversations and one MTP draft. |
+ | `FLASH_MOE_DN_FX` | follows `FLASH_ATTN_CHUNK` | Decode expert sums in exact fixed point, part of what `FLASH_ATTN_CHUNK=1` does. | Rarely on its own. |
+ | `FLASH_GRAPH_PRIO` | `0` | Opt-in: CUDA graph replays keep their stream priorities. `1`: prefill batches of at least `FLASH_GRAPH_PRIO_MIN` rows (`4096`); `2`: every graph. Off by default: long prefills get faster, but in the server the decode after them stayed about 20 % slower. | Only when you serve long prompts one at a time and decode speed does not matter. |
+ | `FLASH_LOAD_THREADS` | `8` | Threads that gather the expert rows from the model files at load. | Rarely; a slow or fast disk may prefer another count. |
+diff --git a/src/models/qfn/engine.h b/src/models/qfn/engine.h
+index 888cc1d..aa7438d 100644
+--- a/src/models/qfn/engine.h
++++ b/src/models/qfn/engine.h
+@@ -2489,6 +2489,9 @@ private:
+     float* rfpart_ = nullptr;  // router v5: K-split partials
+     unsigned* rfcnt_ = nullptr;  // router v5: arrival counter
+     int* njobs_ = nullptr;    // device
++#ifdef QE_Q35
++    bool gu16_ = false;
++#endif
+     int dn_fx_ = 0;           // decode MoE down in exact fixed point (full batch invariance)
+     int maxjob_ = MAXJOB, maxjob_pf_ = MAXJOB_PF;  // job list capacities of this card (decode, prefill)
+     MoeJob* jobs_ = nullptr;  // [maxjob_]
+diff --git a/src/models/qfn/kernels/moe.cuh b/src/models/qfn/kernels/moe.cuh
+index 432f0ac..538b214 100644
+--- a/src/models/qfn/kernels/moe.cuh
++++ b/src/models/qfn/kernels/moe.cuh
+@@ -484,11 +484,10 @@ __device__ __forceinline__ int ld_nc_opaque(const int* p) {  // [q35-gug-spill]
+ // acth[job][slot][128] holds the job's rows compacted (slot = index in its row list). Per row the arithmetic is the
+ // same as k_moe_gu / k_moe_dn (same k order, same per-chunk fp16 sums and fp32 flushes, jobs in list order; a skipped
+ // job added +0 there), so with FLASH_MOE_DN_1W=1 a row's result does not depend on the other rows.
+-template <int WF = 0>
++template <int WF = 0, int NT = 4>
+ __global__ void __launch_bounds__(128) k_moe_gu_g(const MoeJob* __restrict__ jobs, const int* __restrict__ njobs,
+                                                   const int* __restrict__ jrow, const float* __restrict__ jw,
+                                                   const __half* __restrict__ x, __half* __restrict__ acth) { QE_IDLE_PROBE_SITE;
+-    constexpr int NT = 4;
+     QE_NF4_TABLE;
+ #ifdef QE_Q35
+     // [q35-gug-spill] the job count re-read per loop test (opaque load, not hoisted): held across the job body it was
+diff --git a/src/models/qfn/load_alloc.cuh b/src/models/qfn/load_alloc.cuh
+index 3599e74..d998d84 100644
+--- a/src/models/qfn/load_alloc.cuh
++++ b/src/models/qfn/load_alloc.cuh
+@@ -727,6 +727,13 @@ void Worker::alloc_state() {
+     // decode MoE down sums: exact fixed point with full batch invariance (FLASH_ATTN_CHUNK=1, or FLASH_MOE_DN_FX=1 alone;
+     // c=8 k_moe_dn_g +4.5 % per launch, [qfn-boot-det]), else float (default)
+     dn_fx_ = env_int("FLASH_MOE_DN_FX", env_int("FLASH_ATTN_CHUNK", 0));
++#ifdef QE_Q35
++    if (env_int("FLASH_MOE_GU_16", 0) && p_.ngpu == 1 && !p_.pp() && p_.first() && p_.last()) {
++        cudaDeviceProp pr{};
++        CUDA_CHECK(cudaGetDeviceProperties(&pr, dev_));
++        gu16_ = pr.major == 8 && pr.minor == 6;
++    }
++#endif
+     // job lists: a job is one local group of a routed expert (+ the shared expert's), at most the card's local groups
+     // (3 cards: 896, 2 cards: ~1283 -> 1312); prefill jobs add the 64-row chunks of the batch's experts
+     maxjob_ = std::max(MAXJOB, (plan_groups(p_) + 8 + 31) / 32 * 32);
+diff --git a/src/models/qfn/step_layer.cuh b/src/models/qfn/step_layer.cuh
+index ae39b0b..02aa1a6 100644
+--- a/src/models/qfn/step_layer.cuh
++++ b/src/models/qfn/step_layer.cuh
+@@ -1729,7 +1729,12 @@ void Worker::moe(Layer& L, int m) {
+     auto moe_wf = [&]<int WF>() {
+         if (grouped) {
+             static const int gy1 = env_int("FLASH_MOE_GY", 320);
+-            k_moe_gu_g<WF><<<dim3(2 * GRP / 16, std::min(maxj, gy1 > 0 ? gy1 : maxj)), 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
++            const dim3 grid(2 * GRP / 16, std::min(maxj, gy1 > 0 ? gy1 : maxj));
++            // Each expert sees at most m rows. Two tiles cover this batch without reserving accumulators for 32 rows.
++            if (WF == 5 && gu16_ && in_batch_ && !pf_ && &L != &mtp_ && L.shr && m >= 9 && m <= 16)
++                k_moe_gu_g<5, 2><<<grid, 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
++            else
++                k_moe_gu_g<WF><<<grid, 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
+             KCHK("k_moe_gu_g");
+             if (dn_fx_) k_moe_dn_g<true, WF><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
+             else k_moe_dn_g<false, WF><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);

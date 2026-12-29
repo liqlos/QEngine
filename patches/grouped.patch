@@ -1,0 +1,86 @@
+diff --git a/docs/advanced.md b/docs/advanced.md
+index 2382d73..8211705 100644
+--- a/docs/advanced.md
++++ b/docs/advanced.md
+@@ -294,2 +294,4 @@ write Chinese sends those ids with `0`, or goes to a server without the list.
+ | `FLASH_RQ_MB` | `1` | Prefill: the INT8 row GEMMs (DeltaNet and attention projections) use a pipelined block (per-stage barriers instead of block-wide ones). Results are bit-identical. | `0`: the previous block. |
++| `FLASH_MOE_GU_16` | `0` | Qwen4 KF4 with INT8 shared experts on one GPU with compute capability 8.6. Use two 8-row tiles for grouped gate/up in batched decode steps of 9 to 16 rows. | Try with 8 conversations and one MTP draft. Tested only on RTX 3090. Check output and speed on other SM86 cards. |
++| `FLASH_MOE_DN_COMPACT` | `0` | Qwen4 KF4 with INT8 shared experts on one GPU with compute capability 8.6. Reuse the first activation for unused columns of grouped expert down projections in batched decode with 9 to 16 rows and multi-warp floating-point sums. | Try with 8 conversations and one MTP draft. A few heavily used experts can be slower. Tested only on RTX 3090. Check output and speed on other SM86 cards. |
+ | `FLASH_MOE_DN_FX` | follows `FLASH_ATTN_CHUNK` | Decode expert sums in exact fixed point, part of what `FLASH_ATTN_CHUNK=1` does. | Rarely on its own. |
+diff --git a/src/models/qfn/engine.h b/src/models/qfn/engine.h
+index 888cc1d..c598e30 100644
+--- a/src/models/qfn/engine.h
++++ b/src/models/qfn/engine.h
+@@ -2491,2 +2491,5 @@ private:
+     int* njobs_ = nullptr;    // device
++#ifdef QE_Q35
++    bool gu16_ = false, dn_compact_ = false;
++#endif
+     int dn_fx_ = 0;           // decode MoE down in exact fixed point (full batch invariance)
+diff --git a/src/models/qfn/kernels/moe.cuh b/src/models/qfn/kernels/moe.cuh
+index 432f0ac..e046126 100644
+--- a/src/models/qfn/kernels/moe.cuh
++++ b/src/models/qfn/kernels/moe.cuh
+@@ -486,3 +486,3 @@ __device__ __forceinline__ int ld_nc_opaque(const int* p) {  // [q35-gug-spill]
+ // job added +0 there), so with FLASH_MOE_DN_1W=1 a row's result does not depend on the other rows.
+-template <int WF = 0>
++template <int WF = 0, int NT = 4>
+ __global__ void __launch_bounds__(128) k_moe_gu_g(const MoeJob* __restrict__ jobs, const int* __restrict__ njobs,
+@@ -490,3 +490,2 @@ __global__ void __launch_bounds__(128) k_moe_gu_g(const MoeJob* __restrict__ job
+                                                   const __half* __restrict__ x, __half* __restrict__ acth) { QE_IDLE_PROBE_SITE;
+-    constexpr int NT = 4;
+     QE_NF4_TABLE;
+@@ -651,3 +650,3 @@ __global__ void __launch_bounds__(128) k_moe_gu_g(const MoeJob* __restrict__ job
+ // the fp32 sums live in shared memory per (warp, batch row) and are added over the warps in order at the end
+-template <bool FX = false, int WF = 0>  // FX: exact fixed-point sums (as k_moe_dn)
++template <bool FX = false, int WF = 0, bool Compact = false>  // FX: exact fixed-point sums (as k_moe_dn)
+ __global__ void __launch_bounds__(256) k_moe_dn_g(const MoeJob* __restrict__ jobs, const int* __restrict__ njobs,
+@@ -672,3 +671,3 @@ __global__ void __launch_bounds__(256) k_moe_dn_g(const MoeJob* __restrict__ job
+     // software pipeline: the next job's weights, scales, row count, first-tile rows and activations are loaded while
+-    // this one computes (the activation slot g is read even past the count: those MMA columns are discarded)
++    // this one computes. Compact reuses the first activation for discarded MMA columns, as on later tiles.
+     struct Pre { uint4 w0, w1, w2, w3, b[4]; uint2 h0, h1; float s0, s8; int cnt, r0, r1; bool q8; };  // h0 / h1: [q35-int6] WF 4
+@@ -695,3 +694,4 @@ __global__ void __launch_bounds__(256) k_moe_dn_g(const MoeJob* __restrict__ job
+         p.cnt = rl[0]; p.r0 = rl[1 + 2 * t4]; p.r1 = rl[2 + 2 * t4];
+-        const uint4* xr = reinterpret_cast<const uint4*>(acth + ((size_t)jj * MAXM + g) * GRP + t4 * 16);
++        const int sl = Compact && g >= p.cnt ? 0 : g;
++        const uint4* xr = reinterpret_cast<const uint4*>(acth + ((size_t)jj * MAXM + sl) * GRP + t4 * 16);
+         p.b[0] = xr[0]; p.b[1] = xr[1]; p.b[2] = xr[8]; p.b[3] = xr[9];
+diff --git a/src/models/qfn/load_alloc.cuh b/src/models/qfn/load_alloc.cuh
+index 3599e74..8cf533f 100644
+--- a/src/models/qfn/load_alloc.cuh
++++ b/src/models/qfn/load_alloc.cuh
+@@ -729,2 +729,14 @@ void Worker::alloc_state() {
+     dn_fx_ = env_int("FLASH_MOE_DN_FX", env_int("FLASH_ATTN_CHUNK", 0));
++#ifdef QE_Q35
++    const bool gu16 = env_int("FLASH_MOE_GU_16", 0);
++    const bool compact = env_int("FLASH_MOE_DN_COMPACT", 0) && !env_int("FLASH_MOE_DN_1W", 0);
++    if ((gu16 || compact) && p_.ngpu == 1 && !p_.pp() && p_.first() && p_.last()) {
++        cudaDeviceProp pr{};
++        CUDA_CHECK(cudaGetDeviceProperties(&pr, dev_));
++        if (pr.major == 8 && pr.minor == 6) {
++            gu16_ = gu16;
++            dn_compact_ = compact;
++        }
++    }
++#endif
+     // job lists: a job is one local group of a routed expert (+ the shared expert's), at most the card's local groups
+diff --git a/src/models/qfn/step_layer.cuh b/src/models/qfn/step_layer.cuh
+index ae39b0b..fd63796 100644
+--- a/src/models/qfn/step_layer.cuh
++++ b/src/models/qfn/step_layer.cuh
+@@ -1731,5 +1731,13 @@ void Worker::moe(Layer& L, int m) {
+             static const int gy1 = env_int("FLASH_MOE_GY", 320);
+-            k_moe_gu_g<WF><<<dim3(2 * GRP / 16, std::min(maxj, gy1 > 0 ? gy1 : maxj)), 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
++            const dim3 grid(2 * GRP / 16, std::min(maxj, gy1 > 0 ? gy1 : maxj));
++            // Each expert sees at most m rows. Two tiles cover this batch without reserving accumulators for 32 rows.
++            const bool short_group = WF == 5 && in_batch_ && !pf_ && &L != &mtp_ && L.shr && m >= 9 && m <= 16 && !cp_on();
++            if (gu16_ && short_group)
++                k_moe_gu_g<5, 2><<<grid, 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
++            else
++                k_moe_gu_g<WF><<<grid, 128, 0, st_>>>(jobs_, njobs_, jrow_, jw_, xh_, acth_);
+             KCHK("k_moe_gu_g");
+             if (dn_fx_) k_moe_dn_g<true, WF><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
++            else if (dn_compact_ && short_group)
++                k_moe_dn_g<false, 5, true><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);
+             else k_moe_dn_g<false, WF><<<H / 16, 256, 0, st_>>>(jobs_, njobs_, jrow_, acth_, part_, m);

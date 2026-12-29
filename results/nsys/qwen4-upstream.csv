@@ -1,0 +1,97 @@
+variant,case,kernel,launches
+gate,batch-4-1,"k_moe_gu_g<5, 4>",0
+gate,batch-4-1,"k_moe_gu_g<5, 2>",0
+gate,batch-4-2,"k_moe_gu_g<5, 4>",0
+gate,batch-4-2,"k_moe_gu_g<5, 2>",520
+gate,batch-8-1,"k_moe_gu_g<5, 4>",0
+gate,batch-8-1,"k_moe_gu_g<5, 2>",640
+gate,batch-8-2,"k_moe_gu_g<5, 4>",480
+gate,batch-8-2,"k_moe_gu_g<5, 2>",80
+gate,solo-1-0,"k_moe_gu_g<5, 4>",0
+gate,solo-1-0,"k_moe_gu_g<5, 2>",0
+gate,batch-1-1,"k_moe_gu_g<5, 4>",0
+gate,batch-1-1,"k_moe_gu_g<5, 2>",0
+down,batch-4-1,"k_moe_dn_g<0, 5, 0>",0
+down,batch-4-1,"k_moe_dn_g<0, 5, 1>",0
+down,batch-4-2,"k_moe_dn_g<0, 5, 0>",0
+down,batch-4-2,"k_moe_dn_g<0, 5, 1>",520
+down,batch-8-1,"k_moe_dn_g<0, 5, 0>",0
+down,batch-8-1,"k_moe_dn_g<0, 5, 1>",640
+down,batch-8-2,"k_moe_dn_g<0, 5, 0>",480
+down,batch-8-2,"k_moe_dn_g<0, 5, 1>",80
+down,solo-1-0,"k_moe_dn_g<0, 5, 0>",0
+down,solo-1-0,"k_moe_dn_g<0, 5, 1>",0
+down,batch-1-1,"k_moe_dn_g<0, 5, 0>",0
+down,batch-1-1,"k_moe_dn_g<0, 5, 1>",0
+narrow,batch-4-1,k_moe_dn_kf_sm86,640
+narrow,batch-4-2,k_moe_dn_kf_sm86,40
+narrow,batch-8-1,k_moe_dn_kf_sm86,40
+narrow,batch-8-2,k_moe_dn_kf_sm86,40
+narrow,solo-1-0,k_moe_dn_kf_sm86,1240
+narrow,solo-1-1,k_moe_dn_kf_sm86,640
+narrow,batch-1-1,k_moe_dn_kf_sm86,640
+narrow,batch-2-1,k_moe_dn_kf_sm86,640
+gdn,batch-4-1,sm86_conv_rows,480
+gdn,batch-4-1,sm86_rec_rows,480
+gdn,batch-4-2,sm86_conv_rows,420
+gdn,batch-4-2,sm86_rec_rows,420
+gdn,batch-8-1,sm86_conv_rows,510
+gdn,batch-8-1,sm86_rec_rows,510
+gdn,batch-8-2,sm86_conv_rows,90
+gdn,batch-8-2,sm86_rec_rows,90
+gdn,solo-1-0,sm86_conv_rows,0
+gdn,solo-1-0,sm86_rec_rows,0
+gdn,solo-1-1,sm86_conv_rows,0
+gdn,solo-1-1,sm86_rec_rows,0
+gdn,batch-1-1,sm86_conv_rows,480
+gdn,batch-1-1,sm86_rec_rows,480
+gdn,batch-2-1,sm86_conv_rows,480
+gdn,batch-2-1,sm86_rec_rows,480
+raw,solo-1-0,k_qsa_rowp<1>,0
+raw,long-1-0,k_qsa_rowp<1>,160
+raw,solo-1-1,k_qsa_rowp<1>,0
+raw,batch-1-1,k_qsa_rowp<1>,0
+raw,batch-4-1,k_qsa_rowp<1>,0
+raw,batch-8-1,k_qsa_rowp<1>,0
+attention,solo-1-0,sm86_qd_tiles,310
+attention,solo-1-0,sm86_qd_end,310
+attention,long-1-0,sm86_qd_tiles,310
+attention,long-1-0,sm86_qd_end,310
+attention,solo-1-1,sm86_qd_tiles,0
+attention,solo-1-1,sm86_qd_end,0
+attention,batch-1-1,sm86_qd_tiles,0
+attention,batch-1-1,sm86_qd_end,0
+attention,batch-4-1,sm86_qd_tiles,0
+attention,batch-4-1,sm86_qd_end,0
+attention,batch-8-1,sm86_qd_tiles,0
+attention,batch-8-1,sm86_qd_end,0
+projection,solo-1-0,k_qkv_pack,310
+projection,solo-1-0,k_qkv_packed,310
+projection,long-1-0,k_qkv_pack,310
+projection,long-1-0,k_qkv_packed,310
+projection,solo-1-1,k_qkv_pack,160
+projection,solo-1-1,k_qkv_packed,160
+projection,batch-1-1,k_qkv_pack,160
+projection,batch-1-1,k_qkv_packed,160
+projection,batch-4-1,k_qkv_pack,160
+projection,batch-4-1,k_qkv_packed,160
+projection,batch-8-1,k_qkv_pack,10
+projection,batch-8-1,k_qkv_packed,10
+hc,solo-1-0,k_hc_norm_overlap,2511
+hc,solo-1-0,k_hc_mid_overlap,2511
+hc,long-1-0,k_hc_norm_overlap,2511
+hc,long-1-0,k_hc_mid_overlap,2511
+hc,solo-1-1,k_hc_norm_overlap,0
+hc,solo-1-1,k_hc_mid_overlap,0
+hc,batch-1-1,k_hc_norm_overlap,0
+hc,batch-1-1,k_hc_mid_overlap,0
+hc,batch-4-1,k_hc_norm_overlap,0
+hc,batch-4-1,k_hc_mid_overlap,0
+hc,batch-8-1,k_hc_norm_overlap,0
+hc,batch-8-1,k_hc_mid_overlap,0
+index,solo-1-0,k_idx_sample_select,0
+index,long-1-0,k_idx_sample_select,310
+index,solo-1-1,k_idx_sample_select,0
+index,batch-1-1,k_idx_sample_select,176
+index,batch-4-1,k_idx_sample_select,176
+index,batch-8-1,k_idx_sample_select,11

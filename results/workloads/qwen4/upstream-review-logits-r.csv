@@ -1,0 +1,3 @@
+run,gpu,build,flags,arm,resident,turns,new_tokens,output_checked,logits_checked,prefill_ms,decode_ms,total_ms,prefill_tps,decode_tps
+exact2r-b,1,context-stack,FLASH_Q35_SM86_CONTEXT=1,b,40960,6,148438,1572,1572,15704.893,11627.198,27332.129,9451.704,134.684
+exact2r-abc,1,model-stack,FLASH_Q35_SM86_DECODE=1 FLASH_Q35_SM86_CONTEXT=1 FLASH_MOE_GU_16=1 FLASH_MOE_DN_COMPACT=1,abc,40960,6,148438,1572,1572,15992.027,10338.042,26330.115,9282.001,151.479

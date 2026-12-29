@@ -1,0 +1,177 @@
+diff --git a/docs/advanced.md b/docs/advanced.md
+index 2382d73..5918329 100644
+--- a/docs/advanced.md
++++ b/docs/advanced.md
+@@ -733,6 +733,7 @@ row below or the [model page](models/qwen4-35b-a3b.md) says otherwise.
+ | `FLASH_HEAD_INT8` | 0 | with `FLASH_HEAD4R` on, the INT8 head (about 0.5 GB of VRAM) is not loaded, and that memory goes to the expert cache and KV; every row, sampled ones included, then takes the two-stage head. 1 = keep the INT8 head for the rows below (the head is also kept when the draft vocabulary file is missing or `FLASH_DRAFT_BAL=0`) |
+ | `FLASH_HEAD4R_SAMPLE` / `FLASH_HEAD4R_TOPK` | 1 / 20 (Flash-Next: 0 / 20) | only while the INT8 head is loaded (`FLASH_HEAD_INT8=1`): sampled rows take the two-stage head when no grammar mask or token ban applies and every sampling request in the step has a `top_k` of at most `FLASH_HEAD4R_TOPK`; others use the INT8 head. 0 = sampled rows always use the INT8 head |
+ | `FLASH_QSA_ROWT` / `FLASH_QSA_ROWT_TP` | 1 / 1 | prefill: the sparse-attention rows of a long prompt run in a tensor-core form that packs the 8 query heads of each key head into one tile (`_TP`: also on 2 cards). Faster prefill; the results differ only by rounding. I checked this row, `FLASH_QSA_ROWP` and `FLASH_PFSEL_MAX` together on December 10, 2026 against a BF16 reference at 10K-64K tokens (1 and 2 cards, A-KF and A-INT6): no difference beyond the rounding noise of the exact path. 0 = the per-row kernel |
++| `FLASH_QSA_RAW_KV` | 0 | Qwen4, SM86, one card without context parallelism: with `FLASH_QSA_ROWP`, stage FP8 K/V in shared memory and expand to FP16 in the MMA registers. Other plans, devices and KV formats use the standard path. |
+ | `FLASH_QSA_ROWP` | 1 | with `FLASH_QSA_ROWT`: two prompt rows at a time over their shared selected blocks. 0 = one row at a time |
+ | `FLASH_PFSEL_MAX` | 0 (Flash-Next: 8192) | the prompt position from which prefill rows attend one row (or, with `FLASH_QSA_ROWP`, two rows) at a time, in the tile form of `FLASH_QSA_ROWT`, instead of through the block-selection prefill kernel; Qwen4 does this from the first position. 8192 = Flash-Next's split |
+ | `FLASH_W4PF8` | 1 (Flash-Next: 0) | checkpoint B (dense layers INT4): prefill expands each dense INT4 matrix to INT8 when it is used (the same values) and runs the INT8 matrix path the A checkpoints use; decode keeps INT4. 0 = INT4 matrix kernels in prefill |
+diff --git a/src/models/qfn/engine.h b/src/models/qfn/engine.h
+index 888cc1d..f7dd069 100644
+--- a/src/models/qfn/engine.h
++++ b/src/models/qfn/engine.h
+@@ -1897,6 +1897,8 @@ private:
+         return false;
+ #endif
+     }
++    int rowp_sm_ = -1;
++    bool rowp_raw_attr_ = false;
+     bool rowp_attr_ = false;            // [q4pf-rowp] k_qsa_rowp attributes set
+     bool rowt_attr_ = false;            // [q4pf-rowt] k_qsa_rowt attributes set
+     bool pfdec_ = false;                // this prefill batch's QSA attention per row (k_qsa_dec), kPfselMax
+diff --git a/src/models/qfn/kernels/attention_qsa_dec.cuh b/src/models/qfn/kernels/attention_qsa_dec.cuh
+index c0d1f3c..54da2e9 100644
+--- a/src/models/qfn/kernels/attention_qsa_dec.cuh
++++ b/src/models/qfn/kernels/attention_qsa_dec.cuh
+@@ -791,6 +791,7 @@ __device__ __forceinline__ void rp_tile(RpRow& R, float sc[4], const float* kss,
+     ps[g + 8][2 * t4] = __float2half_rn(sc[2] * vg8);
+     ps[g + 8][2 * t4 + 1] = __float2half_rn(sc[3] * vg8);
+ }
++template <bool RawKV = false>
+ __global__ void __launch_bounds__(128, 2) k_qsa_rowp(const float* __restrict__ qb, const uint8_t* __restrict__ kc,
+                                                      const uint8_t* __restrict__ vc, const float* __restrict__ ks,
+                                                      const float* __restrict__ vs, const int* __restrict__ pos0, const __grid_constant__ AttnDst dst,
+@@ -798,6 +799,7 @@ __global__ void __launch_bounds__(128, 2) k_qsa_rowp(const float* __restrict__ q
+                                                      int lbmax, int m, const int* __restrict__ rbase, KvMap km, bool q16 = false) { QE_IDLE_PROBE_SITE;
+     constexpr int HPG = NQ / NKV;
+     static_assert(HPG == 8, "k_qsa_rowp: 8 q heads per kv head");
++    static_assert(!RawKV || (HD == 256 && QD_KEYS == 16), "raw KV tile dimensions");
+     extern __shared__ __align__(16) unsigned char qd_sm[];
+     __shared__ unsigned s_s;
+     __shared__ float wm[4][16], wl[4][16];
+@@ -905,10 +907,15 @@ __global__ void __launch_bounds__(128, 2) k_qsa_rowp(const float* __restrict__ q
+ #pragma unroll
+             for (int c = 0; c < 8; c++) {
+                 const uint4 kw = ok ? __ldg(kp + c) : make_uint4(0, 0, 0, 0);
+-                uint32_t kh[8];
+-                f8x4_h(kw.x, kh[0], kh[1]); f8x4_h(kw.y, kh[2], kh[3]); f8x4_h(kw.z, kh[4], kh[5]); f8x4_h(kw.w, kh[6], kh[7]);
+-                uint4* kd = reinterpret_cast<uint4*>(Ks + key * QD_SROW + hf * 128 + c * 16);
+-                kd[0] = make_uint4(kh[0], kh[1], kh[2], kh[3]); kd[1] = make_uint4(kh[4], kh[5], kh[6], kh[7]);
++                if constexpr (RawKV) {
++                    auto* kd = reinterpret_cast<uint4*>(reinterpret_cast<uint8_t*>(Ks) + key * (HD + 16) + hf * 128 + c * 16);
++                    *kd = kw;
++                } else {
++                    uint32_t kh[8];
++                    f8x4_h(kw.x, kh[0], kh[1]); f8x4_h(kw.y, kh[2], kh[3]); f8x4_h(kw.z, kh[4], kh[5]); f8x4_h(kw.w, kh[6], kh[7]);
++                    uint4* kd = reinterpret_cast<uint4*>(Ks + key * QD_SROW + hf * 128 + c * 16);
++                    kd[0] = make_uint4(kh[0], kh[1], kh[2], kh[3]); kd[1] = make_uint4(kh[4], kh[5], kh[6], kh[7]);
++                }
+             }
+             if (hf == 0) {
+                 kss[key] = ok ? *ksr * 256.f : 0.f;
+@@ -921,7 +928,16 @@ __global__ void __launch_bounds__(128, 2) k_qsa_rowp(const float* __restrict__ q
+ #pragma unroll
+         for (int kk = 0; kk < HD / 16; kk++) {
+             uint32_t a[4];
+-            ta_ldsm4(a, Ks + ((lane & 7) + ((lane >> 3) & 1) * 8) * QD_SROW + kk * 16 + (lane >> 4) * 8);
++            if constexpr (RawKV) {
++#pragma unroll
++                for (int h = 0; h < 2; ++h) {
++                    const auto* q = reinterpret_cast<const unsigned short*>(
++                        reinterpret_cast<const uint8_t*>(Ks) + (g + h * 8) * (HD + 16) + kk * 16 + t4 * 2);
++                    f8x4_h(unsigned(q[0]) | (unsigned(q[4]) << 16), a[h], a[h + 2]);
++                }
++            } else {
++                ta_ldsm4(a, Ks + ((lane & 7) + ((lane >> 3) & 1) * 8) * QD_SROW + kk * 16 + (lane >> 4) * 8);
++            }
+             if (r0) mma16(sc0, a, qf[0][kk][0], qf[0][kk][1]);
+             if (r1) mma16(sc1, a, qf[1][kk][0], qf[1][kk][1]);
+         }
+@@ -933,10 +949,15 @@ __global__ void __launch_bounds__(128, 2) k_qsa_rowp(const float* __restrict__ q
+ #pragma unroll
+             for (int c = 0; c < 8; c++) {
+                 const uint4 vw = vok ? __ldg(vrow + c) : make_uint4(0, 0, 0, 0);
+-                uint32_t vh[8];
+-                f8x4_h(vw.x, vh[0], vh[1]); f8x4_h(vw.y, vh[2], vh[3]); f8x4_h(vw.z, vh[4], vh[5]); f8x4_h(vw.w, vh[6], vh[7]);
+-                uint4* vd = reinterpret_cast<uint4*>(Vs + key * QD_SROW + hf * 128 + c * 16);
+-                vd[0] = make_uint4(vh[0], vh[1], vh[2], vh[3]); vd[1] = make_uint4(vh[4], vh[5], vh[6], vh[7]);
++                if constexpr (RawKV) {
++                    auto* vd = reinterpret_cast<uint4*>(reinterpret_cast<uint8_t*>(Vs) + key * (HD + 16) + hf * 128 + c * 16);
++                    *vd = vw;
++                } else {
++                    uint32_t vh[8];
++                    f8x4_h(vw.x, vh[0], vh[1]); f8x4_h(vw.y, vh[2], vh[3]); f8x4_h(vw.z, vh[4], vh[5]); f8x4_h(vw.w, vh[6], vh[7]);
++                    uint4* vd = reinterpret_cast<uint4*>(Vs + key * QD_SROW + hf * 128 + c * 16);
++                    vd[0] = make_uint4(vh[0], vh[1], vh[2], vh[3]); vd[1] = make_uint4(vh[4], vh[5], vh[6], vh[7]);
++                }
+             }
+         }
+         __syncwarp();
+@@ -951,7 +972,20 @@ __global__ void __launch_bounds__(128, 2) k_qsa_rowp(const float* __restrict__ q
+ #pragma unroll
+         for (int dp = 0; dp < HD / 16; dp++) {
+             uint32_t a[4];
+-            ta_ldsm4t(a, Vs + ((lane & 7) + (lane >> 4) * 8) * QD_SROW + dp * 16 + ((lane >> 3) & 1) * 8);
++            if constexpr (RawKV) {
++                const auto* ptr = reinterpret_cast<const uint8_t*>(Vs) + (lane & 15) * (HD + 16) + dp * 16;
++                const unsigned addr = (unsigned)__cvta_generic_to_shared(ptr);
++                unsigned v[2];
++                asm volatile("ldmatrix.sync.aligned.m8n8.x2.trans.shared.b16 {%0,%1}, [%2];"
++                             : "=r"(v[0]), "=r"(v[1]) : "r"(addr));
++#pragma unroll
++                for (int h = 0; h < 2; ++h) {
++                    a[2 * h] = ((v[h] << 7) & 0x3f803f80u) | ((v[h] << 8) & 0x80008000u);
++                    a[2 * h + 1] = ((v[h] >> 1) & 0x3f803f80u) | (v[h] & 0x80008000u);
++                }
++            } else {
++                ta_ldsm4t(a, Vs + ((lane & 7) + (lane >> 4) * 8) * QD_SROW + dp * 16 + ((lane >> 3) & 1) * 8);
++            }
+             if (r0) mma16(st[0].o[dp], a, pb[0][0], pb[0][1]);
+             if (r1) mma16(st[1].o[dp], a, pb[1][0], pb[1][1]);
+         }
+@@ -987,7 +1021,9 @@ __global__ void __launch_bounds__(128, 2) k_qsa_rowp(const float* __restrict__ q
+                 for (int dp = 0; dp < HD / 16; dp++)
+ #pragma unroll
+                     for (int e = 0; e < 4; e++) {
+-                        const int d = dp * 16 + g + (e >> 1) * 8, h = 8 * r + 2 * t4 + (e & 1);
++                        // Packed FP8 transpose places even and odd dimensions in separate fragments.
++                        const int d = dp * 16 + (RawKV ? 2 * g + (e >> 1) : g + (e >> 1) * 8);
++                        const int h = 8 * r + 2 * t4 + (e & 1);
+                         float* q = acc_s + (size_t)h * QD_MS + d;
+                         float a = __fmul_rn(st[r].o[dp][e], (e & 1) ? fb[r] : fa[r]);
+                         if (w != 0) a = __fadd_rn(*q, a);
+diff --git a/src/models/qfn/step_layer.cuh b/src/models/qfn/step_layer.cuh
+index ae39b0b..b143d28 100644
+--- a/src/models/qfn/step_layer.cuh
++++ b/src/models/qfn/step_layer.cuh
+@@ -928,12 +928,32 @@ void Worker::qsa(Layer& L, int li, int pos, int m) {
+                     static const bool rowp = env_int("FLASH_QSA_ROWP", 1) != 0;
+                     if (rowp) {
+                         if (!rowp_attr_) {
+-                            CUDA_CHECK(cudaFuncSetAttribute(k_qsa_rowp, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)QD_SMEM1));
+-                            CUDA_CHECK(cudaFuncSetAttribute(k_qsa_rowp, cudaFuncAttributePreferredSharedMemoryCarveout, (int)cudaSharedmemCarveoutMaxShared));
++                            CUDA_CHECK(cudaFuncSetAttribute(k_qsa_rowp<false>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)QD_SMEM1));
++                            CUDA_CHECK(cudaFuncSetAttribute(k_qsa_rowp<false>, cudaFuncAttributePreferredSharedMemoryCarveout, (int)cudaSharedmemCarveoutMaxShared));
+                             rowp_attr_ = true;
+                         }
+-                        k_qsa_rowp<<<dim3(NKV, (mr + 1) / 2), 128, QD_SMEM1, st_>>>(qb, L.kc, L.vc, L.ks, L.vs, pp, d, p_, xq, sel_on_ ? isel_ : nullptr,
+-                                                                                   insel_, lbmax, mr, rbcur_, kvmap(L), q16);
++                        static const bool raw_kv = env_int("FLASH_QSA_RAW_KV", 0) != 0;
++                        bool raw = raw_kv && !cp_on() && p_.ngpu == 1 && p_.rank == 0 && !p_.pp() && p_.first() && p_.last() &&
++                                   p_.own0 == 0 && p_.own == p_.period && lbmax > 0;
++                        if (raw && rowp_sm_ < 0) {
++                            int major = 0, minor = 0;
++                            CUDA_CHECK(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev_));
++                            CUDA_CHECK(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev_));
++                            rowp_sm_ = major * 10 + minor;
++                        }
++                        raw = raw && rowp_sm_ == 86;
++                        if (raw) {
++                            if (!rowp_raw_attr_) {
++                                CUDA_CHECK(cudaFuncSetAttribute(k_qsa_rowp<true>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)QD_SMEM1));
++                                CUDA_CHECK(cudaFuncSetAttribute(k_qsa_rowp<true>, cudaFuncAttributePreferredSharedMemoryCarveout, (int)cudaSharedmemCarveoutMaxShared));
++                                rowp_raw_attr_ = true;
++                            }
++                            k_qsa_rowp<true><<<dim3(NKV, (mr + 1) / 2), 128, QD_SMEM1, st_>>>(
++                                qb, L.kc, L.vc, L.ks, L.vs, pp, d, p_, xq, sel_on_ ? isel_ : nullptr, insel_, lbmax, mr, rbcur_, kvmap(L), q16);
++                        } else {
++                            k_qsa_rowp<false><<<dim3(NKV, (mr + 1) / 2), 128, QD_SMEM1, st_>>>(
++                                qb, L.kc, L.vc, L.ks, L.vs, pp, d, p_, xq, sel_on_ ? isel_ : nullptr, insel_, lbmax, mr, rbcur_, kvmap(L), q16);
++                        }
+                     } else
+                     k_qsa_rowt<0><<<dim3(NKV, mr), 128, QD_SMEM1, st_>>>(qb, L.kc, L.vc, L.ks, L.vs, pp, d, p_, xq, sel_on_ ? isel_ : nullptr, insel_,
+                                                                      lbmax, rbcur_, kvmap(L), q16);
