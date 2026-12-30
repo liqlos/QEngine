@@ -1,0 +1,1664 @@
+{
+  "schema": "sm86.p0_fixture.v1",
+  "fixture_id": "p0-coding-v1",
+  "source_commit": "f7c85f0a50f68ea2da63ae4a3e7264d61708f303",
+  "tokenizer_sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e",
+  "chat_template_sha256": "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0",
+  "tokenizer_config_sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15",
+  "special_tokens": {
+    "endoftext": 248044,
+    "im_start": 248045,
+    "im_end": 248046,
+    "think": 248068,
+    "end_think": 248069
+  },
+  "engine_target": {
+    "name": "QEngine",
+    "version": "2.7.1",
+    "commit": "6c62e6df7fdcff2eb86e2636c5f5825da7a6deab"
+  },
+  "kv_settings": {
+    "pool_tokens": 229376,
+    "max_seqs": 8,
+    "archive_gb": 6,
+    "graph_mb": 96,
+    "page_align": 512
+  },
+  "sampling": {
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "top_k": 40,
+    "min_p": 0.0,
+    "seed": 13
+  },
+  "comparison_matrix": {
+    "arms": [
+      "native_step",
+      "native_step_batch",
+      "fast_step_batch"
+    ],
+    "session_counts": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "k_values": [
+      0,
+      1,
+      2
+    ],
+    "repeat_orders": [
+      "forward",
+      "reversed"
+    ],
+    "stop_policies": {
+      "fixed_step_control": "ignore_eos_to_max_tokens",
+      "broker_realism": "eos_or_max_tokens"
+    }
+  },
+  "telemetry_fields": [
+    "request_id",
+    "scenario",
+    "tier",
+    "arm",
+    "k",
+    "n",
+    "repeat",
+    "order",
+    "admission_index",
+    "arrival_ms",
+    "prompt_tokens",
+    "cached_tokens",
+    "output_tokens",
+    "queue_wait_ms",
+    "prefill_wait_ms",
+    "ttft_ms",
+    "itl_ms",
+    "e2e_ms",
+    "active_segments",
+    "verify_rows",
+    "selected_path",
+    "draft_ms",
+    "verify_ms",
+    "expert_misses",
+    "pcie_h2d_bytes",
+    "accepted_drafts",
+    "proposed_drafts",
+    "output_sha256",
+    "logit_row_sha256"
+  ],
+  "tokens_file": "p0-coding-v1.tokens.json.gz",
+  "tokens_file_sha256": "c1c55bffa30e8b3a68d99faf42c11aa4e8d9ddb8b734b28402f6764cbf028609",
+  "tiers": {
+    "short": {
+      "tasks": [
+        {
+          "id": "t0_replay",
+          "title": "Audit replay integrity and propose prompt-cache invalidation tests",
+          "primary_source": "replay/session_replay.py",
+          "sources": [
+            "replay/session_replay.py"
+          ],
+          "target_tokens": 768,
+          "prompt_tokens": 766,
+          "max_tokens": 512,
+          "token_ids_sha256": "c4037d44f2e87e8ef87cdcad46d57d5b42dcf3f6067a2e53be308db4ef70857d",
+          "rendered_sha256": "303a13937959f047b271bbbc5ea4e949be43651a15d934468c4c7d4e8ba034af"
+        },
+        {
+          "id": "t1_hc",
+          "title": "Review numerical stability and synchronization of the HC kernels",
+          "primary_source": "kernels/state/hc_groups.cuh",
+          "sources": [
+            "kernels/state/hc_groups.cuh"
+          ],
+          "target_tokens": 896,
+          "prompt_tokens": 883,
+          "max_tokens": 512,
+          "token_ids_sha256": "10e74943bd6b704bea3491a2ef16f7891a2b16d729fd4a042509fabdd13d5848",
+          "rendered_sha256": "22a8c2c3fa77b84f0ecbbbadfc2df198cc674f6342d5d968ce4f6bafc2189940"
+        },
+        {
+          "id": "t2_idx",
+          "title": "Trace memory bounds and tie handling in attention index selection",
+          "primary_source": "kernels/attention/idx_sample.cuh",
+          "sources": [
+            "kernels/attention/idx_sample.cuh"
+          ],
+          "target_tokens": 1024,
+          "prompt_tokens": 1024,
+          "max_tokens": 512,
+          "token_ids_sha256": "70705c216fc719abcc352f1355f1d40afcbb31f4121443b245444fbcc1569034",
+          "rendered_sha256": "4ff87ec78494d81787afb6c8dedef7a3c5434f60b2efb45228ee04d5730f5c5e"
+        },
+        {
+          "id": "t3_moe_down",
+          "title": "Analyze the MoE down projection for register pressure and race risks",
+          "primary_source": "kernels/moe/down_one.cuh",
+          "sources": [
+            "kernels/moe/down_one.cuh"
+          ],
+          "target_tokens": 1152,
+          "prompt_tokens": 1151,
+          "max_tokens": 512,
+          "token_ids_sha256": "2e4c108683cb033fbaac5bf60c73b99df341caff33a23f93b39ef6e8b857c46a",
+          "rendered_sha256": "37f2939a17ce517fa46de99cf197498e69e186a63d6e2ee429ea732015547ac5"
+        },
+        {
+          "id": "t4_broker",
+          "title": "Audit the broker streaming measurements and design fair A/B comparisons",
+          "primary_source": "opencode/opencode_ab.py",
+          "sources": [
+            "opencode/opencode_ab.py"
+          ],
+          "target_tokens": 1280,
+          "prompt_tokens": 1265,
+          "max_tokens": 512,
+          "token_ids_sha256": "c7cfa84b5a510b782b25bb4afe552d3edee9f52a44b8c162e5fd32ba61c79208",
+          "rendered_sha256": "a271481027c08a88ce1da4e8739bc9db07d8a6ec746ed29670da24fc80b2a8be"
+        },
+        {
+          "id": "t5_pp_gate",
+          "title": "Review INT8 gate pipeline staging and shared-memory lifetime",
+          "primary_source": "kernels/prefill/pp_gate_stream.cuh",
+          "sources": [
+            "kernels/prefill/pp_gate_stream.cuh"
+          ],
+          "target_tokens": 1408,
+          "prompt_tokens": 1405,
+          "max_tokens": 512,
+          "token_ids_sha256": "7167fd8b6f8f21b66a7ad13b2f18d524a6a295b2e8307f82a5003a853bf51bad",
+          "rendered_sha256": "bbaec2375a41fd1213258780a7d9eae18b3fadafbcda1c86c6a7e960033b54ea"
+        },
+        {
+          "id": "t6_verifier",
+          "title": "Find failure modes in the decode verifier and propose regression fixtures",
+          "primary_source": "replay/decode.py",
+          "sources": [
+            "replay/decode.py"
+          ],
+          "target_tokens": 1536,
+          "prompt_tokens": 1432,
+          "max_tokens": 512,
+          "token_ids_sha256": "7018fa75edf9c03bbbc7e5b8fb4decee69ddb959e2c395e7ac2489ffce2a7f3e",
+          "rendered_sha256": "e71b11c1a2d5dbe3155c6c932cca33d6ba28ec8f411e5082eada35786bf9d5ea"
+        },
+        {
+          "id": "t7_qsa",
+          "title": "Analyze QSA memory traffic and explain how to verify exactness",
+          "primary_source": "kernels/attention/qsa_pipe.cuh",
+          "sources": [
+            "kernels/attention/qsa_pipe.cuh"
+          ],
+          "target_tokens": 1664,
+          "prompt_tokens": 1661,
+          "max_tokens": 512,
+          "token_ids_sha256": "e6701a77e916f858098620addda603ac3bfa2f0905e241543ca7db2c4ce7a8f9",
+          "rendered_sha256": "f4aa131f33cea74bd800e4549038a4906a028249f3e5d3329ed4b61457f21f94"
+        }
+      ]
+    },
+    "long": {
+      "tasks": [
+        {
+          "id": "t0_replay",
+          "title": "Audit replay integrity and propose prompt-cache invalidation tests",
+          "primary_source": "replay/session_replay.py",
+          "sources": [
+            "replay/session_replay.py",
+            "replay/session_traces.py",
+            "replay/compare_replay.py",
+            "replay/dialogue.py"
+          ],
+          "target_tokens": 8192,
+          "prompt_tokens": 8189,
+          "max_tokens": 1536,
+          "token_ids_sha256": "e3de1c4fe4e4d4956518ca5cf033f1e782c7fb61c354ccb467064936c9e02407",
+          "rendered_sha256": "a6eda80c0e59791a804ca9f0994424e931f81b8731cbcaf023a3223c897ac44e"
+        },
+        {
+          "id": "t1_hc",
+          "title": "Review numerical stability and synchronization of the HC kernels",
+          "primary_source": "kernels/state/hc_groups.cuh",
+          "sources": [
+            "kernels/state/hc_groups.cuh",
+            "kernels/state/hc.cu",
+            "kernels/state/hc_lane.cuh",
+            "kernels/state/hc_band.cuh"
+          ],
+          "target_tokens": 9216,
+          "prompt_tokens": 9214,
+          "max_tokens": 1536,
+          "token_ids_sha256": "0463c6bf3993a957cfe9190ad1019d7bfd42c6db825e4bf7be64d685a74336ae",
+          "rendered_sha256": "647dfaed286cb05c2463de8c7eb44d023a2cae489b87f5f01846b4ed5018a693"
+        },
+        {
+          "id": "t2_idx",
+          "title": "Trace memory bounds and tie handling in attention index selection",
+          "primary_source": "kernels/attention/idx_sample.cuh",
+          "sources": [
+            "kernels/attention/idx_sample.cuh",
+            "kernels/attention/idx.cu",
+            "kernels/attention/idx_cut.cuh"
+          ],
+          "target_tokens": 10240,
+          "prompt_tokens": 10238,
+          "max_tokens": 1536,
+          "token_ids_sha256": "a3e8c92dd04bba1d40c21f69b3c52e78a9116e49a8c50b9904b4e02f16281eb6",
+          "rendered_sha256": "bc3bc271ad95ab5484ed48b8a99d4b03348a20892a6ce8be190b18dee258bc1b"
+        },
+        {
+          "id": "t3_moe_down",
+          "title": "Analyze the MoE down projection for register pressure and race risks",
+          "primary_source": "kernels/moe/down_one.cuh",
+          "sources": [
+            "kernels/moe/down_one.cuh",
+            "kernels/moe/down_shuffle.cuh",
+            "kernels/moe/down.cu",
+            "kernels/moe/gu.cu"
+          ],
+          "target_tokens": 11264,
+          "prompt_tokens": 11237,
+          "max_tokens": 1536,
+          "token_ids_sha256": "980ab785cb8805f4f1a35487890f5e382f508cb29f531571512b7c7774945a1a",
+          "rendered_sha256": "24302e660690ded08750fbbe5f453093a14f46714c86e5efde2a4c7fdace57c2"
+        },
+        {
+          "id": "t4_broker",
+          "title": "Audit the broker streaming measurements and design fair A/B comparisons",
+          "primary_source": "opencode/opencode_ab.py",
+          "sources": [
+            "opencode/opencode_ab.py",
+            "opencode/parallel_ab.py",
+            "opencode/parallel_report.py",
+            "opencode/fixed_ab.py",
+            "broker/serve_ab.py",
+            "broker/switch_ab.sh",
+            "replay/workload.py",
+            "replay/sweep.py"
+          ],
+          "target_tokens": 12288,
+          "prompt_tokens": 12280,
+          "max_tokens": 1536,
+          "token_ids_sha256": "df0f261f4d11c097e7bafd491a813919f67b26a3b117f6eb9405be7da3137327",
+          "rendered_sha256": "343c767475fcfe814e691116c69d25af3d7325caa30b2131e31cb43d9311e00b"
+        },
+        {
+          "id": "t5_pp_gate",
+          "title": "Review INT8 gate pipeline staging and shared-memory lifetime",
+          "primary_source": "kernels/prefill/pp_gate_stream.cuh",
+          "sources": [
+            "kernels/prefill/pp_gate_stream.cuh",
+            "kernels/prefill/pp_gate_deep.cuh",
+            "kernels/prefill/pp_down.cuh",
+            "kernels/prefill/pp_gdn.cuh"
+          ],
+          "target_tokens": 13312,
+          "prompt_tokens": 13299,
+          "max_tokens": 1536,
+          "token_ids_sha256": "46dc2b51742003ccf71ecd64b808f7f10c1e55b7fc7a651b2cff0b38868db663",
+          "rendered_sha256": "feaa150cca9296f806318bfca215285dbeecf1e6818dcd4c2469a902ea546785"
+        },
+        {
+          "id": "t6_verifier",
+          "title": "Find failure modes in the decode verifier and propose regression fixtures",
+          "primary_source": "replay/decode.py",
+          "sources": [
+            "replay/decode.py",
+            "replay/stage_probe.py",
+            "replay/demo.py",
+            "kernels/prefill/pp_attn.cuh"
+          ],
+          "target_tokens": 14336,
+          "prompt_tokens": 14318,
+          "max_tokens": 1536,
+          "token_ids_sha256": "e2fd42404cb41bb0051581f365949679f36b052d7d411207dca8335bcbbceed0",
+          "rendered_sha256": "e28fe6cd786a001791bc8dba4e79d2c9a988627a34dd4bf92bd3cce0fa48a249"
+        },
+        {
+          "id": "t7_qsa",
+          "title": "Analyze QSA memory traffic and explain how to verify exactness",
+          "primary_source": "kernels/attention/qsa_pipe.cuh",
+          "sources": [
+            "kernels/attention/qsa_pipe.cuh",
+            "kernels/attention/qsa_cohort.cuh",
+            "kernels/attention/qsa_fast.cuh",
+            "kernels/prefill/pp_kf_tile2.cuh"
+          ],
+          "target_tokens": 15360,
+          "prompt_tokens": 15351,
+          "max_tokens": 1536,
+          "token_ids_sha256": "b50d430fed75c2c3b89981568390799d493aa9540ea57fa30da6ce51d4c6397a",
+          "rendered_sha256": "72c9d83e044dcda356b9883550920b6ef4626e431ba178096e8b6f6e9d2bdf4d"
+        }
+      ]
+    },
+    "prefix": {
+      "shared_prefix_source": "engine/patches/2.7.1/qfn271.patch",
+      "tasks": [
+        {
+          "id": "p0_replay",
+          "title": "Audit replay integrity and propose prompt-cache invalidation tests",
+          "focus_source": "replay/session_replay.py",
+          "prefix_tokens": 12282,
+          "suffix_tokens": 34,
+          "prompt_tokens": 12316,
+          "max_tokens": 512,
+          "suffix_ids_sha256": "ad391db1db3b57cff5897273c367b55e08b85b8ca789e7ea28957b7a7253c120",
+          "token_ids_sha256": "505926739d2c06621b14a10a6036cd7c1e2ff06daf225834eed3fc1622594336",
+          "suffix_text_sha256": "72bbd288c20819eedd95731fc67b6e5673e60053cb3e94e2e9d2135308ae9d0f"
+        },
+        {
+          "id": "p1_hc",
+          "title": "Review numerical stability and synchronization of the HC kernels",
+          "focus_source": "kernels/state/hc_groups.cuh",
+          "prefix_tokens": 12282,
+          "suffix_tokens": 35,
+          "prompt_tokens": 12317,
+          "max_tokens": 512,
+          "suffix_ids_sha256": "8d34aa589c8392816e0ef9fc9e1fca438b1e6744d28fc123645848f0d68c2766",
+          "token_ids_sha256": "7325ee4bbcb8366517a639f0301ed014e7d9778cf98e85daf345d91a49edc3b8",
+          "suffix_text_sha256": "d43ddcb63c5a29b8db58741c6c779c11b6cc901080d086ce48274ea1cca9365e"
+        },
+        {
+          "id": "p2_idx",
+          "title": "Trace memory bounds and tie handling in attention index selection",
+          "focus_source": "kernels/attention/idx_sample.cuh",
+          "prefix_tokens": 12282,
+          "suffix_tokens": 37,
+          "prompt_tokens": 12319,
+          "max_tokens": 512,
+          "suffix_ids_sha256": "d742eb6488e1bf61d7b05c4b9a1525df5af64b44b0d408e3b14e46271b2707af",
+          "token_ids_sha256": "d569fa919aeb17e231cdd3ef0bf7540319a38509261df9ed0e46c303718ee8ac",
+          "suffix_text_sha256": "d1753512853ca4ad67bae74179c0a4b87f4e0a6adfe52da2b060ff70b0ca73a8"
+        },
+        {
+          "id": "p3_moe_down",
+          "title": "Analyze the MoE down projection for register pressure and race risks",
+          "focus_source": "kernels/moe/down_one.cuh",
+          "prefix_tokens": 12282,
+          "suffix_tokens": 39,
+          "prompt_tokens": 12321,
+          "max_tokens": 512,
+          "suffix_ids_sha256": "6b1609795e9e36531c9fc65cae94ed1c37c089fc88cb580663648226fcc07860",
+          "token_ids_sha256": "5e441ad01429b605fa3a01f385dbff2adffec6db4166df813f6f04179e0d8dea",
+          "suffix_text_sha256": "a51f43fb0593606bb519c2a2c4cf875685659ce76a51f5ec446cb28a6ae2f613"
+        },
+        {
+          "id": "p4_broker",
+          "title": "Audit the broker streaming measurements and design fair A/B comparisons",
+          "focus_source": "opencode/opencode_ab.py",
+          "prefix_tokens": 12282,
+          "suffix_tokens": 36,
+          "prompt_tokens": 12318,
+          "max_tokens": 512,
+          "suffix_ids_sha256": "f7f740ecb3ba141fa29232a720548f7b855df50f250e46ceb3e9f9ff6c183c6b",
+          "token_ids_sha256": "0d6414f7757c2e4d3f0b80dd59a37a042e4888e0d9850919cad6636fb1d5f9e7",
+          "suffix_text_sha256": "48b10837e02058fb0802c39d478c213e1818ad73b77ee959d2bb39e5ca1dce68"
+        },
+        {
+          "id": "p5_pp_gate",
+          "title": "Review INT8 gate pipeline staging and shared-memory lifetime",
+          "focus_source": "kernels/prefill/pp_gate_stream.cuh",
+          "prefix_tokens": 12282,
+          "suffix_tokens": 38,
+          "prompt_tokens": 12320,
+          "max_tokens": 512,
+          "suffix_ids_sha256": "bd521158f40a0b6de6c035d6ea2e02629bb46b931a442ed0c5d16f805aa4c4ef",
+          "token_ids_sha256": "c445e77a0e6517b10fd8361f5da6065c9392a2431b170d0e43d194b132e9f560",
+          "suffix_text_sha256": "d9db4ed3b675901fddcda07715344b15c1de8df2e98463aa7d2b9aa67a0e9c5b"
+        },
+        {
+          "id": "p6_verifier",
+          "title": "Find failure modes in the decode verifier and propose regression fixtures",
+          "focus_source": "replay/decode.py",
+          "prefix_tokens": 12282,
+          "suffix_tokens": 34,
+          "prompt_tokens": 12316,
+          "max_tokens": 512,
+          "suffix_ids_sha256": "7e76428e1d061ebb7e26df1579ab614392cc177ae5404c437f231d41c20d7dec",
+          "token_ids_sha256": "4f53a24ec9e9460bd5ac6a1cb0e83fb52209c32dee848266b947ee90e7fc2095",
+          "suffix_text_sha256": "834e153a8014bb670e82e8a1129e9ad72a2a7616c671731baf0b97a0b7cd34cc"
+        },
+        {
+          "id": "p7_qsa",
+          "title": "Analyze QSA memory traffic and explain how to verify exactness",
+          "focus_source": "kernels/attention/qsa_pipe.cuh",
+          "prefix_tokens": 12282,
+          "suffix_tokens": 40,
+          "prompt_tokens": 12322,
+          "max_tokens": 512,
+          "suffix_ids_sha256": "69229a9d3bb5e47d4104697b1432bb6a503fee41647a6ecb4666545fea6ace85",
+          "token_ids_sha256": "a9c3be87415e748f1b761cdd388dc95bbeafc452c9b4ec4f639df82d00e2e208",
+          "suffix_text_sha256": "4fe121a348155e1f4ede67ba7abc521c29f843fa26b25de5c6ab81baf3a68845"
+        }
+      ],
+      "shared_prefix_lines": 527,
+      "shared_prefix_tokens": 12282,
+      "shared_prefix_sha256": "406dcd6895e14aecf69f6ea4b6f6513cfe2f568f30e5952f541f8e2dc294eb74",
+      "shared_prefix_text_sha256": "41bde2fd7eaf838670ca3984a7b8ab933fe6a9d898844dae2d3a991e6fb2e8ca"
+    }
+  },
+  "scenarios": {
+    "decode_sync": {
+      "short": {
+        "1": {
+          "decode_start": "after_all_prefill",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 766,
+          "total_max_output_tokens": 512,
+          "total_kv_reserved_tokens": 1536,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            }
+          ]
+        },
+        "2": {
+          "decode_start": "after_all_prefill",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 1649,
+          "total_max_output_tokens": 1024,
+          "total_kv_reserved_tokens": 3072,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 883,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            }
+          ]
+        },
+        "4": {
+          "decode_start": "after_all_prefill",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 3824,
+          "total_max_output_tokens": 2048,
+          "total_kv_reserved_tokens": 7168,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 883,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 1024,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 1151,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            }
+          ]
+        },
+        "8": {
+          "decode_start": "after_all_prefill",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 9587,
+          "total_max_output_tokens": 4096,
+          "total_kv_reserved_tokens": 15872,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 883,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 1024,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 1151,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 4,
+              "task_id": "t4_broker",
+              "arrival_ms": 0,
+              "prompt_tokens": 1265,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 5,
+              "task_id": "t5_pp_gate",
+              "arrival_ms": 0,
+              "prompt_tokens": 1405,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 6,
+              "task_id": "t6_verifier",
+              "arrival_ms": 0,
+              "prompt_tokens": 1432,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 7,
+              "task_id": "t7_qsa",
+              "arrival_ms": 0,
+              "prompt_tokens": 1661,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2560
+            }
+          ]
+        }
+      },
+      "long": {
+        "1": {
+          "decode_start": "after_all_prefill",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 8189,
+          "total_max_output_tokens": 1536,
+          "total_kv_reserved_tokens": 9728,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            }
+          ]
+        },
+        "2": {
+          "decode_start": "after_all_prefill",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 17403,
+          "total_max_output_tokens": 3072,
+          "total_kv_reserved_tokens": 20480,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 9214,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10752
+            }
+          ]
+        },
+        "4": {
+          "decode_start": "after_all_prefill",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 38878,
+          "total_max_output_tokens": 6144,
+          "total_kv_reserved_tokens": 45056,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 9214,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10752
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 10238,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 11776
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 11237,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 12800
+            }
+          ]
+        },
+        "8": {
+          "decode_start": "after_all_prefill",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 94126,
+          "total_max_output_tokens": 12288,
+          "total_kv_reserved_tokens": 106496,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 9214,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10752
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 10238,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 11776
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 11237,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 12800
+            },
+            {
+              "order": 4,
+              "task_id": "t4_broker",
+              "arrival_ms": 0,
+              "prompt_tokens": 12280,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 13824
+            },
+            {
+              "order": 5,
+              "task_id": "t5_pp_gate",
+              "arrival_ms": 0,
+              "prompt_tokens": 13299,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 14848
+            },
+            {
+              "order": 6,
+              "task_id": "t6_verifier",
+              "arrival_ms": 0,
+              "prompt_tokens": 14318,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 15872
+            },
+            {
+              "order": 7,
+              "task_id": "t7_qsa",
+              "arrival_ms": 0,
+              "prompt_tokens": 15351,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 16896
+            }
+          ]
+        }
+      }
+    },
+    "simultaneous": {
+      "short": {
+        "1": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 766,
+          "total_max_output_tokens": 512,
+          "total_kv_reserved_tokens": 1536,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            }
+          ]
+        },
+        "2": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 1649,
+          "total_max_output_tokens": 1024,
+          "total_kv_reserved_tokens": 3072,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 883,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            }
+          ]
+        },
+        "4": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 3824,
+          "total_max_output_tokens": 2048,
+          "total_kv_reserved_tokens": 7168,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 883,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 1024,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 1151,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            }
+          ]
+        },
+        "8": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 9587,
+          "total_max_output_tokens": 4096,
+          "total_kv_reserved_tokens": 15872,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 883,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 1024,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 1151,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 4,
+              "task_id": "t4_broker",
+              "arrival_ms": 0,
+              "prompt_tokens": 1265,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 5,
+              "task_id": "t5_pp_gate",
+              "arrival_ms": 0,
+              "prompt_tokens": 1405,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 6,
+              "task_id": "t6_verifier",
+              "arrival_ms": 0,
+              "prompt_tokens": 1432,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 7,
+              "task_id": "t7_qsa",
+              "arrival_ms": 0,
+              "prompt_tokens": 1661,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2560
+            }
+          ]
+        }
+      },
+      "long": {
+        "1": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 8189,
+          "total_max_output_tokens": 1536,
+          "total_kv_reserved_tokens": 9728,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            }
+          ]
+        },
+        "2": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 17403,
+          "total_max_output_tokens": 3072,
+          "total_kv_reserved_tokens": 20480,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 9214,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10752
+            }
+          ]
+        },
+        "4": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 38878,
+          "total_max_output_tokens": 6144,
+          "total_kv_reserved_tokens": 45056,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 9214,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10752
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 10238,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 11776
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 11237,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 12800
+            }
+          ]
+        },
+        "8": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 94126,
+          "total_max_output_tokens": 12288,
+          "total_kv_reserved_tokens": 106496,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 9214,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10752
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 10238,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 11776
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 11237,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 12800
+            },
+            {
+              "order": 4,
+              "task_id": "t4_broker",
+              "arrival_ms": 0,
+              "prompt_tokens": 12280,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 13824
+            },
+            {
+              "order": 5,
+              "task_id": "t5_pp_gate",
+              "arrival_ms": 0,
+              "prompt_tokens": 13299,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 14848
+            },
+            {
+              "order": 6,
+              "task_id": "t6_verifier",
+              "arrival_ms": 0,
+              "prompt_tokens": 14318,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 15872
+            },
+            {
+              "order": 7,
+              "task_id": "t7_qsa",
+              "arrival_ms": 0,
+              "prompt_tokens": 15351,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 16896
+            }
+          ]
+        }
+      }
+    },
+    "staggered": {
+      "short": {
+        "1": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 766,
+          "total_max_output_tokens": 512,
+          "total_kv_reserved_tokens": 1536,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            }
+          ]
+        },
+        "2": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 1649,
+          "total_max_output_tokens": 768,
+          "total_kv_reserved_tokens": 3072,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 350,
+              "prompt_tokens": 883,
+              "max_tokens": 256,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            }
+          ]
+        },
+        "4": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 3824,
+          "total_max_output_tokens": 1344,
+          "total_kv_reserved_tokens": 6144,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 350,
+              "prompt_tokens": 883,
+              "max_tokens": 256,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 700,
+              "prompt_tokens": 1024,
+              "max_tokens": 384,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 1050,
+              "prompt_tokens": 1151,
+              "max_tokens": 192,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            }
+          ]
+        },
+        "8": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 9587,
+          "total_max_output_tokens": 2592,
+          "total_kv_reserved_tokens": 14336,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 766,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 350,
+              "prompt_tokens": 883,
+              "max_tokens": 256,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 700,
+              "prompt_tokens": 1024,
+              "max_tokens": 384,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 1050,
+              "prompt_tokens": 1151,
+              "max_tokens": 192,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 1536
+            },
+            {
+              "order": 4,
+              "task_id": "t4_broker",
+              "arrival_ms": 1400,
+              "prompt_tokens": 1265,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 5,
+              "task_id": "t5_pp_gate",
+              "arrival_ms": 1750,
+              "prompt_tokens": 1405,
+              "max_tokens": 256,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 6,
+              "task_id": "t6_verifier",
+              "arrival_ms": 2100,
+              "prompt_tokens": 1432,
+              "max_tokens": 320,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            },
+            {
+              "order": 7,
+              "task_id": "t7_qsa",
+              "arrival_ms": 2450,
+              "prompt_tokens": 1661,
+              "max_tokens": 160,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 2048
+            }
+          ]
+        }
+      },
+      "long": {
+        "1": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 8189,
+          "total_max_output_tokens": 1536,
+          "total_kv_reserved_tokens": 9728,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            }
+          ]
+        },
+        "2": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 17403,
+          "total_max_output_tokens": 2304,
+          "total_kv_reserved_tokens": 19968,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 1200,
+              "prompt_tokens": 9214,
+              "max_tokens": 768,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10240
+            }
+          ]
+        },
+        "4": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 38878,
+          "total_max_output_tokens": 3968,
+          "total_kv_reserved_tokens": 43520,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 1200,
+              "prompt_tokens": 9214,
+              "max_tokens": 768,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10240
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 2400,
+              "prompt_tokens": 10238,
+              "max_tokens": 1152,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 11776
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 3600,
+              "prompt_tokens": 11237,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 11776
+            }
+          ]
+        },
+        "8": {
+          "decode_start": "immediate",
+          "warmup_shared_prefix": false,
+          "total_prompt_tokens": 94126,
+          "total_max_output_tokens": 7552,
+          "total_kv_reserved_tokens": 102912,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "t0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 8189,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 9728
+            },
+            {
+              "order": 1,
+              "task_id": "t1_hc",
+              "arrival_ms": 1200,
+              "prompt_tokens": 9214,
+              "max_tokens": 768,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 10240
+            },
+            {
+              "order": 2,
+              "task_id": "t2_idx",
+              "arrival_ms": 2400,
+              "prompt_tokens": 10238,
+              "max_tokens": 1152,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 11776
+            },
+            {
+              "order": 3,
+              "task_id": "t3_moe_down",
+              "arrival_ms": 3600,
+              "prompt_tokens": 11237,
+              "max_tokens": 512,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 11776
+            },
+            {
+              "order": 4,
+              "task_id": "t4_broker",
+              "arrival_ms": 4800,
+              "prompt_tokens": 12280,
+              "max_tokens": 1536,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 13824
+            },
+            {
+              "order": 5,
+              "task_id": "t5_pp_gate",
+              "arrival_ms": 6000,
+              "prompt_tokens": 13299,
+              "max_tokens": 640,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 14336
+            },
+            {
+              "order": 6,
+              "task_id": "t6_verifier",
+              "arrival_ms": 7200,
+              "prompt_tokens": 14318,
+              "max_tokens": 1024,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 15360
+            },
+            {
+              "order": 7,
+              "task_id": "t7_qsa",
+              "arrival_ms": 8400,
+              "prompt_tokens": 15351,
+              "max_tokens": 384,
+              "expected_cached_tokens": 0,
+              "kv_reserved_tokens": 15872
+            }
+          ]
+        }
+      }
+    },
+    "prefix_reuse": {
+      "prefix": {
+        "1": {
+          "decode_start": "after_prefix_warmup",
+          "warmup_shared_prefix": true,
+          "total_prompt_tokens": 12316,
+          "total_max_output_tokens": 512,
+          "total_kv_reserved_tokens": 13312,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "p0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 12316,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            }
+          ]
+        },
+        "2": {
+          "decode_start": "after_prefix_warmup",
+          "warmup_shared_prefix": true,
+          "total_prompt_tokens": 24633,
+          "total_max_output_tokens": 1024,
+          "total_kv_reserved_tokens": 26624,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "p0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 12316,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 1,
+              "task_id": "p1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 12317,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            }
+          ]
+        },
+        "4": {
+          "decode_start": "after_prefix_warmup",
+          "warmup_shared_prefix": true,
+          "total_prompt_tokens": 49273,
+          "total_max_output_tokens": 2048,
+          "total_kv_reserved_tokens": 53248,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "p0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 12316,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 1,
+              "task_id": "p1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 12317,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 2,
+              "task_id": "p2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 12319,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 3,
+              "task_id": "p3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 12321,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            }
+          ]
+        },
+        "8": {
+          "decode_start": "after_prefix_warmup",
+          "warmup_shared_prefix": true,
+          "total_prompt_tokens": 98549,
+          "total_max_output_tokens": 4096,
+          "total_kv_reserved_tokens": 106496,
+          "requests": [
+            {
+              "order": 0,
+              "task_id": "p0_replay",
+              "arrival_ms": 0,
+              "prompt_tokens": 12316,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 1,
+              "task_id": "p1_hc",
+              "arrival_ms": 0,
+              "prompt_tokens": 12317,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 2,
+              "task_id": "p2_idx",
+              "arrival_ms": 0,
+              "prompt_tokens": 12319,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 3,
+              "task_id": "p3_moe_down",
+              "arrival_ms": 0,
+              "prompt_tokens": 12321,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 4,
+              "task_id": "p4_broker",
+              "arrival_ms": 0,
+              "prompt_tokens": 12318,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 5,
+              "task_id": "p5_pp_gate",
+              "arrival_ms": 0,
+              "prompt_tokens": 12320,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 6,
+              "task_id": "p6_verifier",
+              "arrival_ms": 0,
+              "prompt_tokens": 12316,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            },
+            {
+              "order": 7,
+              "task_id": "p7_qsa",
+              "arrival_ms": 0,
+              "prompt_tokens": 12322,
+              "max_tokens": 512,
+              "expected_cached_tokens": 12282,
+              "kv_reserved_tokens": 13312
+            }
+          ]
+        }
+      }
+    }
+  }
+}

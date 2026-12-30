@@ -1,0 +1,66 @@
+diff --git a/docs/engine-settings.md b/docs/engine-settings.md
+index ba986a9..91ed365 100644
+--- a/docs/engine-settings.md
++++ b/docs/engine-settings.md
+@@ -513,6 +513,7 @@ row below or the [model page](models/qwen4-35b-a3b.md) says otherwise.
+ | `FLASH_QSA_ROWP` | 1 | with `FLASH_QSA_ROWT`: two prompt rows at a time over their shared selected blocks. 0 = one row at a time |
+ | `FLASH_PFSEL_MAX` | 0 (Flash-Next: 8192) | the prompt position from which prefill rows attend one row (or, with `FLASH_QSA_ROWP`, two rows) at a time, in the tile form of `FLASH_QSA_ROWT`, instead of through the block-selection prefill kernel; Qwen4 does this from the first position. 8192 = Flash-Next's split |
+ | `FLASH_W4PF8` | 1 (Flash-Next: 0) | checkpoint B (dense layers INT4): prefill expands each dense INT4 matrix to INT8 when it is used (the same values) and runs the INT8 matrix path the A checkpoints use; decode keeps INT4. 0 = INT4 matrix kernels in prefill |
++| `FLASH_ARCHIVE_PREFAULT` | 0 | On Linux, touch pageable archive buffers of at least 16 MiB in parallel before saving them. Qwen4 on one SM86 GPU with one slot, GPU KV, `FLASH_MTP_K=0` and `FLASH_DFLASH=0`. Pinned writes and restores are unchanged. Tuned on RTX 3090. |
+ | `FLASH_DN_FUSE`, `FLASH_DNO8` / `FLASH_DNO8W`, `QE_DNF_PREP2`, `FLASH_MOE_WT2`, `FLASH_MOE_DN2`, `FLASH_MOE_1WIN`, `FLASH_PFM_LEND`, `FLASH_IDX_SEG`, `FLASH_IDX_SEL1S`, `FLASH_QSA_MCOMB`, `FLASH_HCU3` / `FLASH_HCU3_TP`, `FLASH_XS_BLK`, `FLASH_WAIT_SLEEP` | on (`QE_DNF_PREP2` 3, `FLASH_XS_BLK` 8, `FLASH_WAIT_SLEEP` 0) | faster kernel forms that Qwen4 uses by default (Flash-Next keeps most of them off: they did not gain there; it uses `FLASH_IDX_SEG` too, same speed within 0.6 % at 2K-128K tokens, and `FLASH_HCU3` / `FLASH_HCU3_TP` for its prefill rows). Each gives the same output as its older form. 0 (`FLASH_WAIT_SLEEP=1`, `FLASH_XS_BLK=0`) = the older form, only to rule one out while debugging |
+ | `FLASH_CP_LEND_TAILS` | 1 | with the drafter loaded on 2 cards: when D3's band fits only without the big prefill batches' tail space, D3 wins; 0 = keep the big batches and drop D3 |
+ | `FLASH_VRAM_LOG` | 0 | 1 = one log line per VRAM-pressure check (own vs other processes' memory per card), to diagnose expert moves to host RAM |
+diff --git a/src/models/qfn/capi_kv.inc b/src/models/qfn/capi_kv.inc
+index 923846d..9d56db3 100644
+--- a/src/models/qfn/capi_kv.inc
++++ b/src/models/qfn/capi_kv.inc
+@@ -675,6 +675,20 @@
+             pieces(r, ps);
+             const size_t want = b.n[r] - (to_host || r ? 0 : b.tail), got = bytes_of(ps);  // (a read: the drafter's rows go their own way, load_state)
+             CHECK(got == want, "flash archive: blob size mismatch (%zu vs %zu)", got, want);  // (before any copy)
++#if defined(QE_Q35) && defined(__linux__)
++            if (archive_prefault && to_host && !b.pinned[r] && want >= (size_t(16) << 20) && !ppb &&
++                W[r]->num_slots() == 1 && !W[r]->dfl_on() && !W[r]->cp_on() && !W[r]->views()) {
++                // Fault in fresh pageable destinations in parallel before the driver writes them serially.
++                const size_t span = (want < (size_t(256) << 20) ? size_t(2) : size_t(64)) << 20;
++                constexpr int nt = 6;
++                flash_ng::NgPool::get().run(nt, [&](int k) {
++                    for (size_t base = k * span; base < want; base += nt * span)
++                        for (size_t i = base; i < std::min(want, base + span); i += 4096)
++                            b.p[r][i] = 0;
++                });
++                b.p[r][want - 1] = 0;
++            }
++#endif
+             size_t off = 0;
+             const cudaStream_t s = W[r]->stream();
+             for (auto& q : ps) {
+diff --git a/src/models/qfn/capi_load.inc b/src/models/qfn/capi_load.inc
+index 8921653..8647dbb 100644
+--- a/src/models/qfn/capi_load.inc
++++ b/src/models/qfn/capi_load.inc
+@@ -295,6 +295,10 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
+             cudaDeviceProp pr{};
+             const bool okp = cudaGetDeviceProperties(&pr, e->devs[i]) == cudaSuccess;
+             (void)cudaGetLastError();
++#if defined(QE_Q35) && defined(__linux__)
++            e->archive_prefault = okp && e->ng == 1 && pr.major == 8 && pr.minor == 6 && e->kmax == 0 &&
++                                  !kv_ram_mode() && env_int("FLASH_ARCHIVE_PREFAULT", 0);
++#endif
+             tots.push_back(vram_total_for_mode(okp ? (double)pr.totalGlobalMem : 0.0, i));
+         }
+         const int ism = flash_pp::smaller_card(tots);
+diff --git a/src/models/qfn/capi_state.inc b/src/models/qfn/capi_state.inc
+index 1a75b6e..b8747cf 100644
+--- a/src/models/qfn/capi_state.inc
++++ b/src/models/qfn/capi_state.inc
+@@ -457,6 +457,9 @@ struct PpHy {
+ struct FE {
+     std::vector<int> devs;
+     int ng = 3, ctx = 0, kmax = 3;
++#if defined(QE_Q35) && defined(__linux__)
++    bool archive_prefault = false;
++#endif
+     bool small = false;  // [small-vram] one small card (flash_pp::small_card): calibrated fit, slots before the context
+     int small_retry = 0;  // [small-vram] (review M2) loads after a load-time out of memory ([small-fix] in this process)
+     long long small_pool = 0;  // [small-fix] FLASH_KV=ram in small mode: the pool asked for (tokens; the fit caps it)

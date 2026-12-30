@@ -1,0 +1,762 @@
+diff --git a/docs/engine-settings.md b/docs/engine-settings.md
+index ba986a9..2d947d9 100644
+--- a/docs/engine-settings.md
++++ b/docs/engine-settings.md
+@@ -513,6 +513,7 @@ row below or the [model page](models/qwen4-35b-a3b.md) says otherwise.
+ | `FLASH_QSA_ROWP` | 1 | with `FLASH_QSA_ROWT`: two prompt rows at a time over their shared selected blocks. 0 = one row at a time |
+ | `FLASH_PFSEL_MAX` | 0 (Flash-Next: 8192) | the prompt position from which prefill rows attend one row (or, with `FLASH_QSA_ROWP`, two rows) at a time, in the tile form of `FLASH_QSA_ROWT`, instead of through the block-selection prefill kernel; Qwen4 does this from the first position. 8192 = Flash-Next's split |
+ | `FLASH_W4PF8` | 1 (Flash-Next: 0) | checkpoint B (dense layers INT4): prefill expands each dense INT4 matrix to INT8 when it is used (the same values) and runs the INT8 matrix path the A checkpoints use; decode keeps INT4. 0 = INT4 matrix kernels in prefill |
++| `FLASH_Q35_SM86_PREFILL` | 0 | 1 stages paired FP8 K/V tiles and quantizes gate/up activations before writing them to memory. Qwen4 KF4, INT8 shared experts and dense projections, resident FP8 KV, one SM86 GPU, up to 524,288 tokens. The device check covers all SM86 cards. Tested only on RTX 3090. |
+ | `FLASH_DN_FUSE`, `FLASH_DNO8` / `FLASH_DNO8W`, `QE_DNF_PREP2`, `FLASH_MOE_WT2`, `FLASH_MOE_DN2`, `FLASH_MOE_1WIN`, `FLASH_PFM_LEND`, `FLASH_IDX_SEG`, `FLASH_IDX_SEL1S`, `FLASH_QSA_MCOMB`, `FLASH_HCU3` / `FLASH_HCU3_TP`, `FLASH_XS_BLK`, `FLASH_WAIT_SLEEP` | on (`QE_DNF_PREP2` 3, `FLASH_XS_BLK` 8, `FLASH_WAIT_SLEEP` 0) | faster kernel forms that Qwen4 uses by default (Flash-Next keeps most of them off: they did not gain there; it uses `FLASH_IDX_SEG` too, same speed within 0.6 % at 2K-128K tokens, and `FLASH_HCU3` / `FLASH_HCU3_TP` for its prefill rows). Each gives the same output as its older form. 0 (`FLASH_WAIT_SLEEP=1`, `FLASH_XS_BLK=0`) = the older form, only to rule one out while debugging |
+ | `FLASH_CP_LEND_TAILS` | 1 | with the drafter loaded on 2 cards: when D3's band fits only without the big prefill batches' tail space, D3 wins; 0 = keep the big batches and drop D3 |
+ | `FLASH_VRAM_LOG` | 0 | 1 = one log line per VRAM-pressure check (own vs other processes' memory per card), to diagnose expert moves to host RAM |
+diff --git a/src/models/qfn/AGENTS.md b/src/models/qfn/AGENTS.md
+index 2daec14..386a8d7 100644
+--- a/src/models/qfn/AGENTS.md
++++ b/src/models/qfn/AGENTS.md
+@@ -37,6 +37,7 @@ model dir `src/models/qwen4/`). Namespace `flash`.
+ | `attention_qsa.cuh` | QSA KV reads, q / k prep, first attention form |
+ | `attention_qsa_dec.cuh` | QSA decode / verify form; transposed prefill forms (Qwen4) |
+ | `attention_qsa_prefill.cuh` | QSA prefill forms, split merge (block-selection form: `prefill_quant.cuh`) |
++| `attention_qsa_retain.cuh` | Qwen4 SM86 paired prefill with staged FP8 K/V |
+ | `attention_rope.cuh` | RoPE, M-RoPE, YaRN, image rows |
+ | `drafter_lookup.cuh` | lookup drafts in the step graph; `k_nonfinite` (lm_head input guard) |
+ | `drafter_verify.cuh` | speculative verify: acceptance, confidence, n-gram rows |
+@@ -46,6 +47,7 @@ model dir `src/models/qwen4/`). Namespace `flash`.
+ | `moe.cuh` | MoE expert GEMV (decode) |
+ | `moe_prefill.cuh` | MoE prefill: jobs, fp16 expert GEMMs (`k_moe_gu_pf2`, `k_moe_dn_pf`), slot sums |
+ | `moe_prefill_quant.cuh` | MoE prefill W4A8 GEMMs: `k_moe_gu_q`, `k_act_to_q`, `k_moe_dn_q`, `k_moe_dn_q2` (included by `prefill_quant.cuh`) |
++| `moe_prefill_rows.cuh` | Qwen4 SM86 prefill gate/up with fused activation quantization (included by `engine.cu`) |
+ | `prefill_gemm.cuh` | many-row GEMV / GEMM of prefill chunks (+ `k_qsa_comb`) |
+ | `prefill_quant.cuh` | own header: INT8 activation quant + dequant helpers, AGQ pack, W8A8 row GEMMs (`k_rows_qt` / `_qm`), DeltaNet out + R8 quant (`k_dn_out_r8*`), QSA prefill attention with block selection (`k_qsa_pfsel`, `k_qpf_*`) |
+ | `router.cuh` | router, top-k, job lists |
+diff --git a/src/models/qfn/engine.cu b/src/models/qfn/engine.cu
+index d3ca611..3716efc 100644
+--- a/src/models/qfn/engine.cu
++++ b/src/models/qfn/engine.cu
+@@ -18,6 +18,11 @@
+ #include <cstring>
+ #include "kernels.cuh"
+ #include "kernels/prefill_quant.cuh"
++#ifdef QE_Q35
++namespace flash {
++#include "kernels/moe_prefill_rows.cuh"
++}
++#endif
+ #include "../../common/kernels/watchdog.cuh"
+ #include "../../common/gpu_diag.h"
+ #include "../../common/memory_host.h"
+diff --git a/src/models/qfn/engine.h b/src/models/qfn/engine.h
+index 4d9d2dd..ae629a7 100644
+--- a/src/models/qfn/engine.h
++++ b/src/models/qfn/engine.h
+@@ -1902,6 +1902,14 @@ private:
+         return false;
+ #endif
+     }
++#ifdef QE_Q35
++    bool sm86_prefill_ = false;
++    bool prefill_gu_sm86_ = false;
++    bool rowp_retain_attr_ = false;
++    bool sm86_prompt() const {
++        return sm86_prefill_ && pf_ && !cp_on() && !views() && !gctx_ && !gpart_ && card_workers_ == 1;
++    }
++#endif
+     bool rowp_attr_ = false;            // [q4pf-rowp] k_qsa_rowp attributes set
+     bool rowt_attr_ = false;            // [q4pf-rowt] k_qsa_rowt attributes set
+     bool pfdec_ = false;                // this prefill batch's QSA attention per row (k_qsa_dec), kPfselMax
+diff --git a/src/models/qfn/kernels.cuh b/src/models/qfn/kernels.cuh
+index 02fea99..5ff608a 100644
+--- a/src/models/qfn/kernels.cuh
++++ b/src/models/qfn/kernels.cuh
+@@ -74,5 +74,8 @@ __device__ __forceinline__ float block_max(float v, float* sh) {
+ #include "kernels/drafter_lookup.cuh"
+ #include "kernels/hc_prefill.cuh"
+ #include "kernels/moe_prefill.cuh"
++#ifdef QE_Q35
++#include "kernels/attention_qsa_retain.cuh"
++#endif
+ 
+ }  // namespace flash
+diff --git a/src/models/qfn/kernels/attention_qsa_retain.cuh b/src/models/qfn/kernels/attention_qsa_retain.cuh
+new file mode 100644
+index 0000000..ae98023
+--- /dev/null
++++ b/src/models/qfn/kernels/attention_qsa_retain.cuh
+@@ -0,0 +1,355 @@
++// Packed FP8 K/V tiles, two asynchronous stages per warp, and paired query rows.
++constexpr size_t QSA_RETAIN_SMEM = (size_t)4 * 2 * QD_KEYS * HD + 2 * (NQ / NKV) * HD * sizeof(__half);
++
++__device__ __forceinline__ void qsa_retain_tile(RpRow& R, float sc[4], float kg, float kg8, float vg, float vg8,
++                                                int k0, int nk, int g, uint32_t* result) {
++    const bool okg = k0 + g < nk, okg8 = k0 + g + 8 < nk;
++    sc[0] = okg ? sc[0] * kg : -INFINITY;
++    sc[1] = okg ? sc[1] * kg : -INFINITY;
++    sc[2] = okg8 ? sc[2] * kg8 : -INFINITY;
++    sc[3] = okg8 ? sc[3] * kg8 : -INFINITY;
++    float mxa = fmaxf(sc[0], sc[2]), mxb = fmaxf(sc[1], sc[3]);
++#pragma unroll
++    for (int x = 4; x <= 16; x <<= 1) {
++        mxa = fmaxf(mxa, __shfl_xor_sync(0xffffffffu, mxa, x));
++        mxb = fmaxf(mxb, __shfl_xor_sync(0xffffffffu, mxb, x));
++    }
++    const float nma = fmaxf(R.ma, mxa), nmb = fmaxf(R.mb, mxb);
++    const float ca = nma == -INFINITY ? 1.f : __expf(R.ma - nma);
++    const float cb = nmb == -INFINITY ? 1.f : __expf(R.mb - nmb);
++    sc[0] = nma == -INFINITY ? 0.f : __expf(sc[0] - nma);
++    sc[1] = nmb == -INFINITY ? 0.f : __expf(sc[1] - nmb);
++    sc[2] = nma == -INFINITY ? 0.f : __expf(sc[2] - nma);
++    sc[3] = nmb == -INFINITY ? 0.f : __expf(sc[3] - nmb);
++    const float n0 = __shfl_down_sync(0xffffffffu, sc[0], 4), n1 = __shfl_down_sync(0xffffffffu, sc[1], 4);
++    const float n2 = __shfl_down_sync(0xffffffffu, sc[2], 4), n3 = __shfl_down_sync(0xffffffffu, sc[3], 4);
++    float lsa = 0.f, lsb = 0.f;
++    lsa += sc[0]; lsa += n0; lsa += sc[2]; lsa += n2;
++    lsb += sc[1]; lsb += n1; lsb += sc[3]; lsb += n3;
++    R.la = R.la * ca + lsa;
++    R.lb = R.lb * cb + lsb;
++    R.ma = nma;
++    R.mb = nmb;
++#pragma unroll
++    for (int j = 0; j < HD / 16; j++) {
++        R.o[j][0] *= ca; R.o[j][1] *= cb; R.o[j][2] *= ca; R.o[j][3] *= cb;
++    }
++    const __half2 u = __floats2half2_rn(sc[0] * vg, sc[1] * vg);
++    const __half2 v = __floats2half2_rn(sc[2] * vg8, sc[3] * vg8);
++    asm("movmatrix.sync.aligned.m8n8.trans.b16 %0, %1;" : "=r"(result[0]) : "r"(*reinterpret_cast<const uint32_t*>(&u)));
++    asm("movmatrix.sync.aligned.m8n8.trans.b16 %0, %1;" : "=r"(result[1]) : "r"(*reinterpret_cast<const uint32_t*>(&v)));
++}
++
++__global__ void __launch_bounds__(128, 2) k_qsa_rowp_retain(const float* __restrict__ qb, const uint8_t* __restrict__ kc,
++        const uint8_t* __restrict__ vc, const float* __restrict__ ks, const float* __restrict__ vs,
++        const int* __restrict__ pos0, const __grid_constant__ AttnDst dst, const __grid_constant__ Xchg xq,
++        const int* __restrict__ sel, const int* __restrict__ nsel, int lbmax, int m, const int* __restrict__ rbase) {
++    constexpr int HPG = NQ / NKV, Pitch = HD;
++    static_assert(HPG == 8 && IDX_R == 4 && HD == 256 && QD_KEYS == 16);
++    static_assert(RP_CAP % 128 == 0 && RP_CAP / 128 <= 32);
++    extern __shared__ __align__(16) unsigned char qd_sm[];
++    __shared__ unsigned s_s;
++    __shared__ float wm[4][16], wl[4][16];
++    __shared__ int lst[2 * RP_CAP], s_n[3], s_wc[3][4];
++    const int kvh = blockIdx.y, t0 = 2 * blockIdx.x, warp = threadIdx.x >> 5;
++    const int lane = threadIdx.x & 31, g = lane >> 2, t4 = lane & 3;
++    const bool two = t0 + 1 < m;
++    int ns[2], nb[2], rc[2], tl[2];
++    for (int r = 0; r < 2; ++r) {
++        const int t = two || r == 0 ? t0 + r : t0;
++        const int pos = *pos0 + t;
++        rc[r] = IDX_R * ((pos + 1) / IDX_R);
++        ns[r] = sel ? nsel[t] : -1;
++        nb[r] = ns[r] < 0 ? rc[r] / IDX_R : ns[r];
++        tl[r] = pos + 1 - rc[r];
++    }
++    if (!two) { nb[1] = 0; tl[1] = 0; }
++    auto blk = [&](int r, int i) { return ns[r] < 0 ? i : sel[(size_t)(t0 + r) * lbmax + i]; };
++    constexpr int MaxBitmapBlocks = 131072;
++    static_assert((MaxBitmapBlocks / 32) * sizeof(unsigned) <= QSA_RETAIN_SMEM);
++    const int pitch = (lbmax + 31) / 32;
++    const bool fit = lbmax <= MaxBitmapBlocks && nb[0] <= RP_CAP && nb[1] <= RP_CAP;
++    if (threadIdx.x == 0) {
++        s_s = *xq.seq + 1;
++        s_n[0] = s_n[1] = s_n[2] = 0;
++    }
++    if (fit) {
++        unsigned* bits = reinterpret_cast<unsigned*>(qd_sm);
++        // Reuse the bitmap to find blocks shared by the two rows.
++        constexpr int Items = RP_CAP / 128;
++        unsigned common[2] = {};
++#pragma unroll
++        for (int r = 0; r < 2; ++r) {
++            for (int i = threadIdx.x; i < pitch; i += 128) bits[i] = 0;
++            __syncthreads();
++#pragma unroll
++            for (int i = 0; i < Items; ++i) {
++                const int k = (warp * Items + i) * 32 + lane;
++                if (k < nb[1 - r]) {
++                    const int b = blk(1 - r, k);
++                    atomicOr(bits + (b >> 5), 1u << (b & 31));
++                }
++            }
++            __syncthreads();
++#pragma unroll
++            for (int i = 0; i < Items; ++i) {
++                const int k = (warp * Items + i) * 32 + lane;
++                if (k < nb[r]) {
++                    const int b = blk(r, k);
++                    common[r] |= ((bits[b >> 5] >> (b & 31)) & 1u) << i;
++                }
++            }
++            __syncthreads();
++        }
++        const unsigned lower = (1u << lane) - 1u;
++#pragma unroll
++        for (int c = 0; c < 3; ++c) {
++            const int r = c == 2;
++            int count = 0;
++#pragma unroll
++            for (int i = 0; i < Items; ++i) {
++                const int k = (warp * Items + i) * 32 + lane;
++                const int b = k < nb[r] ? blk(r, k) : -1;
++                const bool shared = (common[r] >> i) & 1u;
++                count += __popc(__ballot_sync(0xffffffffu, b >= 0 && shared == (c == 0)));
++            }
++            if (!lane) s_wc[c][warp] = count;
++        }
++        __syncthreads();
++        if (threadIdx.x < 3) {
++            const int c = threadIdx.x;
++            s_n[c] = s_wc[c][0] + s_wc[c][1] + s_wc[c][2] + s_wc[c][3];
++        }
++        __syncthreads();
++#pragma unroll
++        for (int c = 0; c < 3; ++c) {
++            const int r = c == 2;
++            int base = c == 0 ? 0 : c == 1 ? s_n[0] : nb[0];
++#pragma unroll
++            for (int w = 0; w < 4; ++w) if (w < warp) base += s_wc[c][w];
++#pragma unroll
++            for (int i = 0; i < Items; ++i) {
++                const int k = (warp * Items + i) * 32 + lane;
++                const int b = k < nb[r] ? blk(r, k) : -1;
++                const bool shared = (common[r] >> i) & 1u;
++                const bool use = b >= 0 && shared == (c == 0);
++                const unsigned mask = __ballot_sync(0xffffffffu, use);
++                if (use) lst[base + __popc(mask & lower)] = b;
++                base += __popc(mask);
++            }
++        }
++    }
++    __syncthreads();
++    const int both = fit ? s_n[0] : 0;
++    const int nb0 = fit ? s_n[1] : nb[0], nb1 = fit ? s_n[2] : nb[1];
++    const int nk[3] = {both * IDX_R, nb0 * IDX_R + tl[0], nb1 * IDX_R + tl[1]};
++    auto key_count = [&](int s) { return nk[s]; };
++    auto key_pos = [&](int s, int i) {
++        const int blocks = s == 0 ? both : s == 1 ? nb0 : nb1;
++        if (i >= blocks * IDX_R) return (s == 1 ? rc[0] : rc[1]) + i - blocks * IDX_R;
++        const int b = fit ? lst[(s == 0 ? 0 : s == 1 ? both : nb[0]) + i / IDX_R] : s == 1 ? blk(0, i / IDX_R) : blk(1, i / IDX_R);
++        return b * IDX_R + i % IDX_R;
++    };
++    const int nt[3] = {(nk[0] + QD_KEYS - 1) / QD_KEYS, (nk[1] + QD_KEYS - 1) / QD_KEYS,
++                       (nk[2] + QD_KEYS - 1) / QD_KEYS};
++    constexpr int Slots = 2;
++    uint32_t* qsm = reinterpret_cast<uint32_t*>(qd_sm + (size_t)4 * Slots * QD_KEYS * Pitch);
++    for (int i = threadIdx.x; i < 2 * (HD / 16) * 2 * 32; i += 128) {
++        const int laneq = i & 31, part = (i >> 5) & 1, kk = (i >> 6) % (HD / 16), r = i / ((HD / 16) * 64);
++        const int t = t0 + (two ? r : 0), h = kvh * HPG + (laneq >> 2);
++        const int c = kk * 16 + (laneq & 3) * 2 + part * 8;
++        const float2 q = __ldcg(reinterpret_cast<const float2*>(qb + ((size_t)t * (NQ + 4) + h) * HD + c));
++        const int at = ((kk * 2 + r) * 32 + laneq) * 2 + part;
++        qsm[at] = f2h2(q.x * (1.f / 16.f), q.y * (1.f / 16.f));
++    }
++    __syncthreads();
++    if (rbase) kv_region<false>((size_t)rbase[t0], kc, vc, ks, vs);
++    RpRow R[2];
++#pragma unroll
++    for (int r = 0; r < 2; ++r)
++#pragma unroll
++        for (int j = 0; j < HD / 16; ++j)
++            R[r].o[j][0] = R[r].o[j][1] = R[r].o[j][2] = R[r].o[j][3] = 0.f;
++    unsigned char* buf = qd_sm + (size_t)warp * Slots * QD_KEYS * Pitch;
++    auto stream = [&](int t) { return t < nt[0] ? 0 : t < nt[0] + nt[1] ? 1 : 2; };
++    auto start = [&](int t, int s) { return (t - (s == 0 ? 0 : s == 1 ? nt[0] : nt[0] + nt[1])) * QD_KEYS; };
++    float next_k = 0.f, next_v = 0.f;
++    auto stage = [&](int t, bool value, int slot) {
++        const int s = stream(t), k0 = start(t, s), k = k0 + (lane >> 3) * 4;
++        const int first = k < key_count(s) ? key_pos(s, k) : 0;
++        unsigned char* out = buf + (size_t)slot * QD_KEYS * Pitch;
++        const uint8_t* srcbuf = value ? vc : kc;
++#pragma unroll
++        for (int j = 0; j < 4; ++j) {
++#pragma unroll
++            for (int h = 0; h < 2; ++h) {
++                const int key = k - k0 + j;
++                const bool ok = k0 + key < key_count(s);
++                const size_t row = ok ? (size_t)(first + j) : 0;
++                const uint8_t* src = srcbuf + (row * NKV + kvh) * HD;
++                const int col = (lane & 7) * 16 + h * 128;
++                const unsigned addr = (unsigned)__cvta_generic_to_shared(out + key * Pitch + (col ^ ((key & 7) * 16)));
++                asm volatile("cp.async.ca.shared.global [%0], [%1], 16, %2;" ::
++                        "r"(addr), "l"(src + col), "r"(ok ? 16 : 0) : "memory");
++            }
++        }
++        asm volatile("cp.async.commit_group;" ::: "memory");
++        if (!value) {
++            const int i = k0 + (lane & 15);
++            const size_t row = (size_t)(i < key_count(s) ? key_pos(s, i) : 0) * NKV + kvh;
++            next_k = i < key_count(s) ? ks[row] * 256.f : 0.f;
++            next_v = i < key_count(s) ? vs[row] * 256.f : 0.f;
++        }
++    };
++    const int total = nt[0] + nt[1] + nt[2];
++    if (warp < total) { stage(warp, false, 0); stage(warp, true, 1); }
++    auto cycle = [&]<int Part>(int t) {
++        const int s = Part, k0 = start(t, s);
++        const bool r0 = s != 2, r1 = s != 1, next = t + 4 < total;
++        asm volatile("cp.async.wait_group 1;" ::: "memory");
++        __syncwarp();
++        float sc0[4] = {0.f, 0.f, 0.f, 0.f}, sc1[4] = {0.f, 0.f, 0.f, 0.f};
++#pragma unroll
++        for (int kk = 0; kk < HD / 16; ++kk) {
++            uint32_t a[4], b0[2], b1[2];
++            {
++#pragma unroll
++                for (int h = 0; h < 2; ++h) {
++                    const int key = g + h * 8, col = (kk * 16 + t4 * 2) ^ ((key & 7) * 16);
++                    const auto* q = reinterpret_cast<const unsigned short*>(buf + key * Pitch + col);
++                    {
++                        auto unpack = [](unsigned word) {
++                            const unsigned x = __byte_perm(word, 0, 0x1100);
++                            return ((x >> 1) & 0x3f803f80u) | (x & 0x80008000u);
++                        };
++                        a[h] = unpack(q[0]);
++                        a[h + 2] = unpack(q[4]);
++                    }
++                }
++            }
++            {
++                const uint2* src = reinterpret_cast<const uint2*>(qsm) + kk * 64 + lane;
++                if (r0) { const uint2 q = src[0]; b0[0] = q.x; b0[1] = q.y; }
++                if (r1) { const uint2 q = src[32]; b1[0] = q.x; b1[1] = q.y; }
++            }
++            if (r0) mma16(sc0, a, b0[0], b0[1]);
++            if (r1) mma16(sc1, a, b1[0], b1[1]);
++        }
++        __syncwarp();
++        const float kg = next_k, vg = next_v;
++        if (next) stage(t + 4, false, 0);
++        uint32_t pb[2][2] = {};
++        const float ka = __shfl_sync(0xffffffffu, kg, g), kb = __shfl_sync(0xffffffffu, kg, g + 8);
++        const float va = __shfl_sync(0xffffffffu, vg, g), vb = __shfl_sync(0xffffffffu, vg, g + 8);
++        if (r0) qsa_retain_tile(R[0], sc0, ka, kb, va, vb, k0, key_count(s), g, pb[0]);
++        if (r1) qsa_retain_tile(R[1], sc1, ka, kb, va, vb, k0, key_count(s), g, pb[1]);
++        if (next) asm volatile("cp.async.wait_group 1;" ::: "memory");
++        else asm volatile("cp.async.wait_group 0;" ::: "memory");
++        __syncwarp();
++        auto read_v = [&](int dp, unsigned* val) {
++            const int key = lane & 15, col = (dp * 16 + (lane >> 4) * 16) ^ ((key & 7) * 16);
++            const unsigned addr = (unsigned)__cvta_generic_to_shared(buf + QD_KEYS * Pitch + key * Pitch + col);
++            asm volatile("ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%0,%1,%2,%3}, [%4];"
++                         : "=r"(val[0]), "=r"(val[1]), "=r"(val[2]), "=r"(val[3]) : "r"(addr));
++        };
++        unsigned values[HD / 32][4];
++#pragma unroll
++        for (int dp = 0; dp < HD / 16; dp += 2) read_v(dp, values[dp / 2]);
++        __syncwarp();
++        if (next) stage(t + 4, true, 1);
++#pragma unroll
++        for (int dp = 0; dp < HD / 16; dp += 2) {
++            unsigned* val = values[dp/2];
++#pragma unroll
++            for (int pair = 0; pair < 2; ++pair) {
++                uint32_t a[4];
++#pragma unroll
++                for (int h = 0; h < 2; ++h) {
++                    const unsigned x = val[pair * 2 + h];
++                    a[2 * h] = ((x << 7) & 0x3f803f80u) | ((x << 8) & 0x80008000u);
++                    a[2 * h + 1] = ((x >> 1) & 0x3f803f80u) | (x & 0x80008000u);
++                }
++                if (r0) mma16(R[0].o[dp + pair], a, pb[0][0], pb[0][1]);
++                if (r1) mma16(R[1].o[dp + pair], a, pb[1][0], pb[1][1]);
++            }
++        }
++        __syncwarp();
++    };
++    int t = warp;
++    for (; t < nt[0]; t += 4) cycle.template operator()<0>(t);
++    for (; t < nt[0] + nt[1]; t += 4) cycle.template operator()<1>(t);
++    for (; t < total; t += 4) cycle.template operator()<2>(t);
++#pragma unroll
++    for (int r = 0; r < 2; ++r) {
++        R[r].la += __shfl_xor_sync(0xffffffffu, R[r].la, 8);
++        R[r].lb += __shfl_xor_sync(0xffffffffu, R[r].lb, 8);
++        R[r].la += __shfl_xor_sync(0xffffffffu, R[r].la, 16);
++        R[r].lb += __shfl_xor_sync(0xffffffffu, R[r].lb, 16);
++        if (g == 0) {
++            wm[warp][8 * r + 2 * t4] = R[r].ma; wm[warp][8 * r + 2 * t4 + 1] = R[r].mb;
++            wl[warp][8 * r + 2 * t4] = R[r].la; wl[warp][8 * r + 2 * t4 + 1] = R[r].lb;
++        }
++    }
++    __syncthreads();
++    float fa[2], fb[2];
++#pragma unroll
++    for (int r = 0; r < 2; ++r) {
++        float ma = -INFINITY, mb = -INFINITY;
++#pragma unroll
++        for (int w = 0; w < 4; ++w) { ma = fmaxf(ma, wm[w][8 * r + 2 * t4]); mb = fmaxf(mb, wm[w][8 * r + 2 * t4 + 1]); }
++        fa[r] = R[r].ma == -INFINITY ? 0.f : __expf(R[r].ma - ma);
++        fb[r] = R[r].mb == -INFINITY ? 0.f : __expf(R[r].mb - mb);
++    }
++    __syncthreads();
++    const int active = two ? 2 : 1;
++    {
++        constexpr int Pitch2 = HD / 2 + 2;
++        constexpr int Stride = HPG * Pitch2;
++        static_assert(4 * Stride * sizeof(float2) <= QSA_RETAIN_SMEM);
++        float2* tmp = reinterpret_cast<float2*>(qd_sm);
++#pragma unroll
++        for (int r = 0; r < 2; ++r) {
++            if (r && !two) break;
++#pragma unroll
++            for (int dp = 0; dp < HD / 16; ++dp)
++#pragma unroll
++                for (int e = 0; e < 2; ++e) {
++                    const float f = e ? fb[r] : fa[r];
++                    tmp[warp * Stride + (2 * t4 + e) * Pitch2 + dp * 8 + g] =
++                        make_float2(__fmul_rn(R[r].o[dp][e], f), __fmul_rn(R[r].o[dp][2 + e], f));
++                }
++            __syncthreads();
++#pragma unroll
++            for (int h = 0; h < HPG; ++h) {
++                const int k = h * Pitch2 + threadIdx.x;
++                float2 z = tmp[k];
++#pragma unroll
++                for (int w = 1; w < 4; ++w) {
++                    const float2 t = tmp[k + w * Stride];
++                    z.x = __fadd_rn(z.x, t.x); z.y = __fadd_rn(z.y, t.y);
++                }
++                float* out = dst.o[0] + ((size_t)(t0 + r) * NQ + kvh * HPG + h) * (HD + 2);
++                reinterpret_cast<float2*>(out)[threadIdx.x] = z;
++            }
++            __syncthreads();
++        }
++    }
++    if (threadIdx.x < active * HPG) {
++        const int row = threadIdx.x, r = row / HPG;
++        float ma = -INFINITY, l = 0.f;
++#pragma unroll
++        for (int w = 0; w < 4; ++w) ma = fmaxf(ma, wm[w][row]);
++#pragma unroll
++        for (int w = 0; w < 4; ++w) if (wm[w][row] != -INFINITY) l += __expf(wm[w][row] - ma) * wl[w][row];
++        float* out = dst.o[0] + ((size_t)(t0 + r) * NQ + kvh * HPG + row % HPG) * (HD + 2);
++        out[HD] = ma; out[HD + 1] = l;
++    }
++    __syncthreads();
++    if (threadIdx.x == 0) {
++        __threadfence();
++        if (atomicAdd(xq.done, 1u) == gridDim.x * gridDim.y - 1) {
++            *xq.done = 0; *xq.seq = s_s;
++            __threadfence();
++        }
++    }
++}
+diff --git a/src/models/qfn/kernels/moe_prefill_quant.cuh b/src/models/qfn/kernels/moe_prefill_quant.cuh
+index b73e499..51091e1 100644
+--- a/src/models/qfn/kernels/moe_prefill_quant.cuh
++++ b/src/models/qfn/kernels/moe_prefill_quant.cuh
+@@ -309,10 +309,7 @@ __global__ void __launch_bounds__(256, WT == 2 ? 1 : 2) k_moe_gu_q(const PfJob*
+ // row -> XQ 128 bytes + {sx, -M sx} at byte 128: one scale per (token, group) = the down GEMM's 128-k group); then
+ // k_moe_dn_q as k_moe_dn_slot (grid (H / 128, jobs), 4 warps x 2 16-row output tiles, the first job of an expert runs
+ // all its local groups) with s8 MMA and one pass over the job's tokens (<= 64, body per 8-token tile count).
+-__global__ void __launch_bounds__(256) k_act_to_q(__half* __restrict__ act, int rows) {
+-    const int idx = blockIdx.x * 256 + threadIdx.x, r = idx >> 3, i = idx & 7;  // 8 threads per row
+-    if (r >= rows) return;  // (rows of 8 threads: whole octets exit together)
+-    unsigned char* row = reinterpret_cast<unsigned char*>(act + (size_t)r * GRP);
++__device__ __forceinline__ void act_row_to_q(const unsigned char* row, unsigned char* dst, int i, unsigned mask) {
+     const uint4* src = reinterpret_cast<const uint4*>(row + 32 * i);
+     const uint4 p0 = src[0], p1 = src[1];
+     const uint32_t w[8] = {p0.x, p0.y, p0.z, p0.w, p1.x, p1.y, p1.z, p1.w};
+@@ -325,7 +322,7 @@ __global__ void __launch_bounds__(256) k_act_to_q(__half* __restrict__ act, int
+         mx = fmaxf(mx, fmaxf(fabsf(f.x), fabsf(f.y)));
+     }
+ #pragma unroll
+-    for (int o = 1; o < 8; o <<= 1) mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, o));
++    for (int o = 1; o < 8; o <<= 1) mx = fmaxf(mx, __shfl_xor_sync(mask, mx, o));
+     const float sc = q_scale(mx), inv = mx > 0.f ? __frcp_rn(sc) : 0.f;
+     uint32_t o4[4];
+ #pragma unroll
+@@ -334,9 +331,15 @@ __global__ void __launch_bounds__(256) k_act_to_q(__half* __restrict__ act, int
+         const int q2 = __float2int_rn(v[4 * j + 1] * inv), q3 = __float2int_rn(v[4 * j + 3] * inv);
+         o4[j] = (uint32_t)(q0 & 0xFF) | ((uint32_t)(q1 & 0xFF) << 8) | ((uint32_t)(q2 & 0xFF) << 16) | ((uint32_t)(q3 & 0xFF) << 24);
+     }
+-    __syncwarp();  // in place: the row's 8 threads (one warp) have read it
+-    *reinterpret_cast<uint4*>(row + 16 * i) = make_uint4(o4[0], o4[1], o4[2], o4[3]);
+-    if (i == 0) { const float sxv = sc * kXhScale; *reinterpret_cast<float2*>(row + GRP) = make_float2(sxv, -kQMagic * sxv); }
++    __syncwarp(mask);  // The in-place path must read the whole row before packing it.
++    *reinterpret_cast<uint4*>(dst + 16 * i) = make_uint4(o4[0], o4[1], o4[2], o4[3]);
++    if (i == 0) { const float sxv = sc * kXhScale; *reinterpret_cast<float2*>(dst + GRP) = make_float2(sxv, -kQMagic * sxv); }
++}
++__global__ void __launch_bounds__(256) k_act_to_q(__half* __restrict__ act, int rows) {
++    const int idx = blockIdx.x * 256 + threadIdx.x, r = idx >> 3, i = idx & 7;  // 8 threads per row
++    if (r >= rows) return;  // (rows of 8 threads: whole octets exit together)
++    unsigned char* row = reinterpret_cast<unsigned char*>(act + (size_t)r * GRP);
++    act_row_to_q(row, row, i, 0xffffffffu);
+ }
+ template <int NTT, int TT, bool PK = true>  // TT: 16-row output tiles per warp (block: 4 x TT tiles); PK: half2 slot stores
+ __device__ __forceinline__ void dn_q_job(const PfJob* __restrict__ jobs, int job, int ngj, const __half* __restrict__ act,
+diff --git a/src/models/qfn/kernels/moe_prefill_rows.cuh b/src/models/qfn/kernels/moe_prefill_rows.cuh
+new file mode 100644
+index 0000000..20843cf
+--- /dev/null
++++ b/src/models/qfn/kernels/moe_prefill_rows.cuh
+@@ -0,0 +1,165 @@
++// One 512-thread block holds a complete gate/up group. Keep the rounded FP16 row in
++// shared memory until all eight lanes can compute the scale for the down projection.
++static __device__ __forceinline__ uint32_t kf_prefill_four(uint32_t idx, uint32_t signs) {
++    const unsigned v = qe_prmt(kKfS0, kKfS1, idx);
++    const unsigned neg = qe_prmt(signs, 0, 0xba98);
++    const unsigned minus = qe_prmt(0xd5e2eefau, 0x81a0b5c6u, idx);
++    return (neg & minus) | (~neg & v);
++}
++
++static __device__ __forceinline__ void kf_prefill_word(uint32_t w, uint32_t& rg, uint32_t& rg8) {
++    const unsigned sel = w & 0x77777777u;
++    const unsigned a = kf_prefill_four(sel, w), b = kf_prefill_four(sel >> 16, w << 4);
++    rg = qe_prmt(a, b, 0x5140);
++    rg8 = qe_prmt(a, b, 0x7362);
++}
++
++template<int N, bool S8 = false>
++static __device__ __forceinline__ void prefill_gu_job(const PfJob& pj, const int* tl, const float* wl,
++        const int8_t* xq, const float2* xqs, __half* tmp, int8_t (*xs)[64][128], float2 (*ss)[64][2]) {
++    constexpr int W = 1, NW = S8 ? 4 : 2, stages = 4;
++    const int tid = threadIdx.x, warp = tid / 32, lane = tid & 31, g = lane / 4, t = lane & 3;
++    const int r = tid / 8, m = pj.n;
++    const int8_t* xr = xq + tl[pj.off + min(m - 1, r)] * XQ_LD;
++    const float2* sr = xqs + tl[pj.off + min(m - 1, tid)] * XQS_LD;
++    const uint4* qp = job_untag(pj.w.gq) + warp * (W * NW * 512) + lane;
++    const __half* sp = pj.w.gs + warp * (W * 256) + g;
++    auto copy = [](void* dst, const void* src) {
++        asm volatile("cp.async.cg.shared.global [%0], [%1], 16;" ::
++                "r"((unsigned)__cvta_generic_to_shared(dst)), "l"(src) : "memory");
++    };
++    auto stage = [&](int k) {
++        const int b = k % stages;
++        if (r < N * 8) {
++            const int off = tid % 8;
++            copy(&xs[b][r][16 * (off ^ ((r & 1) * 4))], xr + k * 128 + off * 16);
++        }
++        if (tid < N * 8) copy(&ss[b][tid][0], sr + k * 2);
++        asm volatile("cp.async.commit_group;" ::: "memory");
++    };
++    float acc[W][N][4] = {};
++#pragma unroll
++    for (int k = 0; k < stages - 1; ++k) stage(k);
++    uint4 next[W][NW];
++    if constexpr (!S8) {
++#pragma unroll
++        for (int j = 0; j < NW; ++j) next[0][j] = __ldg(qp + 32 * j);
++    }
++#pragma unroll 1
++    for (int k = 0; k < 16; ++k) {
++        const int b = k % stages;
++        uint4 w[W][NW];
++        float sc[W][2];
++#pragma unroll
++        for (int a = 0; a < W; ++a) {
++#pragma unroll
++            for (int i = 0; i < 2; ++i) {
++                const __half value = sp[a * 256 + 16 * k + i * 8];
++                sc[a][i] = S8 ? __bfloat162float(__ushort_as_bfloat16(__half_as_ushort(value))) : __half2float(value) * kNf4Pf;
++            }
++#pragma unroll
++            for (int j = 0; j < NW; ++j) {
++                const uint4* ptr = qp + a * (NW * 512) + k * (NW * 32) + j * 32;
++                if constexpr (!S8) {
++                    w[a][j] = next[a][j];
++                    if (k != 15) next[a][j] = __ldg(ptr + 64);
++                } else w[a][j] = __ldg(ptr);
++            }
++        }
++        asm volatile("cp.async.wait_group %0;" :: "n"(stages - 2) : "memory");
++        __syncthreads();
++        if (k + stages - 1 < 16) stage(k + stages - 1);
++        else asm volatile("cp.async.commit_group;" ::: "memory");
++#pragma unroll
++        for (int j = 0; j < 2; ++j) {
++            uint32_t A[W][2][4];
++#pragma unroll
++            for (int a = 0; a < W; ++a) {
++                if constexpr (S8) {
++                    q_dequant_w8(w[a][2 * j], A[a][0]);
++                    q_dequant_w8(w[a][2 * j + 1], A[a][1]);
++                } else {
++                    const uint4 z = w[a][j];
++                    kf_prefill_word(z.x, A[a][0][0], A[a][0][1]);
++                    kf_prefill_word(z.y, A[a][0][2], A[a][0][3]);
++                    kf_prefill_word(z.z, A[a][1][0], A[a][1][1]);
++                    kf_prefill_word(z.w, A[a][1][2], A[a][1][3]);
++                }
++            }
++#pragma unroll
++            for (int i = 0; i < N; ++i) {
++                unsigned ci[W][4];
++                const int col = 16 * ((j * 4 + t) ^ ((g & 1) << 2));
++                const uint4 bx = *reinterpret_cast<const uint4*>(&xs[b][8 * i + g][col]);
++                const float2 s0 = ss[b][8 * i + 2 * t][j], s1 = ss[b][8 * i + 2 * t + 1][j];
++#pragma unroll
++                for (int a = 0; a < W; ++a) q_mma_init(ci[a], A[a][0], bx.x,bx.y);
++#pragma unroll
++                for (int a = 0; a < W; ++a) q_mma(ci[a], A[a][1], bx.z,bx.w);
++#pragma unroll
++                for (int a = 0; a < W; ++a) {
++#pragma unroll
++                    for (int e = 0; e < 4; ++e) {
++                        const float2 v = e & 1 ? s1 : s0;
++                        float z = __fmaf_rn(__uint_as_float(ci[a][e]), v.x, v.y);
++                        acc[a][i][e] = __fmaf_rn(z,sc[a][e >> 1],acc[a][i][e]);
++                    }
++                }
++            }
++        }
++    }
++    asm volatile("cp.async.wait_group 0;" ::: "memory");
++    __syncthreads();
++#pragma unroll
++    for (int i = 0; i < N; ++i) {
++#pragma unroll
++        for (int e = 0; e < 2; ++e) {
++            const int r0 = 8 * i + t * 2 + e;
++            if (r0 < m) {
++                const float coeff = wl[pj.off + r0];
++#pragma unroll
++                for (int a = 0; a < W; ++a)
++                    store_xh(tmp + r0 * GRP, (W * warp + a) * 8 + g,
++                             silu(acc[a][i][e]) * acc[a][i][e + 2] * coeff);
++            }
++        }
++    }
++}
++constexpr int kPfGuSm86Bytes = GQ_NST * GQ_TT * (GQ_KS + (GQ_KS / 64) * sizeof(float2)) + 64 * GRP * sizeof(__half);
++
++__global__ void __launch_bounds__(512, 1) k_prefill_gu_sm86(const PfJob* __restrict__ jobs, const int* __restrict__ njobs,
++        const int* __restrict__ tl, const float* __restrict__ wl, const int8_t* __restrict__ xq,
++        const float2* __restrict__ xqs, __half* __restrict__ act) {
++    extern __shared__ __align__(16) unsigned char mem[];
++    auto* xs = reinterpret_cast<int8_t (*)[GQ_TT][GQ_KS]>(mem);
++    auto* ss = reinterpret_cast<float2 (*)[GQ_TT][GQ_KS / 64]>(mem + GQ_NST * GQ_TT * GQ_KS);
++    auto* tmp = reinterpret_cast<__half*>(mem + GQ_NST * GQ_TT * (GQ_KS + (GQ_KS / 64) * sizeof(float2)));
++    const int nj = *njobs;
++    for (int jb = blockIdx.x; jb < nj; jb += gridDim.x) {
++        const PfJob pj = jobs[nj - 1 - jb];
++        __half* dst = act + (size_t)pj.aoff * GRP;
++        if (job_s8<5>(pj.w.gq)) {
++            prefill_gu_job<8, true>(pj, tl, wl, xq, xqs, tmp, xs, ss);
++        } else {
++            switch ((pj.n + 7) >> 3) {
++            case 1: prefill_gu_job<1>(pj, tl, wl, xq, xqs, tmp, xs, ss); break;
++            case 2: prefill_gu_job<2>(pj, tl, wl, xq, xqs, tmp, xs, ss); break;
++            case 3: prefill_gu_job<3>(pj, tl, wl, xq, xqs, tmp, xs, ss); break;
++            case 4: prefill_gu_job<4>(pj, tl, wl, xq, xqs, tmp, xs, ss); break;
++            case 5: prefill_gu_job<5>(pj, tl, wl, xq, xqs, tmp, xs, ss); break;
++            case 6: prefill_gu_job<6>(pj, tl, wl, xq, xqs, tmp, xs, ss); break;
++            case 7: prefill_gu_job<7>(pj, tl, wl, xq, xqs, tmp, xs, ss); break;
++            case 8: prefill_gu_job<8>(pj, tl, wl, xq, xqs, tmp, xs, ss); break;
++            }
++        }
++        __syncthreads();
++        const int i = threadIdx.x & 7;
++        for (int r = threadIdx.x >> 3; r < pj.n; r += blockDim.x / 8) {
++            const unsigned mask = 255u << (threadIdx.x & 24);
++            const unsigned char* row = reinterpret_cast<const unsigned char*>(tmp + (size_t)r * GRP);
++            act_row_to_q(row, reinterpret_cast<unsigned char*>(dst + (size_t)r * GRP), i, mask);
++        }
++
++        __syncthreads();
++    }
++}
+diff --git a/src/models/qfn/load_alloc.cuh b/src/models/qfn/load_alloc.cuh
+index eb3af0d..7fce1d3 100644
+--- a/src/models/qfn/load_alloc.cuh
++++ b/src/models/qfn/load_alloc.cuh
+@@ -247,6 +247,15 @@ static void plog_add(std::string& s, const char* fmt, ...) {
+ void Worker::alloc_state() {
+     const double mem_w0 = wbytes_ / 1e9;  // [q4cp] memory split (FLASH_MEM_SPLIT=1)
+     CUDA_CHECK(cudaSetDevice(dev_));
++#ifdef QE_Q35
++    if (sm86_prefill_) {
++        prefill_gu_sm86_ = smem_raise(dev_, k_prefill_gu_sm86, kPfGuSm86Bytes) == cudaSuccess;
++        if (!prefill_gu_sm86_) (void)cudaGetLastError();
++        rowp_retain_attr_ = smem_raise(dev_, k_qsa_rowp_retain, (int)QSA_RETAIN_SMEM) == cudaSuccess;
++        if (!rowp_retain_attr_) (void)cudaGetLastError();
++        fprintf(stderr, "[flash] Qwen4 SM86 prefill: paired FP8 %d, fused gate quantization %d\n", rowp_retain_attr_, prefill_gu_sm86_);
++    }
++#endif
+     small_abort_point();  // ([q4-two-small-r2fix] review L1)
+     // [q4-d3off-kvgrow] the pool sizing below runs twice when the D3 gate (set_d3_gate, D3 starts only) turns D3 off
+     // before the pool exists: the C workers' hold is freed then and the second pass sizes the pool with that memory
+diff --git a/src/models/qfn/load_weights.cuh b/src/models/qfn/load_weights.cuh
+index ceb340e..5ff9b32 100644
+--- a/src/models/qfn/load_weights.cuh
++++ b/src/models/qfn/load_weights.cuh
+@@ -434,6 +434,26 @@ void Worker::load(const SafeTensors& st, const HostTables& ht, const SafeTensors
+             if (p_.rank == 0) fprintf(stderr, "[flash] dense INT4: prefill expands each matrix to INT8 (%.1f MB scratch; FLASH_W4PF8=0: INT4 GEMM)\n", mx / 1e6);
+         }
+     }
++#ifdef QE_Q35
++    if (env_int("FLASH_Q35_SM86_PREFILL", 0) && p_.ngpu == 1 && p_.rank == 0 && !p_.pp() &&
++        p_.first() && p_.last() && p_.own0 == 0 && p_.own == p_.period && p_.q0 == 0 && p_.q1 == NQ &&
++        card_workers_ == 1 && !views() && !gctx_ && !gpart_ && !kv4_ && !kv_ram_mode() &&
++        max_ctx_ > 0 && max_ctx_ <= 524288 && L_.size() == LAYERS) {
++        cudaDeviceProp prop{};
++        CUDA_CHECK(cudaGetDeviceProperties(&prop, dev_));
++        sm86_prefill_ = prop.major == 8 && prop.minor == 6;
++        // Deferred groups have no weight format in Layer until the expert budget is known.
++        for (const auto& d : ec_defer_l_) {
++            bool sh8 = false;
++            sm86_prefill_ &= nf4_layer_format(*d.st, d.pre, sh8) == 5 && sh8;
++        }
++        for (const Layer& l : L_) {
++            if (!sm86_prefill_) break;
++            sm86_prefill_ = l.here && (!ec_defer_l_.empty() || (l.wf == 5 && l.shr)) &&
++                            (l.full ? l.qkv.q && l.o.q : l.dn_in8.q && l.dn_out8.q);
++        }
++    }
++#endif
+     if (mst && p_.last()) {  // MTP block: one QSA layer + MoE + hyper-connections, its own head mixer; embed / lm_head shared
+         const SafeTensors& ms = *mst;
+         load_layer(ms, mtp_, "mtp.layers.0.", -1);
+diff --git a/src/models/qfn/step_layer.cuh b/src/models/qfn/step_layer.cuh
+index 3fe8c86..274683b 100644
+--- a/src/models/qfn/step_layer.cuh
++++ b/src/models/qfn/step_layer.cuh
+@@ -995,8 +995,13 @@ void Worker::qsa(Layer& L, int li, int pos, int m) {
+                             CUDA_CHECK(cudaFuncSetAttribute(k_qsa_rowp, cudaFuncAttributePreferredSharedMemoryCarveout, (int)cudaSharedmemCarveoutMaxShared));
+                             rowp_attr_ = true;
+                         }
+-                        k_qsa_rowp<<<dim3(NKV, (mr + 1) / 2), 128, QD_SMEM1, st_>>>(qb, L.kc, L.vc, L.ks, L.vs, pp, d, p_, xq, sel_on_ ? isel_ : nullptr,
+-                                                                                   insel_, lbmax, mr, rbcur_, kvmap(L), q16);
++                        const bool use_retain = sm86_prompt() && rowp_retain_attr_ && sel_on_ && lbmax > 0 && lbmax <= 131072;
++                        if (use_retain)
++                            k_qsa_rowp_retain<<<dim3((mr + 1) / 2, NKV), 128, QSA_RETAIN_SMEM, st_>>>(
++                                qb, L.kc, L.vc, L.ks, L.vs, pp, d, xq, isel_, insel_, lbmax, mr, rbcur_);
++                        else
++                            k_qsa_rowp<<<dim3(NKV, (mr + 1) / 2), 128, QD_SMEM1, st_>>>(qb, L.kc, L.vc, L.ks, L.vs, pp, d, p_, xq, sel_on_ ? isel_ : nullptr,
++                                                                                       insel_, lbmax, mr, rbcur_, kvmap(L), q16);
+                     } else
+                     k_qsa_rowt<0><<<dim3(NKV, mr), 128, QD_SMEM1, st_>>>(qb, L.kc, L.vc, L.ks, L.vs, pp, d, p_, xq, sel_on_ ? isel_ : nullptr, insel_,
+                                                                      lbmax, rbcur_, kvmap(L), q16);
+@@ -1587,6 +1592,7 @@ void Worker::moe(Layer& L, int m) {
+         static const bool jobchk = env_int("FLASH_JOBCHK", 0);
+         if (jobchk) { if (!jobchk_) { CUDA_CHECK(cudaHostAlloc((void**)&jobchk_, 32, cudaHostAllocMapped)); memset(jobchk_, 0, 32); }
+                       k_jobchk<<<1, 1, 0, st_>>>(njobs_, mj, maxjob_pf_, 1, m, jobchk_); }
++        bool fused_gu = false;
+         // W4A8 gate_up (prefill-r3): the part's XH rows are quantized in place (each row's XQ bytes + scales fit its
+         // 2H bytes; the rows are dead after this MoE, the next layer's input is gathered into them later)
+         {
+@@ -1615,12 +1621,16 @@ void Worker::moe(Layer& L, int m) {
+             }
+             lend_use(pfact_, (size_t)m * (TOPK + 1) * NGRP * GRP * 2, "MoE activations (pfact_)");
+ #ifdef QE_Q35
++            fused_gu = sm86_prompt() && prefill_gu_sm86_ &&
++                       !moe_pre_ && &L != &mtp_ && L.wf == 5 && L.shr && (slot || win) && !g128 && gu_wt2;
+             auto gu_wf = [&]<int WF>() {  // [q35-nf4] NF4 routed experts + INT8 shared-expert records; [q35-int6] INT6 (WF 4); [q35-kf] kf (WF 5)
+                 if (g128) k_moe_gu_q<128, 1, false, kGuL128, WF><<<2 * mj, 256, 0, st_>>>(pfjobs_, njobs_, pftl_, pfwl_, xq, xqs, pfact_);
+                 else if (gu_wt2) k_moe_gu_q<64, 2, false, kGuL128, WF><<<mj, 256, 0, st_>>>(pfjobs_, njobs_, pftl_, pfwl_, xq, xqs, pfact_);
+                 else k_moe_gu_q<64, 1, false, kGuL128, WF><<<2 * mj, 256, 0, st_>>>(pfjobs_, njobs_, pftl_, pfwl_, xq, xqs, pfact_);
+             };
+-            if (L.wf == 1) gu_wf.template operator()<1>();
++            if (fused_gu)
++                k_prefill_gu_sm86<<<mj, 512, kPfGuSm86Bytes, st_>>>(pfjobs_, njobs_, pftl_, pfwl_, xq, xqs, pfact_);
++            else if (L.wf == 1) gu_wf.template operator()<1>();
+             else if (L.wf == 4) gu_wf.template operator()<4>();
+             else if (L.wf == 5) gu_wf.template operator()<5>();  // [q35-kf] kf routed experts + INT8 shared-expert records
+             else
+@@ -1671,7 +1681,7 @@ void Worker::moe(Layer& L, int m) {
+                     if (!maxloc_) maxloc_ = NGRP;
+                 }
+                 const int nact = m * (TOPK + 1) * maxloc_;  // bound of the act rows of this part
+-                k_act_to_q<<<(nact * 8 + 255) / 256, 256, 0, st_>>>(pfact_, nact);
++                if (!fused_gu) k_act_to_q<<<(nact * 8 + 255) / 256, 256, 0, st_>>>(pfact_, nact);
+             }
+             static const int dtt = env_int("FLASH_MOE_DQT", 2);
+             // [qfn-moe-ncu] half2 slot stores + 3 blocks per SM (168 registers; ncu: 16 % occupancy, long-scoreboard and

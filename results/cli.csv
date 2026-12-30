@@ -1,0 +1,12 @@
+trial,version,output_tokens,same_as_stock,generated_sha256,dflash2,prefill_enabled,decode_enabled
+cli-prefill-off,f5d940ad-pre,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,0
+cli-prefill-on,f5d940ad-pre,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,1,0
+cli-step-off,f5d940ad-ste,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,0
+cli-step-on,f5d940ad-ste,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,1
+cli-stock-off,f5d940ad8a86,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,0
+cli2-down-off,f5d940ad-dow,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,0
+cli2-down-on,f5d940ad-dow,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,0
+cli2-prefault-off,f5d940ad-pre,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,0
+cli2-prefault-on,f5d940ad-pre,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,0
+cli2-stack-on,f5d940ad-sta,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,1,1
+cli2-stock-off,f5d940ad8a86,601,1,299e6e9a1a6a27020ac26a6aeeede46cfc91a69f36b1841b06cd397d5da977b7,1,0,0
